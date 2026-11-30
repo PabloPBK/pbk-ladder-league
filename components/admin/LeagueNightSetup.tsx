@@ -136,9 +136,9 @@ export function LeagueNightSetup({
               className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 text-white outline-none focus:border-blue-500"
             >
               <option value="">Choose a session date</option>
-              {sessions.map(({ key, date, number, startTime, event }) => (
+              {sessions.map(({ key, date, number, startTime, endTime, event }) => (
                 <option key={key} value={key}>
-                  {leagueDate(date)}{startTime ? ` at ${startTime}` : ""} · Session {number}
+                  {leagueDate(date)}{startTime ? ` at ${startTime}${endTime ? `–${endTime}` : ""}` : ""} · Session {number}
                   {event?.status === "complete" ? " · Completed" : event ? " · In progress" : " · Scheduled"}
                 </option>
               ))}

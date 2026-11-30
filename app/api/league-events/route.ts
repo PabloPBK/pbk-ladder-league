@@ -110,6 +110,9 @@ export async function POST(request: Request) {
       if (lookupError) throw lookupError;
       if (concurrentSession) return NextResponse.json({ event: concurrentSession, existing: true });
     }
+    if (insertError?.code === "PT409") {
+      return NextResponse.json({ error: insertError.message }, { status: 409 });
+    }
     if (insertError || !createdEvent) throw insertError ?? new Error("Unable to create league event.");
     return NextResponse.json({ event: createdEvent, existing: false }, { status: 201 });
   } catch (error) {

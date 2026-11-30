@@ -30,8 +30,7 @@ export function buildLeagueDirectory(
     }
 
     for (const season of league.seasons) {
-      const completed = !league.active || season.status === "complete" || season.status === "archived"
-        || Boolean(season.end_date && season.end_date < today);
+      const completed = !league.active || season.status === "complete" || season.status === "archived";
       const query = new URLSearchParams({ leagueId: league.id, seasonId: season.id });
       const entries = completed ? past : current;
       entries.push({

@@ -24,7 +24,7 @@ export function isFrontDeskApi(path: string, method: string) {
   }
 
   if (method === "POST" && [
-    "/api/league-events", "/api/rounds/first", "/api/players/import",
+    "/api/league-events", "/api/rounds/first", "/api/players/import", "/api/session-backup",
   ].includes(path)) return true;
 
   if (method === "DELETE") {

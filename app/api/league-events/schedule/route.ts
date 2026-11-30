@@ -17,7 +17,7 @@ export async function GET(request: Request) {
         .select("id, season_id, event_date, name, status, current_round, session_number, session_note, created_at")
         .eq("season_id", seasonId),
       supabaseAdmin.from("league_listings").select("registration_sessions")
-        .eq("season_id", seasonId).eq("status", "published"),
+        .eq("season_id", seasonId).in("status", ["draft", "published"]),
       supabaseAdmin.from("league_season_schedule").select("event_date, session_number").eq("season_id", seasonId),
     ]);
     if (events.error || listings.error || scheduled.error) throw events.error ?? listings.error ?? scheduled.error;
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
         typeof entry?.date === "string" && typeof entry?.start_time === "string"
       ) : [],
     );
-    const sessions = buildLeagueSessionOptions(events.data ?? [], registrations, scheduled.data ?? []);
+    const sessions = buildLeagueSessionOptions(events.data ?? [], registrations, scheduled.data ?? [], Boolean(listings.data?.length));
     return NextResponse.json({ sessions }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Unable to load league session dates:", error);

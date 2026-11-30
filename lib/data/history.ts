@@ -38,6 +38,7 @@ export type HistoryCourt = {
   winnerTeam: number | null;
   complete: boolean;
   completedAt: string | null;
+  unpaired?: HistoryPlayer[];
   team1: HistoryPlayer[];
   team2: HistoryPlayer[];
 };
@@ -47,6 +48,7 @@ export type HistoryRound = {
   roundNumber: number;
   status: string;
   courts: HistoryCourt[];
+  byes: { name: string; awardedWin: boolean }[];
 };
 
 export type HistoryStanding = {
@@ -66,6 +68,12 @@ export type HistoryEventDetail = {
   event: {
     id: string;
     seasonId: string;
+    seasonName: string;
+    leagueName: string;
+    sessionNumber: number;
+    currentRound: number;
+    note: string | null;
+    prizeCents: number | null;
     eventDate: string;
     name: string;
     status: string;

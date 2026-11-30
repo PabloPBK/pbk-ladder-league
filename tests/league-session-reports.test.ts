@@ -71,3 +71,15 @@ test("exports the recorded amounts and escapes spreadsheet formula cells", () =>
   assert.match(csv, /"DUPR \$\$\$ League","Season 5","2026-11-28",5,"'=HYPERLINK\(""example""\)",12,8,20/);
   assert.match(csv, /"380\.00","57\.00","57\.00","114\.00","266\.00"/);
 });
+
+test("listing edits replace old planned dates and preserve saved historical sessions", () => {
+  const original = [{ event_date: "2026-12-05", session_number: 1 }, { event_date: "2026-12-12", session_number: 2 }];
+  const moved = [{ date: "2026-12-06", start_time: "09:00", end_time: "11:00" }];
+  const completed = recorded("already-played", "2026-12-12", 2);
+  const sessions = buildLeagueSessionOptions([completed], moved, original, true);
+  assert.deepEqual(sessions.map(({ date, number, startTime, endTime, event }) => [date, number, startTime, endTime, event?.id]), [
+    ["2026-12-06", 1, "09:00", "11:00", undefined],
+    ["2026-12-12", 2, undefined, undefined, "already-played"],
+  ]);
+  assert.deepEqual(buildLeagueSessionOptions([], [], original, true), []);
+});

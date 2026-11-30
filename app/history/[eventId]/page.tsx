@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import { AppLayout } from "@/components/layout/AppLayout";
+import { openReportWindow, printReport, sessionReport } from "@/lib/data/session-report";
 import LeagueNightPrize from "@/components/admin/LeagueNightPrize";
 import {
   getHistoryEvent,
@@ -120,15 +121,11 @@ export default function HistoryDetailPage() {
 
   function printResults() {
     if (!history) return;
-    const popup = window.open("", "_blank");
-    if (!popup) { window.alert("Allow popups to print session results."); return; }
-    const esc = (value: unknown) => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c] ?? c));
-    const table = (headers: string[], rows: unknown[][]) => "<table><thead><tr>"+headers.map(h=>"<th>"+esc(h)+"</th>").join("")+"</tr></thead><tbody>"+rows.map(row=>"<tr>"+row.map(v=>"<td>"+esc(v)+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
-    const standings = table(["Rank","Player","GP","W","L","PF","PA","+/-"],history.standings.map(s=>[s.rank,s.name,s.gamesPlayed,s.wins,s.losses,s.pointsFor,s.pointsAgainst,s.pointDifferential]));
-    const rounds = history.rounds.map(r=>"<section><h2>Round "+esc(r.roundNumber)+"</h2>"+table(["Court","Team 1","Score","Team 2","Score"],r.courts.map(c=>[c.courtNumber,c.team1.map(p=>p.name).join(" / "),c.team1Score,c.team2.map(p=>p.name).join(" / "),c.team2Score]))+"</section>").join("");
-    const prize = document.querySelector<HTMLInputElement>("#session-prize input")?.value;
-    popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(history.event.name)+'</title><style>@page{size:letter;margin:.5in}body{font:12px Arial;color:#111}h1{font-size:20px}h2{font-size:16px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #888;padding:5px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}th{background:#eee}</style></head><body><h1>'+esc(history.event.name)+'</h1><p>'+esc(formatEventDate(history.event.eventDate))+' | '+esc(history.event.playerCount)+' players | '+esc(history.event.roundCount)+' rounds</p>'+(prize?'<p>Prize money (displayed): USD '+esc(prize)+'</p>':'')+'<h2>Final Standings</h2>'+standings+rounds+'</body></html>');
-    popup.document.close(); popup.focus(); popup.print();
+    try {
+      printReport(openReportWindow(), sessionReport(history));
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Unable to print the session.");
+    }
   }
 
   if (isLoading) {
@@ -223,7 +220,7 @@ export default function HistoryDetailPage() {
           </div>
         </section>
 
-        <div id="session-prize" className="mb-6"><LeagueNightPrize key={eventId} eventId={eventId} /></div>
+        <div className="mb-6"><LeagueNightPrize key={eventId} eventId={eventId} /></div>
 
         <section className="mb-10 overflow-hidden rounded-3xl border border-zinc-800 bg-zinc-900">
           <div className="border-b border-zinc-800 p-6">

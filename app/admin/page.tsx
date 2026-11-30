@@ -18,6 +18,8 @@ import type { AppliedRow } from "@/lib/data/playerImport";
 import { ActiveLeagueCard } from "@/components/admin/ActiveLeagueCard";
 import { CompletionScreen } from "@/components/admin/CompletionScreen";
 import { CourtAssignments } from "../../components/admin/CourtAssignments";
+import { SessionBackup } from "@/components/admin/SessionBackup";
+import type { BackupPlayer } from "@/lib/data/session-report";
 import { LeagueNightSetup } from "@/components/admin/LeagueNightSetup";
 import { PlayerCheckIn } from "@/components/admin/PlayerCheckIn";
 import { RoundControls } from "../../components/admin/RoundControls";
@@ -168,7 +170,9 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
     ? runningEvent.id : "";
   const [openedEventId, setOpenedEventId] = useState(returningEventId);
   const activeEvent = locked && runningEvent?.id !== openedEventId ? null : runningEvent;
-  const [leagueContext, setLeagueContext] = useState<{ name: string; season: string }>();
+  const [loadedContext, setLeagueContext] = useState<{ leagueId: string; seasonId: string; name: string; season: string }>();
+  const leagueContext = loadedContext?.leagueId === selectedLeagueId && loadedContext.seasonId === selectedSeasonId
+    ? loadedContext : undefined;
   const [rosterBusy, setRosterBusy] = useState(false);
   const [sessionRoster, setSessionRoster] = useState<AppliedRow[]>([]);
   const [rosterReviewed, setRosterReviewed] = useState(false);
@@ -207,25 +211,24 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
     useState(false);
   const [showCompletionScreen, setShowCompletionScreen] =
     useState(false);
-  const [completedEventName, setCompletedEventName] =
-    useState("");
+  const [completedEvent, setCompletedEvent] = useState<LeagueEventRecord | null>(null);
   const [availableActiveEvent, setAvailableActiveEvent] =
     useState<Awaited<ReturnType<typeof getActiveLeagueEvent>>>(null);
   const [isLoadingDashboard, setIsLoadingDashboard] =
     useState(true);
 
   useEffect(() => {
-    if (!locked) return;
+    if (!selectedLeagueId || !selectedSeasonId) return;
     let current = true;
-    void Promise.all([getActiveLeagues(), getSeasonsForLeague(initialLeagueId)]).then(([leagues, seasons]) => {
+    void Promise.all([getActiveLeagues(), getSeasonsForLeague(selectedLeagueId)]).then(([leagues, seasons]) => {
       if (!current) return;
-      const league = leagues.find(({ id }) => id === initialLeagueId);
-      const season = seasons.find(({ id }) => id === initialSeasonId);
-      if (league && season) setLeagueContext({ name: league.name, season: season.name });
+      const league = leagues.find(({ id }) => id === selectedLeagueId);
+      const season = seasons.find(({ id }) => id === selectedSeasonId);
+      if (league && season) setLeagueContext({ leagueId: league.id, seasonId: season.id, name: league.name, season: season.name });
       else setErrorMessage("That season doesn’t belong to an available league. Choose it again from Leagues.");
     }).catch(() => { if (current) setErrorMessage("Unable to load this league. Return to Leagues and try again."); });
     return () => { current = false; };
-  }, [initialLeagueId, initialSeasonId, locked]);
+  }, [selectedLeagueId, selectedSeasonId]);
 
   const runtimePlayerIdByDatabaseId = useMemo(() => {
     const idMap = new Map<string, number>();
@@ -813,14 +816,13 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
         activeEvent.id,
       );
 
-      const finishedEventName =
-        result.event?.name ?? activeEvent.name;
+      const finishedEvent: LeagueEventRecord = { ...activeEvent, ...result.event, status: "complete" };
 
       resetLeague();
       setAvailableActiveEvent(null);
       setRoundSaved(false);
       setRoundComplete(false);
-      setCompletedEventName(finishedEventName);
+      setCompletedEvent(finishedEvent);
       setShowCompletionScreen(true);
     } catch (error) {
       setErrorMessage(
@@ -890,11 +892,35 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
     setSessionNote("");
     setRoundSaved(false);
     setRoundComplete(false);
-    setCompletedEventName("");
+    setCompletedEvent(null);
     setShowCompletionScreen(false);
     setErrorMessage("");
     setSuccessMessage("");
   }
+
+  const importedRoster: BackupPlayer[] = sessionRoster.flatMap(({ player, rating }) => player ? [{
+    id: player.id, name: player.name, checkedIn: false, dupr: rating ?? player.dupr, duprId: player.dupr_id,
+  }] : []);
+  const importedIds = new Set(importedRoster.map(({ id }) => id));
+  const workingRoster: BackupPlayer[] = players.flatMap((player) => {
+    const id = playerDatabaseIds[player.id];
+    return id && (player.checkedIn || importedIds.has(id))
+      ? [{ id, name: player.name, checkedIn: player.checkedIn, dupr: player.dupr, duprId: player.duprId ?? null }]
+      : [];
+  });
+  const backupEvent = completedEvent ?? activeEvent ?? selectedSession?.event;
+  const backup = (backupEvent || (leagueContext && eventDate)) && (
+    <SessionBackup key={backupEvent?.id ?? `${selectedSeasonId}:${eventDate}:${sessionNumber}`}
+      eventId={backupEvent?.id}
+      leagueName={leagueContext?.name ?? "PBK Ladder League"} seasonName={leagueContext?.season ?? "Selected season"}
+      date={backupEvent?.event_date ?? eventDate} sessionNumber={backupEvent?.session_number ?? sessionNumber}
+      note={backupEvent?.session_note ?? sessionNote}
+      currentRound={activeEvent ? currentRound : backupEvent?.current_round}
+      completed={Boolean(completedEvent || backupEvent?.status === "complete")}
+      roster={activeEvent ? workingRoster : importedRoster}
+      courtOrder={activeEvent ? workingRoster.filter(({ checkedIn }) => checkedIn) : importedRoster}
+    />
+  );
 
   if (frontDesk && !locked) {
     return <AppLayout title="Leagues"><Link className="text-blue-300 underline" href="/leagues">Choose a league and season</Link></AppLayout>;
@@ -908,9 +934,10 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
       >
         <div className="mx-auto max-w-5xl space-y-6">
           <CompletionScreen
-            completedEventName={completedEventName}
+            completedEventName={completedEvent?.name ?? "League Night"}
             onStartNewLeagueNight={handleStartNewLeagueNight}
           />
+          {backup}
         </div>
       </AppLayout>
     );
@@ -923,6 +950,7 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
       headerAside={locked && <Link className="text-sm text-blue-300 underline" href="/leagues">All leagues</Link>}
     >
       <div className="mx-auto max-w-6xl">
+        {backup}
         {!activeEvent && (
           <>
             {!locked && (isLoadingDashboard ? (
