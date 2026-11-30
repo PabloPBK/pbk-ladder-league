@@ -29,12 +29,28 @@ export default function LeaguesPage() {
     return () => controller.abort();
   }, [attempt]);
 
+  const [closing, setClosing] = useState(false);
+  async function completeSeason(href: string, label: string) {
+    const seasonId = new URL(href, window.location.origin).searchParams.get("seasonId");
+    if (!seasonId || !window.confirm("Complete " + label + "? It will move to Past Leagues. All results will be preserved.")) return;
+    setClosing(true); setError("");
+    try {
+      const response = await fetch("/api/seasons", {method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({seasonId})});
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Unable to complete season.");
+      setAttempt(a=>a+1);
+    } catch(e) { setError(e instanceof Error ? e.message : "Unable to complete season."); }
+    finally {setClosing(false);}
+  }
+
   function leagueCards(entries: LeagueDirectory["current"]) {
     return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {entries.map(({ href, label }) => (
-        <Link key={href} href={href} prefetch={false} className="rounded-xl border border-zinc-700 bg-zinc-900 p-5 font-bold text-white hover:border-yellow-500 hover:text-yellow-300">
+        <div key={href} className="flex flex-col gap-2"><Link href={href} prefetch={false} className="rounded-xl border border-zinc-700 bg-zinc-900 p-5 font-bold text-white hover:border-yellow-500 hover:text-yellow-300">
           {label}
         </Link>
+        {frontDesk === false && href.startsWith("/admin?") && href.includes("seasonId=") && <button type="button" disabled={closing} onClick={()=>void completeSeason(href,label)} className="self-end text-sm text-zinc-400 underline disabled:opacity-50">Complete Season</button>}
+        </div>
       ))}
     </div>;
   }
