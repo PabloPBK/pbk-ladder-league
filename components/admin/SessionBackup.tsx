@@ -88,14 +88,14 @@ export function SessionBackup({
   }
 
   return (
-    <section className="my-6 rounded-xl border border-zinc-700 p-4">
+    <section className="my-6 rounded-xl border border-pbk-line p-4">
       <h2 className="text-xl font-bold">Session Backup</h2>
       {!completed && (
         <label className="my-3 flex items-center gap-3 text-sm text-zinc-300">
           Planned rounds for score sheets
           <input type="number" min={currentRound} max={Math.max(30, currentRound)} value={plannedRounds}
             onChange={(input) => setRounds(input.currentTarget.valueAsNumber || null)}
-            className="w-20 rounded-lg border border-zinc-600 bg-zinc-900 p-2 text-white" />
+            className="w-20 rounded-lg border border-zinc-600 bg-pbk-panel p-2 text-white" />
         </label>
       )}
       {error && <p role="alert" className="my-2 text-sm text-red-300">{error}</p>}

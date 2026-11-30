@@ -43,7 +43,7 @@ export function PlayerCheckIn({
 
   return (
     <>
-      {isLoadingPlayers && <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-blue-300">Loading players from Supabase...</div>}
+      {isLoadingPlayers && <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-pbk-blue-light">Loading players from Supabase...</div>}
       {playerLoadError && <div className="mb-6 rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-red-300">{playerLoadError}</div>}
 
       <section className="mb-6 grid gap-3 sm:grid-cols-3 no-print">
@@ -60,7 +60,7 @@ export function PlayerCheckIn({
         <div className="flex flex-wrap gap-2">
           <button type="button" disabled={isGenerating || !checkedInCount} onClick={() => { setSelected([]); setSearch(""); setShowRemove(true); }} className="min-h-12 rounded-xl border border-red-500 px-5 py-3 font-semibold text-red-300 disabled:opacity-40">Remove Players</button>
           <button type="button" disabled={checkedInCount < 4 || remainingPlayers !== 0} onClick={() => window.print()} className="min-h-12 rounded-xl border border-zinc-600 px-5 py-3 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Print Court List</button>
-          <button type="button" disabled={!canGenerateFirstRound || roundIsGenerated} onClick={() => setShowPreview(true)} className="min-h-12 rounded-xl bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400">{roundIsGenerated ? `Round ${currentRound} Generated ✓` : isGenerating ? "Saving Round 1..." : "Preview Round 1"}</button>
+          <button type="button" disabled={!canGenerateFirstRound || roundIsGenerated} onClick={() => setShowPreview(true)} className="min-h-12 rounded-xl bg-pbk-blue px-6 py-3 font-semibold text-white transition hover:bg-pbk-blue-hover disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400">{roundIsGenerated ? `Round ${currentRound} Generated ✓` : isGenerating ? "Saving Round 1..." : "Preview Round 1"}</button>
         </div>
       </section>
 
@@ -106,7 +106,7 @@ export function PlayerCheckIn({
                 <h3 className="truncate font-semibold text-white">{player.name}</h3>
                 <span className={`mt-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${player.checkedIn ? "bg-green-500/20 text-green-400" : "bg-zinc-800 text-zinc-400"}`}>{player.checkedIn ? "Checked In" : "Absent"}</span>
               </button>
-              {player.checkedIn && <span className="rounded-lg bg-blue-500/15 px-2 py-1 text-xs font-bold text-blue-300">#{checkedInPlayers.findIndex((p) => p.id === player.id) + 1}</span>}
+              {player.checkedIn && <span className="rounded-lg bg-blue-500/15 px-2 py-1 text-xs font-bold text-pbk-blue-light">#{checkedInPlayers.findIndex((p) => p.id === player.id) + 1}</span>}
             </div>
 
             {player.checkedIn && !roundIsGenerated && (

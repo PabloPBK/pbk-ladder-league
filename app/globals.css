@@ -5,6 +5,20 @@
   --foreground: #171717;
 }
 
+@theme {
+  --color-pbk-blue: #1751a3;
+  --color-pbk-blue-hover: #2362b7;
+  --color-pbk-blue-light: #a9cfff;
+  --color-pbk-gold: #fae21d;
+  --color-pbk-gold-hover: #fff06b;
+  --color-pbk-ink: #111b2d;
+  --color-pbk-background: #0d1524;
+  --color-pbk-sidebar: #101e34;
+  --color-pbk-panel: #15233a;
+  --color-pbk-line: #304660;
+  --color-pbk-muted: #b1c3da;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);

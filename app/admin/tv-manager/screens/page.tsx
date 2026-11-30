@@ -273,12 +273,12 @@ export default function TVScreensPage() {
       <div className="mx-auto max-w-6xl space-y-6">
         <Link
           href="/admin/tv-manager"
-          className="text-yellow-400 hover:underline"
+          className="text-pbk-gold hover:underline"
         >
           ← Back to TV Display Manager
         </Link>
 
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
+        <section className="rounded-2xl border border-pbk-line bg-pbk-panel p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 className="text-2xl font-bold text-white">
@@ -295,7 +295,7 @@ export default function TVScreensPage() {
               type="button"
               onClick={() => void publishUpdates(null)}
               disabled={publishing}
-              className="rounded-lg border border-yellow-400 px-4 py-2 font-bold text-yellow-400 disabled:opacity-50"
+              className="rounded-lg border border-pbk-gold px-4 py-2 font-bold text-pbk-gold disabled:opacity-50"
             >
               {publishing ? "Publishing..." : "Publish Updates to All TVs"}
             </button>
@@ -307,13 +307,13 @@ export default function TVScreensPage() {
                 savingId !== null ||
                 launchingId !== null
               }
-              className="rounded-lg bg-yellow-400 px-4 py-2 font-bold text-black disabled:opacity-50"
+              className="rounded-lg bg-pbk-gold px-4 py-2 font-bold text-pbk-ink disabled:opacity-50"
             >
               {loading ? "Loading..." : "Refresh Screens"}
             </button>
           </div>
 
-          {publishMessage && <p role="status" className="mt-4 text-sm text-yellow-400">{publishMessage}</p>}
+          {publishMessage && <p role="status" className="mt-4 text-sm text-pbk-gold">{publishMessage}</p>}
 
           {loading && (
             <p className="mt-6 text-zinc-400">
@@ -359,7 +359,7 @@ export default function TVScreensPage() {
                 return (
                   <div
                     key={screen.id}
-                    className="rounded-xl border border-zinc-700 bg-zinc-950 p-5"
+                    className="rounded-xl border border-pbk-line bg-pbk-sidebar p-5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-lg font-bold text-white">
@@ -397,7 +397,7 @@ export default function TVScreensPage() {
                       </p>
                     </div>
 
-                    <div className="mt-5 border-t border-zinc-700 pt-5">
+                    <div className="mt-5 border-t border-pbk-line pt-5">
                       <label
                         htmlFor={`presentation-${screen.id}`}
                         className="block text-sm font-bold text-white"
@@ -467,7 +467,7 @@ export default function TVScreensPage() {
                           savingId !== null ||
                           !hasChanges
                         }
-                        className="mt-3 w-full rounded-lg bg-yellow-400 px-4 py-3 text-sm font-bold text-black hover:bg-yellow-300 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="mt-3 w-full rounded-lg bg-pbk-gold px-4 py-3 text-sm font-bold text-pbk-ink hover:bg-pbk-gold-hover disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isSaving
                           ? "Saving..."
@@ -498,14 +498,14 @@ export default function TVScreensPage() {
                       </p>
                     </div>
 
-                    <button type="button" onClick={() => void publishUpdates(screen.id)} disabled={publishing} className="mt-4 w-full rounded-lg bg-yellow-400 px-4 py-3 text-sm font-bold text-black disabled:opacity-50">Refresh This TV</button>
+                    <button type="button" onClick={() => void publishUpdates(screen.id)} disabled={publishing} className="mt-4 w-full rounded-lg bg-pbk-gold px-4 py-3 text-sm font-bold text-pbk-ink disabled:opacity-50">Refresh This TV</button>
 
                     {screen.short_code && (
                       <a
                         href={`/${encodeURIComponent(screen.short_code)}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="mt-5 block w-full rounded-lg border border-yellow-400 px-4 py-3 text-center text-sm font-bold text-yellow-400 transition hover:bg-yellow-400 hover:text-black"
+                        className="mt-5 block w-full rounded-lg border border-pbk-gold px-4 py-3 text-center text-sm font-bold text-pbk-gold transition hover:bg-pbk-gold hover:text-pbk-ink"
                       >
                         Open /{screen.short_code} ↗
                       </a>
@@ -520,7 +520,7 @@ export default function TVScreensPage() {
                         launchingId !== null ||
                         !screen.is_active
                       }
-                      className="mt-3 block w-full rounded-lg border border-zinc-700 px-4 py-3 text-center text-sm font-bold text-zinc-300 transition hover:border-yellow-400 hover:text-yellow-400 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="mt-3 block w-full rounded-lg border border-pbk-line px-4 py-3 text-center text-sm font-bold text-zinc-300 transition hover:border-pbk-gold hover:text-pbk-gold disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isLaunching
                         ? "Launching TV..."
@@ -531,7 +531,7 @@ export default function TVScreensPage() {
                       href={`/admin/tv-manager/screens/${encodeURIComponent(
                         screen.id
                       )}`}
-                      className="mt-4 block border-t border-zinc-700 pt-4 text-sm font-semibold text-yellow-400 hover:underline"
+                      className="mt-4 block border-t border-pbk-line pt-4 text-sm font-semibold text-pbk-gold hover:underline"
                     >
                       Manage TV Settings →
                     </Link>

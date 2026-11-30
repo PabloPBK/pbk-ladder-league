@@ -100,8 +100,8 @@ export function LeagueNightSetup({
     !isCheckingSession && !rosterBusy;
 
   return (
-    <section className="mb-8 overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
-      <header className="border-b border-zinc-800 px-5 py-4">
+    <section className="mb-8 overflow-hidden rounded-2xl border border-pbk-line bg-pbk-panel">
+      <header className="border-b border-pbk-line px-5 py-4">
         <h2 className="mt-1 text-2xl font-bold text-white">
           {selectionLocked ? "Session setup" : "Start a League Night"}
         </h2>
@@ -133,7 +133,7 @@ export function LeagueNightSetup({
                 onChooseSession?.(sessions.find(({ key }) => key === value) ?? null);
               }}
               disabled={isStarting || isCheckingSession || rosterBusy}
-              className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 text-white outline-none focus:border-blue-500"
+              className="min-h-12 w-full rounded-xl border border-pbk-line bg-zinc-950 px-4 text-white outline-none focus:border-pbk-blue-light"
             >
               <option value="">Choose a session date</option>
               {sessions.map(({ key, date, number, startTime, endTime, event }) => (
@@ -163,7 +163,7 @@ export function LeagueNightSetup({
                   event.target.value,
                 )
               }
-              className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 text-white outline-none transition focus:border-blue-500"
+              className="min-h-12 w-full rounded-xl border border-pbk-line bg-zinc-950 px-4 text-white outline-none transition focus:border-pbk-blue-light"
             />
           </label>
 
@@ -190,7 +190,7 @@ export function LeagueNightSetup({
                     : 1,
                 );
               }}
-              className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 text-white outline-none transition focus:border-blue-500"
+              className="min-h-12 w-full rounded-xl border border-pbk-line bg-zinc-950 px-4 text-white outline-none transition focus:border-pbk-blue-light"
             />
           </label>
         </div>
@@ -217,11 +217,11 @@ export function LeagueNightSetup({
                 event.target.value,
               )
             }
-            className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 text-white outline-none transition placeholder:text-zinc-600 focus:border-blue-500"
+            className="min-h-12 w-full rounded-xl border border-pbk-line bg-zinc-950 px-4 text-white outline-none transition placeholder:text-zinc-600 focus:border-pbk-blue-light"
           />
         </label>
 
-        <div className="mt-5 rounded-xl border border-zinc-800 bg-zinc-950 p-4">
+        <div className="mt-5 rounded-xl border border-pbk-line bg-zinc-950 p-4">
           <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
             Event Preview
           </p>
@@ -247,7 +247,7 @@ export function LeagueNightSetup({
         )}
 
         {booked?.status === "complete" ? (
-          <Link href={`/history/${booked.id}`} className="mt-5 inline-flex min-h-12 items-center rounded-xl bg-blue-600 px-6 font-bold text-white hover:bg-blue-500">
+          <Link href={`/history/${booked.id}`} className="mt-5 inline-flex min-h-12 items-center rounded-xl bg-pbk-blue px-6 font-bold text-white hover:bg-pbk-blue-hover">
             View session results
           </Link>
         ) : booked ? (
@@ -260,7 +260,7 @@ export function LeagueNightSetup({
           type="button"
           disabled={!canStart}
           onClick={onStartLeagueNight}
-          className="mt-5 min-h-12 w-full rounded-xl bg-blue-600 px-6 py-3 font-bold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400"
+          className="mt-5 min-h-12 w-full rounded-xl bg-pbk-gold px-6 py-3 font-bold text-pbk-ink transition hover:bg-pbk-gold-hover disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400"
         >
           {isStarting
             ? "Starting League Night..."

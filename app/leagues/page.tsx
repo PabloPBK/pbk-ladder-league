@@ -46,7 +46,7 @@ export default function LeaguesPage() {
   function leagueCards(entries: LeagueDirectory["current"]) {
     return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {entries.map(({ href, label }) => (
-        <div key={href} className="flex flex-col gap-2"><Link href={href} prefetch={false} className="rounded-xl border border-zinc-700 bg-zinc-900 p-5 font-bold text-white hover:border-yellow-500 hover:text-yellow-300">
+        <div key={href} className="flex flex-col gap-2"><Link href={href} prefetch={false} className="rounded-xl border border-pbk-line bg-pbk-panel p-5 font-bold text-white hover:border-yellow-500 hover:text-yellow-300">
           {label}
         </Link>
         {frontDesk === false && href.startsWith("/admin?") && href.includes("seasonId=") && <button type="button" disabled={closing} onClick={()=>void completeSeason(href,label)} className="self-end text-sm text-zinc-400 underline disabled:opacity-50">Complete Season</button>}
@@ -59,7 +59,7 @@ export default function LeaguesPage() {
     <AppLayout title="Leagues" description="Choose the league and season or event you’re running.">
       <div className="mx-auto max-w-6xl space-y-7">
         {frontDesk === false && (
-          <div className="flex flex-wrap gap-4 text-sm text-blue-300">
+          <div className="flex flex-wrap gap-4 text-sm text-pbk-blue-light">
             <Link href="/admin/leagues/new">Create League</Link>
             <Link href={rosterWorkspace}>Partnered League Management</Link>
             <Link href="/admin">League setup</Link>
@@ -77,7 +77,7 @@ export default function LeaguesPage() {
         </div>}
         {directory && <>
           {directory.current.length ? leagueCards(directory.current) : <p className="text-zinc-400">No current or upcoming leagues.</p>}
-          <details className="space-y-3 border-t border-zinc-800 pt-4">
+          <details className="space-y-3 border-t border-pbk-line pt-4">
             <summary className="cursor-pointer font-semibold text-zinc-300">Past Leagues</summary>
             {directory.past.length ? leagueCards(directory.past) : <p className="text-zinc-400">No past leagues.</p>}
           </details>

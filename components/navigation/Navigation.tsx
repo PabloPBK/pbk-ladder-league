@@ -210,12 +210,16 @@ export function Navigation() {
     );
   }
 
+  const currentLink = "bg-pbk-blue text-white";
+  const idleLink = "text-pbk-muted hover:bg-pbk-panel hover:text-white";
+  const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold";
+
   function renderGroups() {
     return (frontDesk === false ? groups : groups.filter(({ id }) => id === "league")).map((group) => {
       if (group.id === "league") return (
         <Link key={group.id} href="/leagues" onClick={() => setMobileOpen(false)}
           aria-current={pathname === "/leagues" ? "page" : undefined}
-          className="mb-2 block rounded-xl px-3 py-3 text-sm font-bold text-zinc-200 hover:bg-zinc-800">
+          className={`mb-2 block rounded-xl px-3 py-3 text-sm font-bold ${focusRing} ${currentGroup === group.id ? currentLink : idleLink}`}>
           Leagues
         </Link>
       );
@@ -229,10 +233,10 @@ export function Navigation() {
             onClick={() => toggleGroup(group.id)}
             aria-expanded={open}
             aria-controls={`nav-group-${group.id}`}
-            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold transition ${
+            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold transition ${focusRing} ${
               selected
-                ? "bg-zinc-800 text-yellow-400"
-                : "text-zinc-200 hover:bg-zinc-800"
+                ? "bg-pbk-panel text-pbk-gold"
+                : idleLink
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
@@ -253,7 +257,7 @@ export function Navigation() {
               {group.id === "administration" && revenueAllowed && (
                 <Link href="/admin/revenue" aria-current={pathname === "/admin/revenue" ? "page" : undefined}
                   onClick={() => setMobileOpen(false)}
-                  className="block rounded-lg px-3 py-2.5 text-sm font-medium text-zinc-200 hover:bg-zinc-800">
+                  className={`block rounded-lg px-3 py-2.5 text-sm font-medium ${focusRing} ${pathname === "/admin/revenue" ? currentLink : idleLink}`}>
                   Revenue Details
                 </Link>
               )}
@@ -266,11 +270,7 @@ export function Navigation() {
                     href={link.href}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setMobileOpen(false)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                      active
-                        ? "bg-blue-600 text-white"
-                        : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
-                    }`}
+                    className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition ${focusRing} ${active ? currentLink : idleLink}`}
                   >
                     <span aria-hidden="true">{link.icon}</span>
                     <span>{link.label}</span>
@@ -293,11 +293,11 @@ export function Navigation() {
         {renderGroups()}
       </nav>
 
-      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-zinc-800 bg-zinc-950 md:hidden">
+      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-pbk-line bg-pbk-sidebar md:hidden">
         {mobileOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="max-h-[70vh] overflow-y-auto border-b border-zinc-800 p-3"
+            className="max-h-[70vh] overflow-y-auto border-b border-pbk-line p-3"
           >
             {renderGroups()}
           </nav>
@@ -307,7 +307,7 @@ export function Navigation() {
           <Link
             href="/"
             onClick={() => setMobileOpen(false)}
-            className="text-sm font-bold text-yellow-400"
+            className="text-sm font-bold text-pbk-gold"
           >
             🏠 Home
           </Link>
@@ -321,7 +321,7 @@ export function Navigation() {
                 ? "Close navigation menu"
                 : "Open navigation menu"
             }
-            className="rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white"
+            className="rounded-lg bg-pbk-gold px-5 py-2 text-sm font-bold text-pbk-ink hover:bg-pbk-gold-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold"
           >
             {mobileOpen ? "Close ✕" : "☰ Menu"}
           </button>

@@ -923,7 +923,7 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
   );
 
   if (frontDesk && !locked) {
-    return <AppLayout title="Leagues"><Link className="text-blue-300 underline" href="/leagues">Choose a league and season</Link></AppLayout>;
+    return <AppLayout title="Leagues"><Link className="text-pbk-blue-light underline" href="/leagues">Choose a league and season</Link></AppLayout>;
   }
 
   if (showCompletionScreen) {
@@ -947,14 +947,14 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
     <AppLayout
       title={locked ? leagueContext?.name ?? "League Session" : "Admin Dashboard"}
       description={locked ? leagueContext?.season : "Start a session, check players in, and run the ladder."}
-      headerAside={locked && <Link className="text-sm text-blue-300 underline" href="/leagues">All leagues</Link>}
+      headerAside={locked && <Link className="text-sm text-pbk-blue-light underline" href="/leagues">All leagues</Link>}
     >
       <div className="mx-auto max-w-6xl">
         {backup}
         {!activeEvent && (
           <>
             {!locked && (isLoadingDashboard ? (
-              <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-blue-300">
+              <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-pbk-blue-light">
                 Checking for an active league night...
               </div>
             ) : availableActiveEvent && (!initialLeagueId || availableActiveEvent.season_id === selectedSeasonId) ? (
@@ -1034,7 +1034,7 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
         )}
 
         {activeEvent && isCheckingEvent && (
-          <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-blue-300">
+          <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-pbk-blue-light">
             Restoring the active session...
           </div>
         )}
@@ -1044,7 +1044,7 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
             {!roundIsGenerated && !isCheckingEvent && locked && (
               <div className="mb-5 no-print">
                 <SessionRosterUpload onApply={applySessionRoster} onBusyChange={setRosterBusy} disabled={isGenerating || isCheckingEvent} />
-                <button type="button" className="mt-3 text-sm text-blue-300 underline" onClick={() => setShowAllPlayers((value) => !value)}>
+                <button type="button" className="mt-3 text-sm text-pbk-blue-light underline" onClick={() => setShowAllPlayers((value) => !value)}>
                   {showAllPlayers ? "Show roster only" : "Find a saved player"}
                 </button>
               </div>
