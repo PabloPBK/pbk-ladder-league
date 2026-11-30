@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { builtInTvAssignments, savedTvAssignment, tvAssignmentValue } from "@/lib/data/tv-assignment";
 
 type TVScreen = {
   id: string;
@@ -76,8 +77,7 @@ export default function TVScreensPage() {
       const initialAssignments: Record<string, string> = {};
 
       for (const screen of loadedScreens) {
-        initialAssignments[screen.id] =
-          ["daily_schedule", "dupr_season", "dupr_daily"].includes(screen.display_mode ?? "") ? `__${screen.display_mode}__` : (screen.presentation_id ?? "");
+        initialAssignments[screen.id] = savedTvAssignment(screen);
       }
 
       setScreens([...loadedScreens].sort((a, b) => {
@@ -107,7 +107,7 @@ export default function TVScreensPage() {
     if (savingId !== null) return;
 
     const selection = assignments[screenId] || "";
-    const specialMode = ["daily_schedule", "dupr_season", "dupr_daily"].find(mode => selection === `__${mode}__`) ?? null;
+    const specialMode = builtInTvAssignments.find(({ mode }) => selection === tvAssignmentValue(mode))?.mode ?? null;
     const selectedId = specialMode ? null : (selection || null);
 
     setSavingId(screenId);
@@ -342,9 +342,7 @@ export default function TVScreensPage() {
                 const selectedId =
                   assignments[screen.id] ?? "";
 
-                const hasChanges =
-                  selectedId !==
-                  (screen.display_mode === "daily_schedule" ? "__daily_schedule__" : (screen.presentation_id ?? ""));
+                const hasChanges = selectedId !== savedTvAssignment(screen);
 
                 const currentPresentation =
                   presentations.find(
@@ -429,9 +427,9 @@ export default function TVScreensPage() {
                           No presentation assigned
                         </option>
 
-                        <option value="__daily_schedule__">Daily Operations Schedule</option>
-                        <option value="__dupr_season__">DUPR Season Standings</option>
-                        <option value="__dupr_daily__">Daily DUPR Standings</option>
+                        {builtInTvAssignments.map(({ mode, label }) => (
+                          <option key={mode} value={tvAssignmentValue(mode)}>{label}</option>
+                        ))}
 
                         {screen.presentation_id &&
                           !currentPresentation && (
@@ -493,10 +491,9 @@ export default function TVScreensPage() {
                       <p className="mt-3 text-xs text-zinc-400">
                         Currently assigned:{" "}
                         <span className="text-white">
-                          {screen.display_mode === "daily_schedule" ? "Daily Operations Schedule" : screen.display_mode === "dupr_season" ? "DUPR Season Standings" : screen.display_mode === "dupr_daily" ? "Daily DUPR Standings" : (currentPresentation?.name ||
-                            (screen.presentation_id
-                              ? "Unknown presentation"
-                              : "None"))}
+                          {builtInTvAssignments.find(({ mode }) => mode === screen.display_mode)?.label
+                            ?? currentPresentation?.name
+                            ?? (screen.presentation_id ? "Unknown presentation" : "None")}
                         </span>
                       </p>
                     </div>
