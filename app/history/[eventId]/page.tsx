@@ -127,7 +127,11 @@ export default function HistoryDetailPage() {
     const standings = table(["Rank","Player","GP","W","L","PF","PA","+/-"],history.standings.map(s=>[s.rank,s.name,s.gamesPlayed,s.wins,s.losses,s.pointsFor,s.pointsAgainst,s.pointDifferential]));
     const rounds = history.rounds.map(r=>"<section><h2>Round "+esc(r.roundNumber)+"</h2>"+table(["Court","Team 1","Score","Team 2","Score"],r.courts.map(c=>[c.courtNumber,c.team1.map(p=>p.name).join(" / "),c.team1Score,c.team2.map(p=>p.name).join(" / "),c.team2Score]))+"</section>").join("");
     const prize = document.querySelector<HTMLInputElement>("#session-prize input")?.value;
-    popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(history.event.name)+'</title><style>@page{size:letter;margin:.5in}body{font:12px Arial;color:#111}h1{font-size:20px}h2{font-size:16px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #888;padding:5px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}th{background:#eee}</style></head><body><h1>'+esc(history.event.name)+'</h1><p>'+esc(formatEventDate(history.event.eventDate))+' | '+esc(history.event.playerCount)+' players | '+esc(history.event.roundCount)+' rounds</p>'+(prize?'<p>Prize money (displayed): 
+    popup.document.write('<!doctype html><html><head><meta charset="utf-8"><title>'+esc(history.event.name)+'</title><style>@page{size:letter;margin:.5in}body{font:12px Arial;color:#111}h1{font-size:20px}h2{font-size:16px;break-after:avoid}table{width:100%;border-collapse:collapse;margin-bottom:16px}th,td{border:1px solid #888;padding:5px;text-align:left}thead{display:table-header-group}tr{break-inside:avoid}th{background:#eee}</style></head><body><h1>'+esc(history.event.name)+'</h1><p>'+esc(formatEventDate(history.event.eventDate))+' | '+esc(history.event.playerCount)+' players | '+esc(history.event.roundCount)+' rounds</p>'+(prize?'<p>Prize money (displayed): USD '+esc(prize)+'</p>':'')+'<h2>Final Standings</h2>'+standings+rounds+'</body></html>');
+    popup.document.close(); popup.focus(); popup.print();
+  }
+
+  if (isLoading) {
     return (
       <AppLayout
         title="League Night History"
