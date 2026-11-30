@@ -738,6 +738,44 @@ export default function AdminPage() {
     setSuccessMessage("");
   }
 
+  async function exportSessionBackup(format: "print" | "html" | "csv") {
+    if (!activeEvent) return;
+    const popup = format === "print" ? window.open("", "_blank") : null;
+    if (format === "print" && !popup) {
+      setErrorMessage("Allow popups to print the session backup.");
+      return;
+    }
+    try {
+      const snapshot = roundSaved ? await getMatchCenter(activeEvent.id) : null;
+      const roster = players.filter(p => p.checkedIn || snapshot?.standings.some(s => s.playerId === playerDatabaseIds[p.id]));
+      const standings = snapshot?.standings ?? [];
+      const rows = roster.map(p => {
+        const stats = standings.find(s => s.playerId === playerDatabaseIds[p.id]);
+        return [p.name, p.dupr.toFixed(2), p.duprId ?? "", stats?.wins ?? 0, stats?.losses ?? 0, stats?.pointsFor ?? 0, stats?.pointsAgainst ?? 0, stats?.pointDifferential ?? 0];
+      });
+      const matches = (snapshot?.courts ?? []).map(c => [c.courtNumber, c.team1.map(p => p.name).join(" / "), c.team2.map(p => p.name).join(" / "), c.team1Score ?? "", c.team2Score ?? ""]);
+      const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c] ?? c));
+      const table = (headers: string[], data: unknown[][]) => "<table><thead><tr>" + headers.map(h => "<th>"+esc(h)+"</th>").join("") + "</tr></thead><tbody>" + data.map(row => "<tr>"+row.map(v => "<td>"+esc(v)+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
+      const headers = ["Player","Rating","DUPR ID","W","L","PF","PA","+/-"];
+      const filename = (activeEvent.name + "-" + activeEvent.event_date + "-session-" + sessionNumber + "-round-" + currentRound).replace(/[^a-zA-Z0-9_-]/g,"-");
+      const blank = Array.from({length: Math.max(1,Math.ceil(roster.length/4))},(_,i)=>[i+1,"","","",""]);
+      const matchHeaders = ["Court","Team 1","Team 2","Score 1","Score 2"];
+      const html = '<!doctype html><html><head><meta charset="utf-8"><title>'+esc(filename)+'</title><style>@page{size:letter;margin:0.5in}body{font:12px Arial,sans-serif;color:#111}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #777;padding:8px;text-align:left}tr{break-inside:avoid}thead{display:table-header-group}h2{break-after:avoid}.sheet{break-before:page} .sheet td{height:28px}</style></head><body><h1>'+esc(activeEvent.name)+'</h1><p>'+esc(activeEvent.event_date)+' | Session '+sessionNumber+' | Round '+currentRound+' | Saved '+esc(new Date().toLocaleString())+'</p><h2>Roster and session standings</h2>'+table(headers,rows)+'<h2>Current round assignments and scores</h2>'+table(matchHeaders,matches)+'<p>Blank scores are unrecorded. Future pairings must be assigned using the league rules after each round.</p>'+Array.from({length:6},(_,i)=>'<section class="sheet"><h2>Manual round '+(currentRound+i+1)+'</h2>'+table(matchHeaders,blank)+'<p>Byes / notes: __________________________________________</p></section>').join("")+'</body></html>';
+      if (popup) {
+        popup.document.open(); popup.document.write(html); popup.document.close(); popup.focus(); popup.print();
+      } else {
+        const csvCell = (v: unknown) => { const t = String(v ?? ""); return '"' + (/^[=+@-]/.test(t) && typeof v !== "number" ? "'" + t : t).replace(/"/g,'""') + '"'; };
+        const csv = [["Session",activeEvent.name],["Date",activeEvent.event_date],["Round",currentRound],headers,...rows,[],matchHeaders,...matches].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+        const blob = new Blob([format === "html" ? html : csv], {type:format === "html" ? "text/html;charset=utf-8" : "text/csv;charset=utf-8"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href=url; a.download=filename+"."+format; a.click(); window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+    } catch (error) {
+      popup?.close();
+      setErrorMessage(error instanceof Error ? error.message : "Unable to prepare session backup.");
+    }
+  }
+
   if (showCompletionScreen) {
     return (
       <AppLayout
@@ -851,6 +889,18 @@ export default function AdminPage() {
                 {successMessage}
               </div>
             )}
+
+            <section className="mb-6 rounded-xl border border-zinc-700 p-4">
+              <h2 className="text-xl font-bold">Session Backup</h2>
+              <p className="my-2 text-sm text-zinc-400">Print or choose Save as PDF in the print dialog. Download an offline copy before play and after each round.</p>
+              <div className="flex flex-wrap gap-2">
+                {(["print","html","csv"] as const).map(format => (
+                  <button key={format} type="button" onClick={() => void exportSessionBackup(format)} className="rounded-xl bg-zinc-800 px-4 py-3 font-bold text-white">
+                    {format === "print" ? "Print / Save PDF" : format === "html" ? "Download Offline Backup" : "Download CSV"}
+                  </button>
+                ))}
+              </div>
+            </section>
 
             <PlayerCheckIn
               players={players}
