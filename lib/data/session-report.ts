@@ -108,14 +108,14 @@ export function sessionReport(
   return { title, filename, sections };
 }
 
-type Report = ReturnType<typeof sessionReport>;
+export type SessionReport = ReturnType<typeof sessionReport>;
 
 const escapedCharacters: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 function escapeHtml(value: Cell) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => escapedCharacters[character]);
 }
 
-export function reportHtml(report: Report) {
+export function reportHtml(report: SessionReport) {
   const { title, filename, sections } = report;
   const content = sections.map(({ title, notes, headers, rows, worksheet }) => {
     const table = headers && rows
@@ -143,7 +143,7 @@ export function reportHtml(report: Report) {
     </style></head><body><h1>${escapeHtml(title)}</h1>${content}</body></html>`;
 }
 
-export function reportCsv(report: Report) {
+export function reportCsv(report: SessionReport) {
   const rows = report.sections.flatMap(({ title, headers, rows, notes }) => [
     [title], ...(headers ? [headers] : []), ...rows ?? [], ...(notes ?? []).map((note) => [note]), [],
   ]);
@@ -162,7 +162,7 @@ export function openReportWindow() {
   return popup;
 }
 
-export function printReport(popup: Window, report: Report) {
+export function printReport(popup: Window, report: SessionReport) {
   if (popup.closed) return;
   popup.document.open();
   popup.document.write(reportHtml(report));
@@ -173,8 +173,10 @@ export function printReport(popup: Window, report: Report) {
   });
 }
 
-export function downloadReport(report: Report, format: "html" | "csv") {
-  const blob = format === "html"
+export async function downloadReport(report: SessionReport, format: "html" | "csv" | "pdf") {
+  const blob = format === "pdf"
+    ? new Blob([await (await import("./session-report-pdf")).buildSessionPdf(report)], { type: "application/pdf" })
+    : format === "html"
     ? new Blob([reportHtml(report)], { type: "text/html;charset=utf-8" })
     : new Blob(["\uFEFF", reportCsv(report)], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);

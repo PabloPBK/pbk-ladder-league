@@ -6,7 +6,7 @@ import {
   type BackupPlayer, type SessionSnapshot,
 } from "@/lib/data/session-report";
 
-type Format = "print" | "html" | "csv";
+type Format = "print" | "html" | "csv" | "pdf";
 type Props = {
   eventId?: string;
   leagueName: string;
@@ -22,6 +22,7 @@ type Props = {
 
 const options: { format: Format; label: string }[] = [
   { format: "print", label: "Print / Save PDF" },
+  { format: "pdf", label: "Download PDF" },
   { format: "html", label: "Download Offline Backup" },
   { format: "csv", label: "Download Session CSV" },
 ];
@@ -77,7 +78,7 @@ export function SessionBackup({
         roster: [...backupRoster.values()], clubRatings: data.clubRatings, initialCourts, plannedRounds,
       });
       if (format === "print" && popup) printReport(popup, report);
-      if (format !== "print") downloadReport(report, format);
+      if (format !== "print") await downloadReport(report, format);
     } catch (failure) {
       popup?.close();
       setError(failure instanceof Error ? failure.message : "Unable to prepare the session backup.");

@@ -8,7 +8,7 @@ import {
 } from "react";
 
 import { AppLayout } from "@/components/layout/AppLayout";
-import { openReportWindow, printReport, sessionReport } from "@/lib/data/session-report";
+import { downloadReport, openReportWindow, printReport, sessionReport } from "@/lib/data/session-report";
 import LeagueNightPrize from "@/components/admin/LeagueNightPrize";
 import {
   getHistoryEvent,
@@ -119,6 +119,15 @@ export default function HistoryDetailPage() {
     }
   }
 
+  async function downloadResults() {
+    if (!history) return;
+    try {
+      await downloadReport(sessionReport(history), "pdf");
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Unable to download the session PDF.");
+    }
+  }
+
   function printResults() {
     if (!history) return;
     try {
@@ -213,6 +222,7 @@ export default function HistoryDetailPage() {
                 </select>
               </label>
               <button type="button" onClick={printResults} className="min-h-10 rounded-lg bg-blue-600 px-4 text-sm font-bold text-white">Print Session Results / PDF</button>
+              <button type="button" onClick={() => void downloadResults()} className="min-h-10 rounded-lg border border-blue-600 px-4 text-sm font-bold text-white">Download Results PDF</button>
               <button type="button" disabled={isExportingDupr} onClick={() => void handleDuprExport()} className="min-h-10 rounded-lg bg-green-600 px-4 text-sm font-bold text-white hover:bg-green-500 disabled:bg-zinc-700">
                 {isExportingDupr ? "Preparing..." : "Download DUPR CSV"}
               </button>
