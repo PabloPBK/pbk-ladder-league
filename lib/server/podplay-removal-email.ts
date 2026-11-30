@@ -8,7 +8,7 @@ export async function notifyPodPlayRemoval(
   const name = playerName.replace(/\s+/g, " ").trim();
   try {
     await sendEmail({
-      to: "info@pickleballkingdomlynnwood.com",
+      to: "pablo@pickleballkingdomlynnwood.com",
       subject: "Action needed: remove a rating from PodPlay",
       text: [
         `A PBK staff member requested a PodPlay rating removal for ${name || "a club player"}.`,

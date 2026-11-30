@@ -4,7 +4,7 @@ import { notifyPodPlayRemoval } from "../lib/server/podplay-removal-email";
 
 test("PodPlay removal email goes to the operations inbox and links to removal confirmation", async () => {
   const email = await notifyPodPlayRemoval("test-task", "Example\nPlayer", async (message) => {
-    assert.equal(message.to, "info@pickleballkingdomlynnwood.com");
+    assert.equal(message.to, "pablo@pickleballkingdomlynnwood.com");
     assert.match(message.text, /Example Player/);
     assert.match(message.text, /https:\/\/leagues\.zz2pickleball\.com\/admin\/club-rating\/overdue/);
     assert.match(message.text, /Confirm PodPlay Removal/);
