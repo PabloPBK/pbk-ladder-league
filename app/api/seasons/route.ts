@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { getStaffApiDenial, requireStaffUser } from "@/lib/server/require-auth";
 
 type SeasonRow = { id: string; name: string; status: string };
 
@@ -120,5 +120,29 @@ export async function POST(request: Request) {
       { error: error instanceof Error ? error.message : "Unable to create the season." },
       { status: 500 },
     );
+  }
+}
+
+export async function PATCH(request: Request) {
+  const denial = await getStaffApiDenial();
+  if (denial) return denial;
+  try {
+    const { seasonId } = await request.json();
+    if (typeof seasonId !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(seasonId)) return NextResponse.json({error:"Invalid season."},{status:400});
+    const [season, events, schedule] = await Promise.all([
+      supabaseAdmin.from("seasons").select("id,status").eq("id",seasonId).single(),
+      supabaseAdmin.from("league_events").select("event_date,status").eq("season_id",seasonId),
+      supabaseAdmin.from("league_season_schedule").select("event_date").eq("season_id",seasonId)
+    ]);
+    if (season.error || events.error || schedule.error) throw season.error ?? events.error ?? schedule.error;
+    const completed = events.data ?? [];
+    if (!completed.length || completed.some(e=>e.status !== "complete") || (schedule.data ?? []).some(s=>!completed.some(e=>e.event_date===s.event_date))) return NextResponse.json({error:"Finish all scheduled sessions before completing this season."},{status:409});
+    const endDate = completed.map(e=>e.event_date).sort().at(-1);
+    const {error} = await supabaseAdmin.from("seasons").update({status:"complete",end_date:endDate,updated_at:new Date().toISOString()}).eq("id",seasonId).in("status",["active","draft"]);
+    if(error) throw error;
+    return NextResponse.json({ok:true});
+  } catch(error) {
+    console.error("Season completion failed",error);
+    return NextResponse.json({error:"Unable to complete season."},{status:500});
   }
 }
