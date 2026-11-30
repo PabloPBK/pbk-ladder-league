@@ -3,6 +3,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
+import { PbkLogo } from "@/components/layout/PbkLogo";
 import { createClient } from "@/lib/supabase/client";
 
 export default function ResetPasswordPage() {
@@ -179,11 +180,9 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 text-white">
+    <main className="pbk-operations flex min-h-screen items-center justify-center bg-pbk-background px-4 text-white">
       <div className="w-full max-w-md rounded-3xl border border-zinc-800 bg-zinc-900 p-8 shadow-2xl">
-        <p className="text-xs font-black uppercase tracking-[0.28em] text-blue-400">
-          Pickleball Kingdom
-        </p>
+        <PbkLogo className="w-52 max-w-full px-3 py-2" sizes="184px" />
 
         <h1 className="mt-3 text-3xl font-black">
           {complete
@@ -218,7 +217,7 @@ export default function ResetPasswordPage() {
         ) : complete ? (
           <Link
             href="/login"
-            className="block rounded-xl bg-blue-600 p-3 text-center font-bold"
+            className="block rounded-xl bg-pbk-gold p-3 text-center font-bold text-pbk-ink hover:bg-pbk-gold-hover"
           >
             Return to Staff Login
           </Link>
@@ -247,7 +246,7 @@ export default function ResetPasswordPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-12 w-full rounded-xl bg-blue-600 font-bold disabled:opacity-50"
+              className="h-12 w-full rounded-xl bg-pbk-gold font-bold text-pbk-ink hover:bg-pbk-gold-hover disabled:opacity-50"
             >
               {busy ? "Saving..." : "Save New Password"}
             </button>
@@ -266,7 +265,7 @@ export default function ResetPasswordPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-12 w-full rounded-xl bg-blue-600 font-bold disabled:opacity-50"
+              className="h-12 w-full rounded-xl bg-pbk-gold font-bold text-pbk-ink hover:bg-pbk-gold-hover disabled:opacity-50"
             >
               {busy ? "Sending..." : "Send Reset Email"}
             </button>

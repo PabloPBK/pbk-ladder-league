@@ -637,7 +637,7 @@ const isPublicDisplay = Boolean(publicShortCode);
   }, [currentSlide?.id, currentSlide?.media_type]);
 
   return (
-    <main className="fixed inset-0 overflow-hidden bg-black text-white">
+    <main className="pbk-operations fixed inset-0 overflow-hidden bg-black text-white">
       {player?.leagueSession ? (
         <iframe
           src={`/tv/session/${encodeURIComponent(player.leagueSession.eventId)}?view=${player.leagueSession.mode}`}

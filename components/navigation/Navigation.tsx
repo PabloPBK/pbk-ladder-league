@@ -214,7 +214,7 @@ export function Navigation() {
   const idleLink = "text-pbk-muted hover:bg-pbk-panel hover:text-white";
   const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold";
 
-  function renderGroups() {
+  function renderGroups(viewport: "desktop" | "mobile") {
     return (frontDesk === false ? groups : groups.filter(({ id }) => id === "league")).map((group) => {
       if (group.id === "league") return (
         <Link key={group.id} href="/leagues" onClick={() => setMobileOpen(false)}
@@ -232,7 +232,7 @@ export function Navigation() {
             type="button"
             onClick={() => toggleGroup(group.id)}
             aria-expanded={open}
-            aria-controls={`nav-group-${group.id}`}
+            aria-controls={`nav-${viewport}-group-${group.id}`}
             className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold transition ${focusRing} ${
               selected
                 ? "bg-pbk-panel text-pbk-gold"
@@ -251,7 +251,7 @@ export function Navigation() {
 
           {open && (
             <div
-              id={`nav-group-${group.id}`}
+              id={`nav-${viewport}-group-${group.id}`}
               className="mt-1 space-y-1 pl-2"
             >
               {group.id === "administration" && revenueAllowed && (
@@ -290,7 +290,7 @@ export function Navigation() {
         aria-label="Primary navigation"
         className="hidden flex-col md:flex"
       >
-        {renderGroups()}
+        {renderGroups("desktop")}
       </nav>
 
       <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-pbk-line bg-pbk-sidebar md:hidden">
@@ -299,7 +299,7 @@ export function Navigation() {
             aria-label="Mobile navigation"
             className="max-h-[70vh] overflow-y-auto border-b border-pbk-line p-3"
           >
-            {renderGroups()}
+            {renderGroups("mobile")}
           </nav>
         )}
 

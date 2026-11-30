@@ -1,7 +1,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { PbkLogo } from "@/components/layout/PbkLogo";
 
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { Navigation } from "@/components/navigation/Navigation";
@@ -18,10 +18,7 @@ function OperationsBrand() {
   return (
     <Link href="/" aria-label="Pickleball Kingdom Northwest Operations Hub"
       className="group flex w-fit items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pbk-gold md:block">
-      <span className="block w-32 shrink-0 rounded-md bg-white px-2 py-1.5 md:w-full md:px-3 md:py-2.5">
-        <Image src="/pbk-logo.png" width={1500} height={548} alt="Pickleball Kingdom"
-          className="h-auto w-full" sizes="(min-width: 768px) 166px, 112px" />
-      </span>
+      <PbkLogo className="w-32 md:w-full md:px-3 md:py-2.5" sizes="(min-width: 768px) 166px, 112px" />
       <span className="block text-sm font-bold leading-tight text-pbk-muted group-hover:text-pbk-gold md:mt-3">
         PBK Northwest
       </span>
@@ -38,7 +35,7 @@ export function AppLayout({
 }: AppLayoutProps) {
   if (!showNavigation) {
     return (
-      <main className="min-h-screen bg-pbk-background text-white">
+      <main className="pbk-operations min-h-screen bg-pbk-background text-white">
         <section className="w-full px-4 pb-24 pt-6 sm:px-6 md:px-8 md:pb-10 md:pt-8 xl:px-10">
           <div className="mb-6 flex items-center justify-between gap-4 border-b border-pbk-line pb-5 sm:gap-8">
             <div className="min-w-0 border-l-4 border-pbk-gold pl-3 sm:pl-4">
@@ -62,19 +59,19 @@ export function AppLayout({
   }
 
   return (
-    <main className="min-h-screen bg-pbk-background text-white">
+    <main className="pbk-operations min-h-screen bg-pbk-background text-white">
       <div className="grid min-h-screen md:grid-cols-[230px_minmax(0,1fr)]">
 
         {/* DESKTOP SIDEBAR */}
-        <aside className="hidden border-r border-pbk-line bg-pbk-sidebar md:sticky md:top-0 md:flex md:h-screen md:flex-col">
+        <aside className="contents md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-r md:border-pbk-line md:bg-pbk-sidebar">
 
-          <div className="border-b border-pbk-line p-5">
+          <div className="hidden border-b border-pbk-line p-5 md:block">
             <OperationsBrand />
           </div>
 
           {/* NAVIGATION */}
-          <div className="flex-1 overflow-y-auto p-3">
-            <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-pbk-muted">
+          <div className="contents md:block md:flex-1 md:overflow-y-auto md:p-3">
+            <p className="mb-2 hidden px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-pbk-muted md:block">
               Navigation
             </p>
 
@@ -82,7 +79,7 @@ export function AppLayout({
           </div>
 
           {/* SYSTEM STATUS AND SIGN OUT */}
-          <div className="border-t border-pbk-line p-4">
+          <div className="hidden border-t border-pbk-line p-4 md:block">
             <div className="rounded-xl border border-pbk-line bg-pbk-panel px-3 py-3">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-green-400" />
