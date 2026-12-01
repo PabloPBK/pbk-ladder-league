@@ -17,6 +17,7 @@ function isActive(pathname: string, href: string) {
 }
 
 function activeGroup(pathname: string) {
+  if (pathname === "/admin/club-rating" || pathname.startsWith("/admin/club-rating/")) return "club-rating";
   if (pathname.startsWith("/admin/programs/")) return pathname.split("/")[3];
   if (pathname === "/admin/revenue") return "administration";
   if (pathname === "/leagues" || pathname === rosterWorkspace || pathname === "/admin/leagues/new") return "league";
@@ -44,7 +45,7 @@ export function Navigation() {
   useEffect(() => setMobileOpen(false), [pathname]);
   function renderGroups() {
     return (frontDesk === false ? groups : groups.filter(g=>g.id==="league")).map(group=>{
-      const href=group.id==="league"?"/leagues":group.id==="general"?"/":"/admin/programs/"+group.id;
+      const href=group.id==="league"?"/leagues":group.id==="general"?"/":group.id==="club-rating"?"/admin/club-rating":group.id==="pb101"?"/admin/pb101":"/admin/programs/"+group.id;
       return <Link key={group.id} href={href} onClick={()=>setMobileOpen(false)} aria-current={currentGroup===group.id?"page":undefined} className={`mb-1 flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold focus-visible:outline-2 focus-visible:outline-pbk-gold ${currentGroup===group.id?"bg-[#19283d] text-[#ffdf00]":"text-[#b4c5db] hover:bg-[#19283d] hover:text-white"}`}><NavIcon name={group.icon}/><span className="flex-1">{group.id==="league"?"Leagues":group.id==="general"?"Operations Hub":group.label}</span><NavIcon name="right" small/></Link>;
     });
   }
