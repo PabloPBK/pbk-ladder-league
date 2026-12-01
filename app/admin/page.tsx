@@ -917,8 +917,6 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
       note={backupEvent?.session_note ?? sessionNote}
       currentRound={activeEvent ? currentRound : backupEvent?.current_round}
       completed={Boolean(completedEvent || backupEvent?.status === "complete")}
-      hasSavedRound={roundIsGenerated || backupEvent?.status === "complete"}
-      loadingRound={Boolean(activeEvent && isCheckingEvent)}
       roster={activeEvent ? workingRoster : importedRoster}
       courtOrder={activeEvent ? workingRoster.filter(({ checkedIn }) => checkedIn) : importedRoster}
     />

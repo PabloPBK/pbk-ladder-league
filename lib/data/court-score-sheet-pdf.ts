@@ -6,6 +6,7 @@ export type CourtScoreSheetDetails = {
   sessionNumber: number;
   date: string;
   round: number;
+  lastRound?: number;
   courts: number[];
 };
 
@@ -21,8 +22,16 @@ export async function buildCourtScoreSheets(
     throw new Error(`Choose between 1 and ${maxPrintableCourts} numbered courts.`);
   }
 
+  const { round: firstRound, lastRound = firstRound } = details;
+  const roundCount = lastRound - firstRound + 1;
+  if (!Number.isSafeInteger(firstRound) || !Number.isSafeInteger(lastRound) ||
+      firstRound < 1 || roundCount < 1 || roundCount > 30) {
+    throw new Error("Choose a valid range of up to 30 rounds.");
+  }
+
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`Court Score Sheets - ${details.date} - Round ${details.round}`);
+  const roundLabel = roundCount === 1 ? `Round ${firstRound}` : `Rounds ${firstRound}-${lastRound}`;
+  pdf.setTitle(`Court Score Sheets - ${details.date} - ${roundLabel}`);
   const logo = await pdf.embedPng(logoBytes);
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -33,7 +42,7 @@ export async function buildCourtScoreSheets(
   const ink = grayscale(0);
   const gray = grayscale(0.4);
 
-  function drawSheet(page: PDFPage, court: number, top: number) {
+  function drawSheet(page: PDFPage, court: number, round: number, top: number) {
     function text(value: string, x: number, offset: number, size = 10, emphasized = false, right = 580) {
       const printable = [...value.normalize("NFKC")]
         .map((character) => supported.has(character.codePointAt(0) ?? 0) ? character : "")
@@ -55,7 +64,7 @@ export async function buildCourtScoreSheets(
     const logoSize = logo.scaleToFit(168, 60);
     page.drawImage(logo, { x: 578 - logoSize.width, y: top - logoSize.height, ...logoSize });
     text(details.leagueName, 34, 0, 12, true, 394);
-    text(`Court ${court} / Round ${details.round}`, 34, 35, 26, true, 394);
+    text(`Court ${court} / Round ${round}`, 34, 35, 26, true, 394);
     text(`${details.date}   |   ${details.seasonName} / Session ${details.sessionNumber}`, 34, 55, 12, false, 394);
     page.drawLine({ start: { x: 34, y: top - 68 }, end: { x: 578, y: top - 68 },
       color: gold, thickness: 2 });
@@ -84,13 +93,17 @@ export async function buildCourtScoreSheets(
     line(103, 574, 316);
   }
 
-  for (let index = 0; index < courts.length; index += 2) {
+  const slips = Array.from({ length: roundCount }, (_, index) => firstRound + index)
+    .flatMap((round) => courts.map((court) => ({ court, round })));
+  for (let index = 0; index < slips.length; index += 2) {
     const page = pdf.addPage([612, 792]);
-    drawSheet(page, courts[index], 747);
-    if (index + 1 < courts.length) {
+    const firstSlip = slips[index];
+    const secondSlip = slips[index + 1];
+    drawSheet(page, firstSlip.court, firstSlip.round, 747);
+    if (secondSlip) {
       page.drawLine({ start: { x: 31, y: 396 }, end: { x: 581, y: 396 },
         color: gray, thickness: 0.8, dashArray: [4, 3] });
-      drawSheet(page, courts[index + 1], 351);
+      drawSheet(page, secondSlip.court, secondSlip.round, 351);
     }
   }
 
