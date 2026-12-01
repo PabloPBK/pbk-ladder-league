@@ -20,7 +20,7 @@ export default async function ClubRatingPage() {
     {
       title: "Rating Sessions",
       description:
-        "Create rating sessions, import PodPlay rosters, and manage player attendance.",
+        "Create rating sessions, import PodPlay rosters, manage attendance, and record PB Vision scores.",
       status: "Available",
       href: "/admin/club-rating/sessions",
     },
@@ -31,13 +31,6 @@ export default async function ClubRatingPage() {
   status: "Available",
   href: "/admin/club-rating/players",
 },
-    {
-      title: "PB Vision Scores",
-      description:
-        "Record individual PB Vision game ratings for four players per video.",
-      status: "Available",
-      href: "/admin/club-rating/sessions",
-    },
     {
       title: "Overdue Ratings",
       description: "Review players with overdue rating renewals and manage required PodPlay follow-up tasks.",
