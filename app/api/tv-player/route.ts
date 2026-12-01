@@ -1,24 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getTVDatabase } from "@/lib/server/tv-database";
+import { getLeagueTvOverride, leagueTvRevision } from "@/lib/server/league-tv";
+import { buildRoundOneCourtSlide, isLiveRosterSlideType, roundOneSlideType } from "@/lib/data/tv-roster-slides";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function getTVDatabase() {
-  const url = process.env.TV_SUPABASE_URL;
-  const key = process.env.TV_SUPABASE_SECRET_KEY;
-
-  if (!url || !key) {
-    throw new Error("TV_DATABASE_NOT_CONFIGURED");
-  }
-
-  return createClient(url, key, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
-}
 
 type TVDatabase = ReturnType<typeof getTVDatabase>;
 
@@ -168,6 +154,7 @@ async function loadRosterData(
   }
 
   if (!event) {
+    if (mediaType === roundOneSlideType) return null;
     return {
       event_name: "Event unavailable",
       rating_method: "dupr_doubles",
@@ -209,6 +196,10 @@ async function loadRosterData(
       player,
     ])
   );
+
+  if (mediaType === roundOneSlideType) {
+    return buildRoundOneCourtSlide(event, rosterTeams, playerMap);
+  }
 
   const assignedIds = new Set<string>();
 
@@ -414,10 +405,11 @@ export async function GET(
       );
     }
 
+    const leagueSession = await getLeagueTvOverride(screen.id);
     const screenSettings = {
       id: screen.id,
       name: screen.name,
-      revision: screen.updated_at ?? null,
+      revision: leagueTvRevision(screen.updated_at ?? null, leagueSession),
 
       display_mode:
         screen.display_mode === "single"
@@ -436,6 +428,8 @@ export async function GET(
           ? screen.slide_duration
           : 10,
     };
+
+    if (leagueSession) return jsonResponse({ screen: screenSettings, leagueSession, presentation: null, slides: [] });
 
     if (!screen.presentation_id) {
       return jsonResponse({
@@ -512,12 +506,14 @@ export async function GET(
         };
 
         // Preserve live roster functionality.
-        if (
-          slide.media_type ===
-            "roster_teams" ||
-          slide.media_type ===
-            "roster_free_agents"
-        ) {
+        if (isLiveRosterSlideType(slide.media_type)) {
+          if (slide.media_type === roundOneSlideType) {
+            const assignments = isUUID(slide.roster_event_id)
+              ? await loadRosterData(db, slide.roster_event_id, roundOneSlideType)
+              : null;
+            return { ...baseSlide, media_url: null, assignments };
+          }
+
           if (
             !isUUID(slide.roster_event_id)
           ) {
@@ -568,7 +564,7 @@ export async function GET(
       })
     );
 
-    const rosterEventId = (slides ?? []).find(slide => (slide.media_type === "roster_teams" || slide.media_type === "roster_free_agents") && slide.roster_event_id)?.roster_event_id;
+    const rosterEventId = (slides ?? []).find(slide => isLiveRosterSlideType(slide.media_type) && slide.roster_event_id)?.roster_event_id;
     if (rosterEventId) {
       const {data:rosterEvent,error:rosterEventError} = await db.from("roster_events").select("logo_storage_path").eq("id",rosterEventId).maybeSingle();
       if (rosterEventError) throw rosterEventError;

@@ -1,15 +1,25 @@
 "use client";
 
 import {
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
   useState,
 } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useFrontDesk } from "@/components/auth/useFrontDesk";
+import { SessionRosterUpload } from "@/components/admin/SessionRosterUpload";
+import { LeagueTvControls } from "@/components/admin/LeagueTvControls";
+import { getActiveLeagues, getSeasonsForLeague } from "@/lib/data/leagues";
+import type { AppliedRow } from "@/lib/data/playerImport";
 
 import { ActiveLeagueCard } from "@/components/admin/ActiveLeagueCard";
 import { CompletionScreen } from "@/components/admin/CompletionScreen";
 import { CourtAssignments } from "../../components/admin/CourtAssignments";
+import { SessionBackup } from "@/components/admin/SessionBackup";
+import type { BackupPlayer } from "@/lib/data/session-report";
 import { LeagueNightSetup } from "@/components/admin/LeagueNightSetup";
 import { PlayerCheckIn } from "@/components/admin/PlayerCheckIn";
 import { RoundControls } from "../../components/admin/RoundControls";
@@ -20,10 +30,12 @@ import {
   type SavedRoundCourt,
 } from "@/lib/data/currentRound";
 import {
-  createLeagueEvent,
+  createOrGetLeagueEvent,
   getActiveLeagueEvent,
   getLeagueEventsForDate,
+  type LeagueEventRecord,
 } from "@/lib/data/events";
+import type { LeagueSessionOption } from "@/lib/data/league-session-schedule";
 import {
   completeLeagueEvent,
   getMatchCenter,
@@ -34,6 +46,7 @@ import {
 } from "@/lib/data/rounds";
 import { generateInitialCourts } from "@/lib/ladder/generateInitialCourts";
 import { deleteLeagueSession } from "@/lib/data/sessionControls";
+import { isUuid } from "@/lib/data/league-listings";
 import type { GeneratedCourt } from "@/types/court";
 import type { Player } from "@/types/player";
 
@@ -110,6 +123,27 @@ function convertSavedCourt(
 }
 
 export default function AdminPage() {
+  return (
+    <Suspense fallback={<p className="p-6 text-zinc-400">Loading League Night…</p>}>
+      <LeagueNightFromUrl />
+    </Suspense>
+  );
+}
+
+function LeagueNightFromUrl() {
+  const params = useSearchParams();
+  const requestedLeague = params.get("leagueId") ?? "";
+  const requestedSeason = params.get("seasonId") ?? "";
+  const leagueId = isUuid(requestedLeague) ? requestedLeague : "";
+  const seasonId = leagueId && isUuid(requestedSeason) ? requestedSeason : "";
+  const resume = params.get("resume") ?? "";
+  return <LeagueNight key={`${leagueId}:${seasonId}:${resume}`}
+    initialLeagueId={leagueId} initialSeasonId={seasonId} resumeEventId={resume} />;
+}
+
+function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
+  initialLeagueId: string; initialSeasonId: string; resumeEventId: string;
+}) {
   const {
     players,
     setPlayers,
@@ -117,7 +151,8 @@ export default function AdminPage() {
     setCourts,
     currentRound,
     setCurrentRound,
-    activeEvent,
+    activeEvent: runningEvent,
+    prepareCheckIn,
     setActiveEvent,
     playerDatabaseIds,
     isLoadingPlayers,
@@ -126,14 +161,30 @@ export default function AdminPage() {
   } = useLeague();
 
   const [selectedLeagueId, setSelectedLeagueId] =
-    useState("");
+    useState(initialLeagueId);
   const [selectedSeasonId, setSelectedSeasonId] =
-    useState("");
+    useState(initialSeasonId);
+  const frontDesk = useFrontDesk();
+  const locked = Boolean(initialLeagueId && initialSeasonId);
+  const returningEventId = locked && runningEvent?.season_id === initialSeasonId && runningEvent.id === resumeEventId
+    ? runningEvent.id : "";
+  const [openedEventId, setOpenedEventId] = useState(returningEventId);
+  const activeEvent = locked && runningEvent?.id !== openedEventId ? null : runningEvent;
+  const [loadedContext, setLeagueContext] = useState<{ leagueId: string; seasonId: string; name: string; season: string }>();
+  const leagueContext = loadedContext?.leagueId === selectedLeagueId && loadedContext.seasonId === selectedSeasonId
+    ? loadedContext : undefined;
+  const [rosterBusy, setRosterBusy] = useState(false);
+  const [sessionRoster, setSessionRoster] = useState<AppliedRow[]>([]);
+  const [rosterReviewed, setRosterReviewed] = useState(false);
+  const [showAllPlayers, setShowAllPlayers] = useState(false);
+
+  const activeSeasonFilter = initialLeagueId ? selectedSeasonId : undefined;
   const [eventDate, setEventDate] = useState(
     getLocalDateValue,
   );
   const [sessionNumber, setSessionNumber] =
     useState(1);
+  const [selectedSession, setSelectedSession] = useState<LeagueSessionOption | null>(null);
   const [sessionNote, setSessionNote] =
     useState("");
 
@@ -144,7 +195,8 @@ export default function AdminPage() {
   const [isStartingEvent, setIsStartingEvent] =
     useState(false);
   const [isCheckingEvent, setIsCheckingEvent] =
-    useState(false);
+    useState(Boolean(returningEventId));
+  const [isCalculatingSession, setIsCalculatingSession] = useState(false);
   const [isGenerating, setIsGenerating] =
     useState(false);
   const [isGeneratingNextRound, setIsGeneratingNextRound] =
@@ -159,12 +211,24 @@ export default function AdminPage() {
     useState(false);
   const [showCompletionScreen, setShowCompletionScreen] =
     useState(false);
-  const [completedEventName, setCompletedEventName] =
-    useState("");
+  const [completedEvent, setCompletedEvent] = useState<LeagueEventRecord | null>(null);
   const [availableActiveEvent, setAvailableActiveEvent] =
     useState<Awaited<ReturnType<typeof getActiveLeagueEvent>>>(null);
   const [isLoadingDashboard, setIsLoadingDashboard] =
     useState(true);
+
+  useEffect(() => {
+    if (!selectedLeagueId || !selectedSeasonId) return;
+    let current = true;
+    void Promise.all([getActiveLeagues(), getSeasonsForLeague(selectedLeagueId)]).then(([leagues, seasons]) => {
+      if (!current) return;
+      const league = leagues.find(({ id }) => id === selectedLeagueId);
+      const season = seasons.find(({ id }) => id === selectedSeasonId);
+      if (league && season) setLeagueContext({ leagueId: league.id, seasonId: season.id, name: league.name, season: season.name });
+      else setErrorMessage("That season doesn’t belong to an available league. Choose it again from Leagues.");
+    }).catch(() => { if (current) setErrorMessage("Unable to load this league. Return to Leagues and try again."); });
+    return () => { current = false; };
+  }, [selectedLeagueId, selectedSeasonId]);
 
   const runtimePlayerIdByDatabaseId = useMemo(() => {
     const idMap = new Map<string, number>();
@@ -185,12 +249,41 @@ export default function AdminPage() {
     [players],
   );
 
+  // Warn before leaving an unfinished league setup, including browser Back.
+  const protectSetup = !roundSaved && (rosterBusy || rosterReviewed || Boolean(activeEvent));
+  useEffect(() => {
+    if (!protectSetup) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    const url = window.location.href;
+    const marker = "__leagueSetupGuard";
+    if (!window.history.state?.[marker]) {
+      window.history.pushState({ ...window.history.state, [marker]: true }, "", url);
+    }
+    const onBack = () => {
+      if (window.confirm("Leave this league setup? Unsaved changes may be lost.")) {
+        window.history.back();
+      } else {
+        window.history.pushState({ ...window.history.state, [marker]: true }, "", url);
+      }
+    };
+    window.addEventListener("beforeunload", warn);
+    window.addEventListener("popstate", onBack);
+    return () => {
+      window.removeEventListener("beforeunload", warn);
+      window.removeEventListener("popstate", onBack);
+    };
+  }, [protectSetup]);
+
   const remainingPlayers = checkedInCount % 4;
   const roundIsGenerated =
     roundSaved && Boolean(activeEvent);
 
   const canGenerateFirstRound =
     Boolean(activeEvent) &&
+    !isCheckingEvent &&
     checkedInCount >= 4 &&
     remainingPlayers === 0 &&
     !isGenerating &&
@@ -244,35 +337,64 @@ export default function AdminPage() {
     ],
   );
 
+  useEffect(() => {
+    if (!returningEventId || isLoadingPlayers) return;
+    let cancelled = false;
+    void restoreEvent(returningEventId)
+      .catch(() => { if (!cancelled) setErrorMessage("Unable to restore the current round. Choose the session again from Leagues."); })
+      .finally(() => { if (!cancelled) setIsCheckingEvent(false); });
+    return () => { cancelled = true; };
+  }, [returningEventId, isLoadingPlayers, restoreEvent]);
+
+  function workspaceEvent(event: LeagueEventRecord): LeagueEventRecord {
+    if (!locked) return event;
+    const query = new URLSearchParams({ leagueId: initialLeagueId, seasonId: initialSeasonId, resume: event.id });
+    return { ...event, workspaceHref: `/admin?${query}` };
+  }
+
   const handleLeagueChange = useCallback(
     (leagueId: string) => {
       setSelectedLeagueId(leagueId);
       setSelectedSeasonId("");
-      setActiveEvent(null);
-      clearRoundState();
+      setSelectedSession(null);
+      if (!runningEvent) clearRoundState();
       setSessionNumber(1);
       setSessionNote("");
       setErrorMessage("");
       setSuccessMessage("");
     },
-    [clearRoundState, setActiveEvent],
+    [clearRoundState, runningEvent],
   );
 
   const handleSeasonChange = useCallback(
     (seasonId: string) => {
       setSelectedSeasonId(seasonId);
-      setActiveEvent(null);
-      clearRoundState();
+      setSelectedSession(null);
+      if (!runningEvent) clearRoundState();
       setSessionNumber(1);
       setSessionNote("");
       setErrorMessage("");
       setSuccessMessage("");
     },
-    [clearRoundState, setActiveEvent],
+    [clearRoundState, runningEvent],
   );
+
+  function handleChooseSession(session: LeagueSessionOption | null) {
+    setSessionRoster([]);
+    setRosterReviewed(false);
+    setSelectedSession(session);
+    setEventDate(session?.date ?? getLocalDateValue());
+    setSessionNumber(session?.number ?? 1);
+    setSessionNote(session?.event?.session_note ?? "");
+    setErrorMessage("");
+    if (locked && leagueContext && !isLoadingPlayers && session?.event && session.event.status !== "complete") {
+      void handleResumeLeagueNight(session.event);
+    }
+  }
 
   useEffect(() => {
     if (
+      locked ||
       isLoadingPlayers ||
       runtimePlayerIdByDatabaseId.size === 0
     ) {
@@ -284,7 +406,7 @@ export default function AdminPage() {
     async function loadDashboard() {
       try {
         setIsLoadingDashboard(true);
-        const event = await getActiveLeagueEvent();
+        const event = activeSeasonFilter === "" ? null : await getActiveLeagueEvent(activeSeasonFilter);
 
         if (!cancelled) {
           setAvailableActiveEvent(event);
@@ -309,10 +431,11 @@ export default function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, [isLoadingPlayers, runtimePlayerIdByDatabaseId]);
+  }, [isLoadingPlayers, runtimePlayerIdByDatabaseId, activeSeasonFilter, locked]);
 
   useEffect(() => {
-    if (!selectedSeasonId || !eventDate || activeEvent) {
+    if (!selectedSeasonId || !eventDate || activeEvent || selectedSession || locked) {
+      setIsCalculatingSession(false);
       return;
     }
 
@@ -320,7 +443,7 @@ export default function AdminPage() {
 
     async function calculateNextSession() {
       try {
-        setIsCheckingEvent(true);
+        setIsCalculatingSession(true);
         setErrorMessage("");
 
         const events = await getLeagueEventsForDate({
@@ -351,7 +474,7 @@ export default function AdminPage() {
         }
       } finally {
         if (!cancelled) {
-          setIsCheckingEvent(false);
+          setIsCalculatingSession(false);
         }
       }
     }
@@ -361,10 +484,10 @@ export default function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedSeasonId, eventDate, activeEvent]);
+  }, [selectedSeasonId, eventDate, activeEvent, selectedSession, locked]);
 
-  async function handleResumeLeagueNight() {
-    if (!availableActiveEvent) {
+  async function handleResumeLeagueNight(session: LeagueEventRecord | null = availableActiveEvent, preserveRoster = false) {
+    if (!session || session.status === "complete") {
       return;
     }
 
@@ -373,19 +496,26 @@ export default function AdminPage() {
       setErrorMessage("");
       setSuccessMessage("");
 
-      setActiveEvent(availableActiveEvent);
-      setSelectedSeasonId(availableActiveEvent.season_id);
-      setEventDate(availableActiveEvent.event_date);
+      if (locked && session.id !== runningEvent?.id && !preserveRoster) {
+        setPlayers((current) => current.map(resetPlayerForSetup));
+        setSessionRoster([]);
+        setRosterReviewed(false);
+      }
+      setActiveEvent(workspaceEvent(session));
+      setOpenedEventId(session.id);
+      setSelectedSeasonId(session.season_id);
+      setEventDate(session.event_date);
       setSessionNumber(
-        availableActiveEvent.session_number ?? 1,
+        session.session_number ?? 1,
       );
       setSessionNote(
-        availableActiveEvent.session_note ?? "",
+        session.session_note ?? "",
       );
 
-      await restoreEvent(availableActiveEvent.id);
+      await restoreEvent(session.id);
     } catch (error) {
       setActiveEvent(null);
+      setOpenedEventId("");
       setErrorMessage(
         error instanceof Error
           ? error.message
@@ -435,7 +565,7 @@ export default function AdminPage() {
   }, [activeEvent, roundSaved]);
 
   async function handleStartLeagueNight() {
-    if (!selectedSeasonId || isStartingEvent) {
+    if (!selectedSeasonId || isStartingEvent || rosterBusy || (locked && !leagueContext)) {
       return;
     }
 
@@ -444,11 +574,14 @@ export default function AdminPage() {
       setErrorMessage("");
       setSuccessMessage("");
 
-      const event = await createLeagueEvent({
+      const { event, existing } = await createOrGetLeagueEvent({
         seasonId: selectedSeasonId,
         eventDate,
         sessionNumber,
         sessionNote,
+        name: leagueContext
+          ? `${leagueContext.name} · ${eventDate} · Session ${sessionNumber}${sessionNote.trim() ? ` · ${sessionNote.trim()}` : ""}`
+          : undefined,
       });
 
       if (event.status === "complete") {
@@ -457,11 +590,19 @@ export default function AdminPage() {
         );
       }
 
-      setActiveEvent(event);
+      if (existing) {
+        await handleResumeLeagueNight(event, locked && rosterReviewed);
+        if (locked && rosterReviewed) prepareCheckIn(sessionRoster, true);
+        return;
+      }
+
+      setActiveEvent(workspaceEvent(event));
+      setOpenedEventId(event.id);
       setAvailableActiveEvent(event);
       setPlayers((currentPlayers) =>
         currentPlayers.map(resetPlayerForSetup),
       );
+      if (locked && rosterReviewed) prepareCheckIn(sessionRoster, true);
       clearRoundState();
 
       setSuccessMessage(
@@ -475,6 +616,21 @@ export default function AdminPage() {
       );
     } finally {
       setIsStartingEvent(false);
+    }
+  }
+
+  function applySessionRoster(rows: AppliedRow[], replace: boolean) {
+    const selected = rows.filter(({ player }) => player);
+    setSessionRoster((current) => {
+      if (replace) return selected;
+      const byPlayer = new Map(current.map((row) => [row.player?.id, row]));
+      for (const row of selected) byPlayer.set(row.player?.id, row);
+      return [...byPlayer.values()];
+    });
+    setRosterReviewed(true);
+    if (activeEvent) {
+      if (replace && !selected.length) setPlayers((current) => current.map(resetPlayerForSetup));
+      else prepareCheckIn(selected, replace);
     }
   }
 
@@ -530,7 +686,7 @@ export default function AdminPage() {
   }
 
   async function handleGenerateFirstRound() {
-    if (!activeEvent || roundIsGenerated) {
+    if (!activeEvent || roundIsGenerated || rosterBusy || isCheckingEvent) {
       return;
     }
 
@@ -660,14 +816,13 @@ export default function AdminPage() {
         activeEvent.id,
       );
 
-      const finishedEventName =
-        result.event?.name ?? activeEvent.name;
+      const finishedEvent: LeagueEventRecord = { ...activeEvent, ...result.event, status: "complete" };
 
       resetLeague();
       setAvailableActiveEvent(null);
       setRoundSaved(false);
       setRoundComplete(false);
-      setCompletedEventName(finishedEventName);
+      setCompletedEvent(finishedEvent);
       setShowCompletionScreen(true);
     } catch (error) {
       setErrorMessage(
@@ -704,6 +859,7 @@ export default function AdminPage() {
       setAvailableActiveEvent(null);
       setSelectedLeagueId("");
       setSelectedSeasonId("");
+      setSelectedSession(null);
       setEventDate(getLocalDateValue());
       setSessionNumber(1);
       setSessionNote("");
@@ -725,86 +881,83 @@ export default function AdminPage() {
 
   function handleStartNewLeagueNight() {
     resetLeague();
-    setSelectedLeagueId("");
-    setSelectedSeasonId("");
+    setSelectedLeagueId(initialLeagueId);
+    setSelectedSeasonId(initialSeasonId);
+    setSessionRoster([]);
+    setRosterReviewed(false);
+    setShowAllPlayers(false);
+    setSelectedSession(null);
     setEventDate(getLocalDateValue());
     setSessionNumber(1);
     setSessionNote("");
     setRoundSaved(false);
     setRoundComplete(false);
-    setCompletedEventName("");
+    setCompletedEvent(null);
     setShowCompletionScreen(false);
     setErrorMessage("");
     setSuccessMessage("");
   }
 
-  async function exportSessionBackup(format: "print" | "html" | "csv") {
-    if (!activeEvent) return;
-    const popup = format === "print" ? window.open("", "_blank") : null;
-    if (format === "print" && !popup) {
-      setErrorMessage("Allow popups to print the session backup.");
-      return;
-    }
-    try {
-      const snapshot = roundSaved ? await getMatchCenter(activeEvent.id) : null;
-      const roster = players.filter(p => p.checkedIn || snapshot?.standings.some(s => s.playerId === playerDatabaseIds[p.id]));
-      const standings = snapshot?.standings ?? [];
-      const rows = roster.map(p => {
-        const stats = standings.find(s => s.playerId === playerDatabaseIds[p.id]);
-        return [p.name, p.dupr.toFixed(2), p.duprId ?? "", stats?.wins ?? 0, stats?.losses ?? 0, stats?.pointsFor ?? 0, stats?.pointsAgainst ?? 0, stats?.pointDifferential ?? 0];
-      });
-      const matches = (snapshot?.courts ?? []).map(c => [c.courtNumber, c.team1.map(p => p.name).join(" / "), c.team2.map(p => p.name).join(" / "), c.team1Score ?? "", c.team2Score ?? ""]);
-      const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c] ?? c));
-      const table = (headers: string[], data: unknown[][]) => "<table><thead><tr>" + headers.map(h => "<th>"+esc(h)+"</th>").join("") + "</tr></thead><tbody>" + data.map(row => "<tr>"+row.map(v => "<td>"+esc(v)+"</td>").join("")+"</tr>").join("")+"</tbody></table>";
-      const headers = ["Player","Rating","DUPR ID","W","L","PF","PA","+/-"];
-      const filename = (activeEvent.name + "-" + activeEvent.event_date + "-session-" + sessionNumber + "-round-" + currentRound).replace(/[^a-zA-Z0-9_-]/g,"-");
-      const blank = Array.from({length: Math.max(1,Math.ceil(roster.length/4))},(_,i)=>[i+1,"","","",""]);
-      const matchHeaders = ["Court","Team 1","Team 2","Score 1","Score 2"];
-      const html = '<!doctype html><html><head><meta charset="utf-8"><title>'+esc(filename)+'</title><style>@page{size:letter;margin:0.5in}body{font:12px Arial,sans-serif;color:#111}table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border:1px solid #777;padding:8px;text-align:left}tr{break-inside:avoid}thead{display:table-header-group}h2{break-after:avoid}.sheet{break-before:page} .sheet td{height:28px}</style></head><body><h1>'+esc(activeEvent.name)+'</h1><p>'+esc(activeEvent.event_date)+' | Session '+sessionNumber+' | Round '+currentRound+' | Saved '+esc(new Date().toLocaleString())+'</p><h2>Roster and session standings</h2>'+table(headers,rows)+'<h2>Current round assignments and scores</h2>'+table(matchHeaders,matches)+'<p>Blank scores are unrecorded. Future pairings must be assigned using the league rules after each round.</p>'+Array.from({length:6},(_,i)=>'<section class="sheet"><h2>Manual round '+(currentRound+i+1)+'</h2>'+table(matchHeaders,blank)+'<p>Byes / notes: __________________________________________</p></section>').join("")+'</body></html>';
-      if (popup) {
-        popup.document.open(); popup.document.write(html); popup.document.close(); popup.focus(); popup.print();
-      } else {
-        const csvCell = (v: unknown) => { const t = String(v ?? ""); return '"' + (/^[=+@-]/.test(t) && typeof v !== "number" ? "'" + t : t).replace(/"/g,'""') + '"'; };
-        const csv = [["Session",activeEvent.name],["Date",activeEvent.event_date],["Round",currentRound],headers,...rows,[],matchHeaders,...matches].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
-        const blob = new Blob([format === "html" ? html : csv], {type:format === "html" ? "text/html;charset=utf-8" : "text/csv;charset=utf-8"});
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a"); a.href=url; a.download=filename+"."+format; a.click(); window.setTimeout(()=>URL.revokeObjectURL(url),1000);
-      }
-    } catch (error) {
-      popup?.close();
-      setErrorMessage(error instanceof Error ? error.message : "Unable to prepare session backup.");
-    }
+  const importedRoster: BackupPlayer[] = sessionRoster.flatMap(({ player, rating }) => player ? [{
+    id: player.id, name: player.name, checkedIn: false, dupr: rating ?? player.dupr, duprId: player.dupr_id,
+  }] : []);
+  const importedIds = new Set(importedRoster.map(({ id }) => id));
+  const workingRoster: BackupPlayer[] = players.flatMap((player) => {
+    const id = playerDatabaseIds[player.id];
+    return id && (player.checkedIn || importedIds.has(id))
+      ? [{ id, name: player.name, checkedIn: player.checkedIn, dupr: player.dupr, duprId: player.duprId ?? null }]
+      : [];
+  });
+  const backupEvent = completedEvent ?? activeEvent ?? selectedSession?.event;
+  const backup = (backupEvent || (leagueContext && eventDate)) && (
+    <SessionBackup key={backupEvent?.id ?? `${selectedSeasonId}:${eventDate}:${sessionNumber}`}
+      eventId={backupEvent?.id}
+      leagueName={leagueContext?.name ?? "PBK Ladder League"} seasonName={leagueContext?.season ?? "Selected season"}
+      date={backupEvent?.event_date ?? eventDate} sessionNumber={backupEvent?.session_number ?? sessionNumber}
+      note={backupEvent?.session_note ?? sessionNote}
+      currentRound={activeEvent ? currentRound : backupEvent?.current_round}
+      completed={Boolean(completedEvent || backupEvent?.status === "complete")}
+      roster={activeEvent ? workingRoster : importedRoster}
+      courtOrder={activeEvent ? workingRoster.filter(({ checkedIn }) => checkedIn) : importedRoster}
+    />
+  );
+
+  if (frontDesk && !locked) {
+    return <AppLayout title="Leagues"><Link className="text-pbk-blue-light underline" href="/leagues">Choose a league and season</Link></AppLayout>;
   }
 
   if (showCompletionScreen) {
     return (
       <AppLayout
-        title="League Night Complete"
+        title={locked ? `${leagueContext?.name ?? "League"} · Session Complete` : "League Night Complete"}
         description="The completed event is saved in History and the active session has been cleared."
       >
-        <CompletionScreen
-          completedEventName={completedEventName}
-          onStartNewLeagueNight={
-            handleStartNewLeagueNight
-          }
-        />
+        <div className="mx-auto max-w-5xl space-y-6">
+          <CompletionScreen
+            completedEventName={completedEvent?.name ?? "League Night"}
+            onStartNewLeagueNight={handleStartNewLeagueNight}
+          />
+          {backup}
+        </div>
       </AppLayout>
     );
   }
 
   return (
     <AppLayout
-      title="Admin Dashboard"
-      description="Start a session, check players in, and run the ladder."
+      title={locked ? leagueContext?.name ?? "League Session" : "Admin Dashboard"}
+      description={locked ? leagueContext?.season : "Start a session, check players in, and run the ladder."}
+      headerAside={locked && <Link className="text-sm text-pbk-blue-light underline" href="/leagues">All leagues</Link>}
     >
       <div className="mx-auto max-w-6xl">
+        {backup}
         {!activeEvent && (
           <>
-            {isLoadingDashboard ? (
-              <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-blue-300">
+            {!locked && (isLoadingDashboard ? (
+              <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-pbk-blue-light">
                 Checking for an active league night...
               </div>
-            ) : availableActiveEvent ? (
+            ) : availableActiveEvent && (!initialLeagueId || availableActiveEvent.season_id === selectedSeasonId) ? (
               <section className="mb-8 rounded-2xl border border-green-500/40 bg-green-500/10 p-5">
                 <p className="text-xs font-semibold uppercase tracking-[0.2em] text-green-300">
                   Resume current league night
@@ -842,9 +995,19 @@ export default function AdminPage() {
                   </button>
                 </div>
               </section>
-            ) : null}
+            ) : null)}
 
             <LeagueNightSetup
+              leagueTitle={leagueContext?.season}
+              selectionLocked={locked}
+              rosterBusy={rosterBusy || (locked && !leagueContext)}
+              rosterUpload={locked && leagueContext && (
+                <>
+                  <SessionRosterUpload key={`${eventDate}:${sessionNumber}`} onApply={applySessionRoster}
+                    onBusyChange={setRosterBusy} disabled={isStartingEvent} />
+                  {rosterReviewed && !rosterBusy && <div role="status" className="mt-4 rounded-xl border border-green-500/40 bg-green-500/10 p-4 text-green-300"><strong>Roster Review Complete</strong><p>{sessionRoster.length} players reviewed. Continue to check-in and Round 1 court setup.</p></div>}
+                </>
+              )}
               selectedLeagueId={selectedLeagueId}
               selectedSeasonId={selectedSeasonId}
               eventDate={eventDate}
@@ -854,9 +1017,15 @@ export default function AdminPage() {
               errorMessage={errorMessage}
               onLeagueChange={handleLeagueChange}
               onSeasonChange={handleSeasonChange}
-              onEventDateChange={setEventDate}
-              onSessionNumberChange={setSessionNumber}
+              onEventDateChange={(date) => { setEventDate(date); setSessionRoster([]); setRosterReviewed(false); }}
+              onSessionNumberChange={(number) => { setSessionNumber(number); setSessionRoster([]); setRosterReviewed(false); }}
               onSessionNoteChange={setSessionNote}
+              sessionNavigation={{
+                isCheckingSession: isCheckingEvent || isCalculatingSession || (locked && (!leagueContext || isLoadingPlayers)),
+                selectedSession,
+                onChooseSession: handleChooseSession,
+                onResumeSession: (session) => { if (!locked || leagueContext) void handleResumeLeagueNight(session); },
+              }}
               onStartLeagueNight={() =>
                 void handleStartLeagueNight()
               }
@@ -865,15 +1034,25 @@ export default function AdminPage() {
         )}
 
         {activeEvent && isCheckingEvent && (
-          <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-blue-300">
+          <div className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-pbk-blue-light">
             Restoring the active session...
           </div>
         )}
 
         {activeEvent && (
           <>
+            {!roundIsGenerated && !isCheckingEvent && locked && (
+              <div className="mb-5 no-print">
+                <SessionRosterUpload onApply={applySessionRoster} onBusyChange={setRosterBusy} disabled={isGenerating || isCheckingEvent} />
+                <button type="button" className="mt-3 text-sm text-pbk-blue-light underline" onClick={() => setShowAllPlayers((value) => !value)}>
+                  {showAllPlayers ? "Show roster only" : "Find a saved player"}
+                </button>
+              </div>
+            )}
+
             <ActiveLeagueCard
               event={activeEvent}
+              leagueTitle={locked ? leagueContext?.name : undefined}
               currentRound={currentRound}
               roundIsGenerated={roundIsGenerated}
             />
@@ -890,26 +1069,17 @@ export default function AdminPage() {
               </div>
             )}
 
-            <section className="mb-6 rounded-xl border border-zinc-700 p-4">
-              <h2 className="text-xl font-bold">Session Backup</h2>
-              <p className="my-2 text-sm text-zinc-400">Print or choose Save as PDF in the print dialog. Download an offline copy before play and after each round.</p>
-              <div className="flex flex-wrap gap-2">
-                {(["print","html","csv"] as const).map(format => (
-                  <button key={format} type="button" onClick={() => void exportSessionBackup(format)} className="rounded-xl bg-zinc-800 px-4 py-3 font-bold text-white">
-                    {format === "print" ? "Print / Save PDF" : format === "html" ? "Download Offline Backup" : "Download CSV"}
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            <PlayerCheckIn
+            {!roundIsGenerated && !isCheckingEvent && <PlayerCheckIn
               players={players}
+              rosterOnly={locked && !showAllPlayers}
+              rosterPlayerIds={new Set(sessionRoster.flatMap(({ player }) => player ? [player.id] : []))}
+              playerDatabaseIds={playerDatabaseIds}
               currentRound={currentRound}
               roundIsGenerated={roundIsGenerated}
               isLoadingPlayers={isLoadingPlayers}
               playerLoadError={playerLoadError}
               canGenerateFirstRound={
-                canGenerateFirstRound
+                canGenerateFirstRound && !rosterBusy
               }
               isGenerating={isGenerating}
               onTogglePlayer={togglePlayerCheckIn}
@@ -918,10 +1088,11 @@ export default function AdminPage() {
               }
               onMovePlayer={movePlayerInSetup}
               onRatingChange={updatePlayerRatingForTonight}
-            />
+            />}
 
             {roundIsGenerated && (
               <div className="mt-8">
+                <LeagueTvControls eventId={activeEvent.id} />
                 <RoundControls
                   currentRound={currentRound}
                   roundComplete={roundComplete}
@@ -941,12 +1112,13 @@ export default function AdminPage() {
 
                 <CourtAssignments
                   courts={courts}
+                  eventId={activeEvent.id}
                   currentRound={currentRound}
                 />
               </div>
             )}
 
-            <section className="mt-8 rounded-2xl border border-red-500/30 bg-red-500/5 p-5">
+            {frontDesk === false && <section className="mt-8 rounded-2xl border border-red-500/30 bg-red-500/5 p-5">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-red-300">
                 Session Controls
               </p>
@@ -974,7 +1146,7 @@ export default function AdminPage() {
                     : "Delete Session"}
                 </button>
               </div>
-            </section>
+            </section>}
           </>
         )}
       </div>

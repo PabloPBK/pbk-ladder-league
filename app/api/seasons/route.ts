@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { isFrontDesk } from "@/lib/data/operations-role";
+import { isUuid } from "@/lib/data/league-listings";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
 
 type SeasonRow = { id: string; name: string; status: string };
 
@@ -81,19 +83,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `${seasonName} already exists.` }, { status: 409 });
     }
 
-    const activeIds = typedCurrentSeasons
-      .filter((season) => season.status === "active")
-      .map((season) => season.id);
-
-    if (activeIds.length > 0) {
-      const { error: completeError } = await supabaseAdmin
-        .from("seasons")
-        .update({ status: "complete", end_date: startDate })
-        .in("id", activeIds);
-
-      if (completeError) throw completeError;
-    }
-
     const { data: created, error: createError } = await supabaseAdmin
       .from("seasons")
       .insert({
@@ -101,7 +90,7 @@ export async function POST(request: Request) {
         name: seasonName,
         start_date: startDate,
         end_date: null,
-        status: "active",
+        status: "draft",
       })
       .select("id, league_id, name, start_date, end_date, status")
       .single();
@@ -120,5 +109,42 @@ export async function POST(request: Request) {
       { error: error instanceof Error ? error.message : "Unable to create the season." },
       { status: 500 },
     );
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const user = await requireStaffUser();
+    if (isFrontDesk(user)) return staffApiDenial(new Error("STAFF_ACCESS_DENIED"));
+  } catch (error) {
+    return staffApiDenial(error);
+  }
+
+  const body = await request.json().catch(() => null);
+  const seasonId: unknown = body?.seasonId;
+  if (typeof seasonId !== "string" || !isUuid(seasonId)) {
+    return NextResponse.json({ error: "Invalid season." }, { status: 400 });
+  }
+
+  try {
+    const result = await supabaseAdmin.from("seasons")
+      .update({ status: "complete", updated_at: new Date().toISOString() })
+      .eq("id", seasonId).in("status", ["active", "draft"]).select("status").maybeSingle();
+    if (result.error?.code === "PT409") {
+      return NextResponse.json({ error: result.error.message }, { status: 409 });
+    }
+    if (result.error) throw result.error;
+    if (!result.data) {
+      const season = await supabaseAdmin.from("seasons").select("status").eq("id", seasonId).maybeSingle();
+      if (season.error) throw season.error;
+      if (!season.data) return NextResponse.json({ error: "Season not found." }, { status: 404 });
+      if (season.data.status !== "complete") {
+        return NextResponse.json({ error: "This season cannot be completed." }, { status: 409 });
+      }
+    }
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    console.error("Season completion failed:", error);
+    return NextResponse.json({ error: "Unable to complete season." }, { status: 500 });
   }
 }

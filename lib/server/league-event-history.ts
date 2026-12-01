@@ -1,5 +1,6 @@
 import "server-only";
 
+import { getLeagueEventPrize } from "@/lib/server/league-event-prize";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 type RoundRecord = {
@@ -25,6 +26,7 @@ type EventPlayerRecord = {
   id: string;
   event_id: string;
   player_id: string;
+  checked_in: boolean;
 };
 
 type CourtPlayerRecord = {
@@ -38,6 +40,7 @@ type PlayerRecord = {
   id: string;
   name: string;
   dupr: number;
+  dupr_id?: string | null;
 };
 
 type StandingRow = {
@@ -59,39 +62,41 @@ export class LeagueHistoryError extends Error {
 }
 
 export async function getCompletedLeagueEvent(eventId: string, seasonId?: string) {
+  const { roster, ...report } = await getSessionSnapshot(eventId, seasonId, true);
+  void roster;
+  return report;
+}
+
+export async function getSessionSnapshot(eventId: string, seasonId?: string, completedOnly = false) {
   const query = supabaseAdmin
     .from("league_events")
-    .select("id, season_id, event_date, name, status, current_round")
+    .select("id, season_id, event_date, name, status, current_round, session_number, session_note")
     .eq("id", eventId);
   const { data: event, error: eventError } = await (
     seasonId ? query.eq("season_id", seasonId) : query
   ).single();
   if (eventError || !event) throw new LeagueHistoryError("The league event was not found.", 404);
-  if (event.status !== "complete") throw new LeagueHistoryError("This league event is not complete yet.", 400);
+  if (completedOnly && event.status !== "complete") throw new LeagueHistoryError("This league event is not complete yet.", 400);
 
-  const {
-    data: roundData,
-    error: roundsError,
-  } = await supabaseAdmin
-    .from("rounds")
-    .select(
-      "id, event_id, round_number, status",
-    )
-    .eq("event_id", eventId)
-    .order("round_number", {
-      ascending: true,
-    });
-
-  if (roundsError) {
-    throw roundsError;
+  const [roundResult, rosterResult, seasonResult, prizeCents] = await Promise.all([
+    supabaseAdmin.from("rounds").select("id, event_id, round_number, status")
+      .eq("event_id", eventId).order("round_number"),
+    supabaseAdmin.from("event_players").select("id, event_id, player_id, checked_in")
+      .eq("event_id", eventId),
+    supabaseAdmin.from("seasons").select("name, leagues(name)").eq("id", event.season_id).maybeSingle(),
+    getLeagueEventPrize(eventId),
+  ]);
+  if (roundResult.error || rosterResult.error || seasonResult.error) {
+    throw roundResult.error ?? rosterResult.error ?? seasonResult.error;
   }
-
-  const rounds =
-    (roundData ?? []) as RoundRecord[];
-
-  const roundIds = rounds.map(
-    (round) => round.id,
-  );
+  const rounds: RoundRecord[] = roundResult.data ?? [];
+  const eventPlayers: EventPlayerRecord[] = rosterResult.data ?? [];
+  const season = seasonResult.data as unknown as { name: string; leagues: { name: string } | null } | null;
+  const roundIds = rounds.map((round) => round.id);
+  const byes = roundIds.length
+    ? await supabaseAdmin.from("round_byes").select("round_id, event_player_id, awarded_win").in("round_id", roundIds)
+    : { data: [], error: null };
+  if (byes.error) throw byes.error;
 
   let courts: CourtRecord[] = [];
 
@@ -124,22 +129,6 @@ export async function getCompletedLeagueEvent(eventId: string, seasonId?: string
       (courtData ?? []) as CourtRecord[];
   }
 
-  const {
-    data: eventPlayerData,
-    error: eventPlayersError,
-  } = await supabaseAdmin
-    .from("event_players")
-    .select("id, event_id, player_id")
-    .eq("event_id", eventId);
-
-  if (eventPlayersError) {
-    throw eventPlayersError;
-  }
-
-  const eventPlayers =
-    (eventPlayerData ??
-      []) as EventPlayerRecord[];
-
   const playerIds = [
     ...new Set(
       eventPlayers.map(
@@ -157,7 +146,7 @@ export async function getCompletedLeagueEvent(eventId: string, seasonId?: string
       error: playersError,
     } = await supabaseAdmin
       .from("players")
-      .select("id, name, dupr")
+      .select(completedOnly ? "id, name, dupr" : "id, name, dupr, dupr_id")
       .in("id", playerIds);
 
     if (playersError) {
@@ -165,7 +154,7 @@ export async function getCompletedLeagueEvent(eventId: string, seasonId?: string
     }
 
     players =
-      (playerData ?? []) as PlayerRecord[];
+      (playerData ?? []) as unknown as PlayerRecord[];
   }
 
   const courtIds = courts.map(
@@ -419,6 +408,7 @@ export async function getCompletedLeagueEvent(eventId: string, seasonId?: string
               Boolean(court.complete),
             completedAt:
               court.completed_at,
+            unpaired: assignments.filter(({ teamNumber }) => teamNumber !== 1 && teamNumber !== 2),
             team1: assignments.filter(
               (assignment) =>
                 assignment.teamNumber === 1,
@@ -435,6 +425,10 @@ export async function getCompletedLeagueEvent(eventId: string, seasonId?: string
         roundNumber: round.round_number,
         status: round.status,
         courts: roundCourts,
+        byes: (byes.data ?? []).filter(({ round_id }) => round_id === round.id).map((bye) => {
+          const playerId = eventPlayerById.get(bye.event_player_id)?.player_id;
+          return { name: (playerId && playerById.get(playerId)?.name) || "Unknown player", awardedWin: Boolean(bye.awarded_win) };
+        }),
       };
     },
   );
@@ -443,12 +437,23 @@ export async function getCompletedLeagueEvent(eventId: string, seasonId?: string
     event: {
       id: event.id,
       seasonId: event.season_id,
+      seasonName: season?.name ?? "Unassigned season",
+      leagueName: season?.leagues?.name ?? "PBK Ladder League",
+      sessionNumber: event.session_number,
+      note: completedOnly ? null : event.session_note,
+      currentRound: event.current_round,
+      prizeCents,
       eventDate: event.event_date,
       name: event.name,
       status: event.status,
       roundCount: historyRounds.length,
       playerCount: eventPlayers.length,
     },
+    roster: eventPlayers.flatMap((row) => {
+      const player = playerById.get(row.player_id);
+      return player ? [{ id: player.id, name: player.name, checkedIn: row.checked_in,
+        dupr: Number(player.dupr), duprId: player.dupr_id ?? null }] : [];
+    }),
     standings,
     rounds: historyRounds,
   };

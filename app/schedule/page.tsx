@@ -258,18 +258,18 @@ export default function LobbySchedulePage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#081327] text-2xl font-bold text-white">
+      <main className="pbk-operations flex min-h-screen items-center justify-center bg-pbk-background text-2xl font-bold text-white">
         Loading today's schedule...
       </main>
     );
   }
 
   return (
-    <main className="h-screen h-[100dvh] overflow-hidden bg-[#081327] px-3 py-1 text-white md:px-5">
+    <main className="pbk-operations h-screen h-[100dvh] overflow-hidden bg-pbk-background px-3 py-1 text-white md:px-5">
       <div className="mx-auto flex h-full max-w-[1800px] min-h-0 flex-col">
         <header className="mb-1 grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-white/15 pb-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,0.45fr)_minmax(0,0.75fr)] lg:gap-3">
           <div className="min-w-0">
-            <p className="text-xs font-black uppercase tracking-[0.22em] text-yellow-400 sm:text-sm">
+            <p className="text-xs font-black uppercase tracking-[0.22em] text-pbk-gold sm:text-sm">
               Pickleball Kingdom Lynnwood
             </p>
 
@@ -299,7 +299,7 @@ export default function LobbySchedulePage() {
               {dateText}
             </p>
 
-            <p className={`${"text-xl lg:text-3xl"} mt-1 whitespace-nowrap font-black text-yellow-400`}>
+            <p className={`${"text-xl lg:text-3xl"} mt-1 whitespace-nowrap font-black text-pbk-gold`}>
               {clockText}
             </p>
           </div>
@@ -327,7 +327,7 @@ export default function LobbySchedulePage() {
                 />
               </div>
             ) : (
-              <h2 className="text-3xl font-black text-yellow-400">
+              <h2 className="text-3xl font-black text-pbk-gold">
                 Welcome to Pickleball Kingdom Lynnwood
               </h2>
             )}
@@ -352,7 +352,7 @@ export default function LobbySchedulePage() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-b border-blue-300/20 px-4 py-1">
                     <div className="flex flex-wrap items-center gap-3">
-                      <h2 className="text-2xl font-black tracking-tight text-yellow-400 lg:text-[clamp(1.6rem,2.5vw,3rem)]">
+                      <h2 className="text-2xl font-black tracking-tight text-pbk-gold lg:text-[clamp(1.6rem,2.5vw,3rem)]">
                         {eventName(event)}
                       </h2>
                       {isStartingSoon && (
@@ -426,7 +426,7 @@ export default function LobbySchedulePage() {
                               >
                                 <div className="flex items-center justify-between gap-1 border-b border-blue-300/25">
                                   <h3
-                                    className="font-black leading-none text-yellow-400"
+                                    className="font-black leading-none text-pbk-gold"
                                     style={{ fontSize: headingSize }}
                                   >
                                     Court {court.facilityCourt}
@@ -517,7 +517,7 @@ export default function LobbySchedulePage() {
 
         {schedule?.announcements?.some((item) => item.trim()) && (
           <section className="mt-1 rounded-xl border border-yellow-400/40 bg-yellow-400/10 p-2">
-            <h2 className="mb-1 text-base font-black uppercase tracking-wide text-yellow-400">
+            <h2 className="mb-1 text-base font-black uppercase tracking-wide text-pbk-gold">
               Club Announcements
             </h2>
 

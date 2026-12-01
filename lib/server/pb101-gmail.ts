@@ -11,6 +11,7 @@ type SendEmailInput = {
   to: string;
   subject: string;
   text: string;
+  signal?: AbortSignal;
 };
 
 function decryptRefreshToken(
@@ -94,6 +95,7 @@ export async function sendPB101Email({
   to,
   subject,
   text,
+  signal,
 }: SendEmailInput): Promise<string> {
   validateHeader(to, "recipient");
   validateHeader(subject, "subject");
@@ -163,6 +165,7 @@ export async function sendPB101Email({
         grant_type: "refresh_token",
       }),
       cache: "no-store",
+      signal,
     }
   );
 
@@ -218,6 +221,7 @@ export async function sendPB101Email({
       },
       body: JSON.stringify({ raw }),
       cache: "no-store",
+      signal,
     }
   );
 

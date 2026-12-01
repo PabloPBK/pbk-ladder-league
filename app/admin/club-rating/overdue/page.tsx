@@ -235,11 +235,15 @@ export default function ClubRatingOverduePage() {
 
       await loadData();
 
-      setMessage(
-        action === "confirm_removal"
-          ? "PodPlay removal confirmed and recorded."
-          : "PodPlay removal task created."
-      );
+      if (action === "confirm_removal") {
+        setMessage("PodPlay removal confirmed and recorded.");
+      } else if (result.email === "unconfirmed") {
+        setError("PodPlay removal task created. Email delivery could not be confirmed.");
+      } else {
+        setMessage(result.email === "sent"
+          ? "PodPlay removal task created and staff emailed."
+          : "PodPlay removal task created.");
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to save action."
