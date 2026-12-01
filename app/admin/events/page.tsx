@@ -23,6 +23,7 @@ const eventTypes = [
     title: "Social Events",
     description: "Organize community and social activities.",
     icon: "🎉",
+    href: "/admin/events/social",
     color: "border-green-500/40",
   },
   {
