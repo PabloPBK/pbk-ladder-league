@@ -39,6 +39,18 @@ export default async function ClubRatingPage() {
       href: "/admin/club-rating/sessions",
     },
     {
+      title: "Overdue Ratings",
+      description: "Review players with overdue rating renewals and manage required PodPlay follow-up tasks.",
+      status: "Available",
+      href: "/admin/club-rating/overdue",
+    },
+    {
+      title: "Rating Restorations",
+      description: "Review rating restoration tasks and manage Club Rating restorations in PodPlay.",
+      status: "Available",
+      href: "/admin/club-rating/restorations",
+    },
+    {
       title: "Rating History",
       description:
         "Review official ratings, mandatory renewals, optional improvement attempts, and historical changes.",
