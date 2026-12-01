@@ -17,6 +17,8 @@ type LeagueSeasonSelectorProps = {
   onSeasonChange: (seasonId: string) => void;
 };
 
+const emptySeasons: SeasonRecord[] = [];
+
 export function LeagueSeasonSelector({
   selectedLeagueId,
   selectedSeasonId,
@@ -24,14 +26,16 @@ export function LeagueSeasonSelector({
   onSeasonChange,
 }: LeagueSeasonSelectorProps) {
   const [leagues, setLeagues] = useState<LeagueRecord[]>([]);
-  const [seasons, setSeasons] = useState<SeasonRecord[]>([]);
+  const [seasonList, setSeasonList] = useState<{ leagueId: string; seasons: SeasonRecord[] }>();
   const [loadingLeagues, setLoadingLeagues] = useState(true);
   const [loadingSeasons, setLoadingSeasons] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [showNewSeason, setShowNewSeason] = useState(false);
-  const [newSeasonNumber, setNewSeasonNumber] = useState(1);
+  const [newSeasonNumber, setNewSeasonNumber] = useState<number>();
   const [newSeasonStartDate, setNewSeasonStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [isCreatingSeason, setIsCreatingSeason] = useState(false);
+  const seasonsLoaded = seasonList?.leagueId === selectedLeagueId;
+  const seasons = seasonsLoaded ? seasonList.seasons : emptySeasons;
 
   useEffect(() => {
     let cancelled = false;
@@ -71,21 +75,18 @@ export function LeagueSeasonSelector({
   }, []);
 
   useEffect(() => {
-    if (selectedLeagueId || leagues.length === 0) {
+    if (loadingLeagues || leagues.length === 0 || leagues.some(({ id }) => id === selectedLeagueId)) {
       return;
     }
 
     onLeagueChange(leagues[0].id);
-  }, [leagues, onLeagueChange, selectedLeagueId]);
+  }, [leagues, loadingLeagues, onLeagueChange, selectedLeagueId]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadSeasons() {
-      if (!selectedLeagueId) {
-        setSeasons([]);
-        return;
-      }
+      if (!selectedLeagueId) return;
 
       try {
         setLoadingSeasons(true);
@@ -98,7 +99,7 @@ export function LeagueSeasonSelector({
           return;
         }
 
-        setSeasons(seasonRecords);
+        setSeasonList({ leagueId: selectedLeagueId, seasons: seasonRecords });
       } catch (error) {
         if (!cancelled) {
           setErrorMessage(
@@ -122,7 +123,7 @@ export function LeagueSeasonSelector({
   }, [selectedLeagueId]);
 
   useEffect(() => {
-    if (!selectedLeagueId) {
+    if (!seasonsLoaded) {
       return;
     }
 
@@ -142,25 +143,27 @@ export function LeagueSeasonSelector({
       return;
     }
 
-    const activeSeason =
-      seasons.find((season) => season.status === "active") ??
-      seasons[0];
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date());
+    const available = seasons.filter(({ status }) => status === "active" || status === "draft")
+      .sort((a, b) => (a.start_date ?? "9999").localeCompare(b.start_date ?? "9999"));
+    const activeSeason = available.find(({ status }) => status === "active")
+      ?? available.find(({ end_date }) => !end_date || end_date >= today)
+      ?? available[0]
+      ?? seasons.at(-1)!;
 
     onSeasonChange(activeSeason.id);
   }, [
     onSeasonChange,
     seasons,
-    selectedLeagueId,
+    seasonsLoaded,
     selectedSeasonId,
   ]);
 
 
-  useEffect(() => {
-    const numbers = seasons
-      .map((season) => Number(season.name.match(/season\s+(\d+)/i)?.[1]))
-      .filter((value) => Number.isInteger(value) && value > 0);
-    setNewSeasonNumber(Math.max(0, ...numbers) + 1);
-  }, [seasons]);
+  const numbers = seasons
+    .map((season) => Number(season.name.match(/season\s+(\d+)/i)?.[1]))
+    .filter((value) => Number.isInteger(value) && value > 0);
+  const seasonNumber = newSeasonNumber ?? Math.max(0, ...numbers) + 1;
 
   async function handleCreateSeason() {
     if (!selectedLeagueId || isCreatingSeason) return;
@@ -170,13 +173,14 @@ export function LeagueSeasonSelector({
       setErrorMessage("");
       const created = await createSeason({
         leagueId: selectedLeagueId,
-        seasonNumber: newSeasonNumber,
+        seasonNumber,
         startDate: newSeasonStartDate,
       });
       const refreshed = await getSeasonsForLeague(selectedLeagueId);
-      setSeasons(refreshed);
+      setSeasonList({ leagueId: selectedLeagueId, seasons: refreshed });
       onSeasonChange(created.id);
       setShowNewSeason(false);
+      setNewSeasonNumber(undefined);
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : "Unable to create season.");
     } finally {
@@ -211,10 +215,7 @@ export function LeagueSeasonSelector({
           <select
             value={selectedLeagueId}
             disabled={loadingLeagues}
-            onChange={(event) => {
-              onLeagueChange(event.target.value);
-              onSeasonChange("");
-            }}
+            onChange={(event) => onLeagueChange(event.target.value)}
             className="min-h-14 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-lg text-white outline-none transition focus:border-blue-500 disabled:cursor-not-allowed disabled:text-zinc-500"
           >
             <option value="">
@@ -265,9 +266,7 @@ export function LeagueSeasonSelector({
             {seasons.map((season) => (
               <option key={season.id} value={season.id}>
                 {season.name}
-                {season.status === "active"
-                  ? " — Active"
-                  : ""}
+                {season.status === "active" ? " — Active" : season.status === "complete" ? " — Complete" : ""}
               </option>
             ))}
           </select>
@@ -282,7 +281,7 @@ export function LeagueSeasonSelector({
               <input
                 type="number"
                 min="1"
-                value={newSeasonNumber}
+                value={seasonNumber}
                 onChange={(event) => setNewSeasonNumber(Math.max(1, Number(event.target.value) || 1))}
                 className="min-h-11 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 text-white"
               />
@@ -302,10 +301,10 @@ export function LeagueSeasonSelector({
               onClick={() => void handleCreateSeason()}
               className="min-h-11 self-end rounded-lg bg-blue-600 px-4 font-bold text-white hover:bg-blue-500 disabled:bg-zinc-700"
             >
-              {isCreatingSeason ? "Creating..." : `Create Season ${newSeasonNumber}`}
+              {isCreatingSeason ? "Creating..." : `Create Season ${seasonNumber}`}
             </button>
           </div>
-          <p className="mt-2 text-xs text-blue-200/80">Creating a new season marks the current active season complete. The start date can be backdated.</p>
+          <p className="mt-2 text-xs text-blue-200/80">New seasons are available in League Night. Complete finished seasons from the league directory.</p>
         </div>
       )}
 

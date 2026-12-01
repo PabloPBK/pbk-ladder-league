@@ -3,6 +3,8 @@
 
 import { type FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import { isFrontDesk } from "@/lib/data/operations-role";
+import { PbkLogo } from "@/components/layout/PbkLogo";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -29,7 +31,7 @@ export default function LoginPage() {
 
       const supabase = createClient();
 
-      const { error } =
+      const { data, error } =
         await supabase.auth.signInWithPassword({
           email,
           password,
@@ -50,7 +52,7 @@ export default function LoginPage() {
         requestedPath.startsWith("/") &&
         !requestedPath.startsWith("//")
           ? requestedPath
-          : "/admin";
+          : isFrontDesk(data.user) ? "/" : "/admin";
 
       router.replace(nextPath);
       router.refresh();
@@ -66,12 +68,10 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 text-white">
+    <main className="pbk-operations flex min-h-screen items-center justify-center bg-pbk-background px-4 text-white">
       <div className="w-full max-w-md rounded-3xl border border-zinc-800 bg-zinc-900 p-8 shadow-2xl">
         <div className="mb-8">
-          <p className="text-xs font-black uppercase tracking-[0.28em] text-blue-400">
-            Pickleball Kingdom
-          </p>
+          <PbkLogo className="w-52 max-w-full px-3 py-2" sizes="184px" />
 
           <h1 className="mt-3 text-3xl font-black">
             Staff Login
@@ -137,7 +137,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={isSigningIn}
-            className="h-12 w-full rounded-xl bg-blue-600 px-5 font-black text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-zinc-700"
+            className="h-12 w-full rounded-xl bg-pbk-gold px-5 font-black text-pbk-ink transition hover:bg-pbk-gold-hover disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-pbk-muted"
           >
             {isSigningIn ? "Signing In..." : "Sign In"}
           </button>

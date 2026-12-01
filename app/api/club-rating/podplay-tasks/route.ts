@@ -1,5 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import { sendPB101Email } from "@/lib/server/pb101-gmail";
+import { notifyPodPlayRemoval } from "@/lib/server/podplay-removal-email";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -24,6 +26,7 @@ type PlayerProgress = {
 
 type PlayerRecord = {
   id: string;
+  full_name: string;
   period_deadline: string | null;
 };
 
@@ -74,7 +77,7 @@ async function getPlayerState(playerId: string) {
   const [playerResult, progressResult] = await Promise.all([
     supabaseAdmin
       .from("club_rating_players")
-      .select("id, period_deadline")
+      .select("id, full_name, period_deadline")
       .eq("id", playerId)
       .maybeSingle(),
 
@@ -295,12 +298,19 @@ export async function POST(request: NextRequest) {
       .select("id, action_type, status")
       .single();
 
+    if (error?.code === "23505") {
+      return responseError("This action is already pending.", 409);
+    }
     if (error) throw error;
 
-    return NextResponse.json(
-      { task: data },
-      { status: 201 }
-    );
+    if (actionType === "rating_removal") {
+      const email = await notifyPodPlayRemoval(data.id, state.player.full_name, (message) =>
+        sendPB101Email({ ...message, signal: AbortSignal.timeout(8_000) })
+      );
+      return NextResponse.json({ task: data, email }, { status: 201 });
+    }
+
+    return NextResponse.json({ task: data }, { status: 201 });
   } catch (error) {
     return handleError(error);
   }

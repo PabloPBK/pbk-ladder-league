@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import TeamManager from "./TeamManager";
 
@@ -154,8 +155,18 @@ function formatDate(value: string | null) {
 }
 
 export default function LiveRostersPage() {
+  return (
+    <Suspense fallback={<p className="p-6 text-zinc-400">Loading event rosters…</p>}>
+      <LiveRosters />
+    </Suspense>
+  );
+}
+
+function LiveRosters() {
+  const searchParams = useSearchParams();
+  const showCourts = searchParams.get("tab") === "courts";
+  const requestedEvent = searchParams.get("event");
   const [events, setEvents] = useState<RosterEvent[]>([]);
-  const [selectedEventId, setSelectedEventId] = useState("");
   const [players, setPlayers] = useState<RosterPlayer[]>([]);
   const [playersVersion, setPlayersVersion] = useState(0);
 
@@ -184,7 +195,8 @@ export default function LiveRostersPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const selectedEvent = events.find((event) => event.id === selectedEventId);
+  const selectedEvent = requestedEvent ? events.find((event) => event.id === requestedEvent) : events[0];
+  const selectedEventId = selectedEvent?.id ?? "";
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [editingEvent, setEditingEvent] = useState(false);
   const [editName, setEditName] = useState("");
@@ -192,6 +204,16 @@ export default function LiveRostersPage() {
   const [editType, setEditType] = useState<"partnered" | "individual">("partnered");
   const [editRating, setEditRating] = useState<RatingMethod>("dupr_doubles");
   const [savingEdit, setSavingEdit] = useState(false);
+
+  function selectEvent(eventId: string) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("event", eventId);
+    window.history.replaceState(null, "", url);
+    setEditingEvent(false);
+    setError("");
+    setSuccess("");
+  }
+
   function beginEditEvent(event: RosterEvent) {
     setEditName(event.name);
     setEditDate(event.event_date ?? "");
@@ -251,11 +273,6 @@ export default function LiveRostersPage() {
       const nextEvents: RosterEvent[] = result.events || [];
       setEvents(nextEvents);
 
-      setSelectedEventId((current) =>
-        nextEvents.some((event) => event.id === current)
-          ? current
-          : nextEvents[0]?.id || ""
-      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to load events");
     } finally {
@@ -263,7 +280,7 @@ export default function LiveRostersPage() {
     }
   }, []);
 
-  const loadPlayers = useCallback(async (eventId: string) => {
+  const loadPlayers = useCallback(async (eventId: string, signal?: AbortSignal) => {
     if (!eventId) {
       setPlayers([]);
       return;
@@ -274,7 +291,7 @@ export default function LiveRostersPage() {
     try {
       const response = await fetch(
         `/api/roster-players?event_id=${encodeURIComponent(eventId)}`,
-        { cache: "no-store" }
+        { cache: "no-store", signal }
       );
       const result = await response.json();
 
@@ -282,12 +299,14 @@ export default function LiveRostersPage() {
         throw new Error(result.error || "Unable to load players");
       }
 
-      setPlayers(result.players || []);
-      setPlayersVersion((current) => current + 1);
+      if (!signal?.aborted) {
+        setPlayers(result.players || []);
+        setPlayersVersion((current) => current + 1);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load players");
+      if (!signal?.aborted) setError(err instanceof Error ? err.message : "Unable to load players");
     } finally {
-      setPlayersLoading(false);
+      if (!signal?.aborted) setPlayersLoading(false);
     }
   }, []);
 
@@ -296,12 +315,15 @@ export default function LiveRostersPage() {
   }, [loadEvents]);
 
   useEffect(() => {
+    const controller = new AbortController();
     setEditingId(null);
+    setEditingEvent(false);
     setPlayerForm(emptyPlayer);
     setPlayers([]);
     setImportRows([]);
     setFileName("");
-    void loadPlayers(selectedEventId);
+    void loadPlayers(selectedEventId, controller.signal);
+    return () => controller.abort();
   }, [selectedEventId, loadPlayers]);
 
   async function createEvent(event: FormEvent<HTMLFormElement>) {
@@ -336,7 +358,7 @@ export default function LiveRostersPage() {
       setRatingMethod("dupr_doubles");
 
       await loadEvents();
-      setSelectedEventId(result.event.id);
+      selectEvent(result.event.id);
       setSuccess("Event created successfully.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to create event");
@@ -731,19 +753,29 @@ async function deletePlayer(player: RosterPlayer) {
 
   return (
     <AppLayout
-      title="Live Event Rosters"
-      description="Manage events, players, ratings, and CSV registrations."
+      title={requestedEvent && selectedEvent ? selectedEvent.name : "Partnered League Management"}
+      headerAside={requestedEvent && <Link href="/leagues" className="text-sm text-blue-300 underline">All leagues</Link>}
+      description="Manage event rosters, ratings, CSV registrations, and Round 1 court assignments."
     >
       <div className="mx-auto max-w-6xl space-y-6">
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
-          <h2 className="text-2xl font-black text-yellow-400">
-            Event Roster Manager
-          </h2>
-          <p className="mt-2 text-zinc-400">
-            Manage event registrations and select Club Rating or DUPR
-            for each event.
-          </p>
-        </section>
+        <nav aria-label="Partnered League Management views" className="flex flex-wrap gap-2 border-b border-zinc-800">
+          {[
+            { label: "Roster", tab: undefined, active: !showCourts },
+            { label: "Round 1 Court Assignments", tab: "courts", active: showCourts },
+          ].map(({ label, tab, active }) => (
+            <Link
+              key={label}
+              href={{
+                pathname: "/admin/tv-manager/rosters",
+                query: { ...(tab && { tab }), ...(selectedEventId && { event: selectedEventId }) },
+              }}
+              aria-current={active ? "page" : undefined}
+              className={`border-b-2 px-4 py-3 text-sm font-semibold ${active ? "border-yellow-400 text-yellow-400" : "border-transparent text-zinc-300 hover:text-white"}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
 
         {error && (
           <p role="alert" className="rounded-lg border border-red-800 bg-red-950 p-4 text-red-200">
@@ -757,6 +789,7 @@ async function deletePlayer(player: RosterPlayer) {
           </p>
         )}
 
+        {!showCourts && !requestedEvent && (
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
           <h2 className="text-xl font-bold">Create New Event</h2>
 
@@ -840,8 +873,10 @@ async function deletePlayer(player: RosterPlayer) {
             </button>
           </form>
         </section>
+        )}
 
-        <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
+        {requestedEvent && !loading && !selectedEvent && <p role="alert">That event is unavailable. Choose another from Leagues.</p>}
+        {!requestedEvent && <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-bold">Your Events</h2>
             <button
@@ -858,18 +893,27 @@ async function deletePlayer(player: RosterPlayer) {
             <p className="mt-4 text-zinc-400">Loading events...</p>
           ) : events.length === 0 ? (
             <p className="mt-4 text-zinc-400">No events yet.</p>
+          ) : showCourts ? (
+            <div className="mt-4">
+              <label htmlFor="court-roster-event" className="mb-2 block text-sm font-semibold">Select an event</label>
+              <select
+                id="court-roster-event"
+                value={selectedEventId}
+                onChange={(event) => selectEvent(event.target.value)}
+                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-white sm:max-w-md"
+              >
+                {events.map((event) => (
+                  <option key={event.id} value={event.id}>{event.name} · {formatDate(event.event_date)}</option>
+                ))}
+              </select>
+            </div>
           ) : (
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               {events.map((event) => (
                 <button
                   type="button"
                   key={event.id}
-                  onClick={() => {
-                    setSelectedEventId(event.id);
-                    setEditingEvent(false);
-                    setError("");
-                    setSuccess("");
-                  }}
+                  onClick={() => selectEvent(event.id)}
                   className={`rounded-xl border p-5 text-left ${
                     selectedEventId === event.id
                       ? "border-yellow-400 bg-zinc-800"
@@ -900,10 +944,12 @@ async function deletePlayer(player: RosterPlayer) {
               ))}
             </div>
           )}
-        </section>
+        </section>}
 
         {selectedEvent && (
           <>
+            {!showCourts && (
+            <>
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-xl font-bold text-yellow-400">Event Details — {selectedEvent.name}</h2>
@@ -1307,13 +1353,17 @@ async function deletePlayer(player: RosterPlayer) {
                 </div>
               )}
             </section>
+            </>
+            )}
             <TeamManager
-  eventId={selectedEvent.id}
-  eventName={selectedEvent.name}
-  eventType={selectedEvent.event_type}
-  ratingMethod={selectedEvent.rating_method ?? "dupr_doubles"}
-  playersVersion={playersVersion}
-/>
+              key={selectedEvent.id}
+              eventId={selectedEvent.id}
+              eventName={selectedEvent.name}
+              eventType={selectedEvent.event_type}
+              ratingMethod={selectedEvent.rating_method ?? "dupr_doubles"}
+              playersVersion={playersVersion}
+              view={showCourts ? "courts" : "roster"}
+            />
           </>
         )}
 

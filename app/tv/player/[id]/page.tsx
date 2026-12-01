@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import RoundOneCourtDisplay from "@/components/tv/RoundOneCourtDisplay";
+import { isLiveRosterSlideType, roundOneSlideType, type RoundOneCourtSlide } from "@/lib/data/tv-roster-slides";
 
 type TeamEntry = {
   id: string;
@@ -39,9 +41,11 @@ type Slide = {
   sort_order: number;
   duration_seconds: number | null;
   roster?: RosterData;
+  assignments?: RoundOneCourtSlide | null;
 };
 
 type PlayerData = {
+  leagueSession?: { eventId: string; mode: "courts" | "standings" };
   screen: {
     id: string;
     name: string;
@@ -539,8 +543,7 @@ const isPublicDisplay = Boolean(publicShortCode);
     const interval = window.setInterval(() => {
       const current = playerRef.current;
       const hasLiveRoster = current?.slides.some(
-        (slide) => slide.media_type === "roster_teams" ||
-          slide.media_type === "roster_free_agents"
+        (slide) => isLiveRosterSlideType(slide.media_type)
       );
       // Retry failed initial loads; otherwise skip routine static queries.
       if (!current || hasLiveRoster) void loadPlayer();
@@ -551,7 +554,6 @@ const isPublicDisplay = Boolean(publicShortCode);
       if (cancelled || inFlight) return;
       const current = playerRef.current;
       if (!current) return;
-      if (current.slides.some(slide => slide.media_type === "roster_teams" || slide.media_type === "roster_free_agents")) return;
       try {
         const query = publicShortCode
           ? new URLSearchParams({short_code: publicShortCode})
@@ -559,9 +561,7 @@ const isPublicDisplay = Boolean(publicShortCode);
         const response = await fetch(`/api/tv-refresh?${query.toString()}`, {cache:"no-store"});
         if (!response.ok) return;
         const result = await response.json();
-        if (lastRevision === null) { lastRevision = result.revision; return; }
         if (lastRevision !== result.revision) {
-          lastRevision = result.revision;
           await loadPlayer();
         }
       } catch { /* Daily fallback still refreshes the presentation. */ }
@@ -637,8 +637,14 @@ const isPublicDisplay = Boolean(publicShortCode);
   }, [currentSlide?.id, currentSlide?.media_type]);
 
   return (
-    <main className="fixed inset-0 overflow-hidden bg-black text-white">
-      {player && (isSeasonStandings || isDailyStandings) ? (
+    <main className="pbk-operations fixed inset-0 overflow-hidden bg-black text-white">
+      {player?.leagueSession ? (
+        <iframe
+          src={`/tv/session/${encodeURIComponent(player.leagueSession.eventId)}?view=${player.leagueSession.mode}`}
+          title={player.leagueSession.mode === "courts" ? "Court Assignments" : "Session Live Standings"}
+          className="h-full w-full border-0"
+        />
+      ) : player && (isSeasonStandings || isDailyStandings) ? (
         <iframe
           src={isSeasonStandings ? "/display" : "/tv"}
           title={isSeasonStandings ? "DUPR Season Standings" : "Daily DUPR Standings"}
@@ -725,6 +731,14 @@ const isPublicDisplay = Boolean(publicShortCode);
         )}
 
       {currentSlide &&
+        currentSlide.media_type === roundOneSlideType && (
+          <RoundOneCourtDisplay
+            assignments={currentSlide.assignments}
+            logoUrl={player?.presentation?.logo_url}
+          />
+        )}
+
+      {currentSlide &&
         (currentSlide.media_type === "roster_teams" ||
           currentSlide.media_type ===
             "roster_free_agents") && (     
@@ -775,9 +789,7 @@ const isPublicDisplay = Boolean(publicShortCode);
       {currentSlide &&
         !currentSlide.media_type.startsWith("image") &&
         !currentSlide.media_type.startsWith("video") &&
-        currentSlide.media_type !== "roster_teams" &&
-        currentSlide.media_type !==
-          "roster_free_agents" && (
+        !isLiveRosterSlideType(currentSlide.media_type) && (
           <div className="flex h-full items-center justify-center">
             <p className="text-zinc-400">
               Unsupported slide format

@@ -4,6 +4,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useFrontDesk } from "@/components/auth/useFrontDesk";
+import { rosterWorkspace } from "@/lib/data/league-directory";
 
 const iconPaths: Record<string, string> = {"home":"M3 10l9-7 9 7v11h-6v-7H9v7H3z","trophy":"M8 3h8v7a4 4 0 0 1-8 0z M8 5H4v3a4 4 0 0 0 4 4 M16 5h4v3a4 4 0 0 1-4 4 M12 14v5 M8 21h8","settings":"M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2","users":"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M22 21v-2a4 4 0 0 0-3-4 M16 3a4 4 0 0 1 0 8","activity":"M2 12h5l3-8 4 16 3-8h5","monitor":"M3 4h18v13H3z M12 17v4 M8 21h8","trend":"M3 17l6-6 4 4 8-10 M15 5h6v6","book":"M3 4h7l2 2 2-2h7v15h-7l-2 2-2-2H3z M12 6v15","calendar":"M3 5h18v16H3z M7 2v6 M17 2v6 M3 10h18","palette":"M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4c0-3-4-6-9-6z M7 9h.01 M11 6h.01 M16 7h.01 M6 14h.01","clipboard":"M8 5H4v16h16V5h-4 M8 3h8v4H8z M8 12h8 M8 16h8","graduation":"M2 9l10-5 10 5-10 5z M6 11v6q6 5 12 0v-6 M22 9v7","chart":"M3 3v18h18 M7 17v-5 M12 17V8 M17 17V4","user":"M4 21v-2a8 8 0 0 1 16 0v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8","mail":"M3 5h18v14H3z M3 6l9 7 9-7","star":"M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z","clock":"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20 M12 6v6l4 2","refresh":"M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M21 21v-5h-5","menu":"M3 6h18 M3 12h18 M3 18h18","close":"M6 6l12 12 M18 6L6 18","down":"M6 9l6 6 6-6","right":"M9 6l6 6-6 6"};
 
@@ -39,17 +41,9 @@ const groups: NavGroup[] = [
   },
   {
     id: "league",
-    label: "Leagues",
+    label: "League Management",
     icon: "trophy",
-    links: [
-      { href: "/admin", label: "League Admin", icon: "settings" },
-      { href: "/admin/players", label: "Import Players", icon: "users" },
-      { href: "/walking", label: "Score Management", icon: "activity" },
-      { href: "/tv", label: "Today's Standings", icon: "monitor" },
-      { href: "/display", label: "Season Standings", icon: "trophy" },
-      { href: "/stats", label: "Stats", icon: "trend" },
-      { href: "/history", label: "History", icon: "book" },
-    ],
+    links: [],
   },
   {
     id: "facility",
@@ -166,6 +160,9 @@ function isActive(pathname: string, href: string) {
 }
 
 function activeGroup(pathname: string) {
+  if (pathname === "/admin/revenue") return "administration";
+  if (pathname === "/leagues" || pathname === "/admin" || pathname === rosterWorkspace || pathname === "/admin/leagues/new") return "league";
+
   const matches = groups.flatMap((group) =>
     group.links
       .filter((link) => isActive(pathname, link.href))
@@ -183,9 +180,23 @@ function activeGroup(pathname: string) {
 export function Navigation() {
   const pathname = usePathname();
   const currentGroup = activeGroup(pathname);
+  const frontDesk = useFrontDesk();
 
   const [expanded, setExpanded] = useState<string[]>([currentGroup]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [revenueAllowed, setRevenueAllowed] = useState(false);
+  const administrationOpen = expanded.includes("administration");
+
+  useEffect(() => {
+    if (!administrationOpen || frontDesk !== false) return;
+    const abort = new AbortController();
+    void fetch("/api/league-revenue/access", { cache: "no-store", signal: abort.signal })
+      .then((response) => {
+        if (!abort.signal.aborted) setRevenueAllowed(response.ok);
+      })
+      .catch(() => {});
+    return () => abort.abort();
+  }, [administrationOpen, frontDesk]);
 
   useEffect(() => {
     setExpanded((previous) =>
@@ -205,8 +216,20 @@ export function Navigation() {
     );
   }
 
-  function renderGroups() {
-    return groups.map((group) => {
+  const currentLink = "bg-pbk-blue text-white";
+  const idleLink = "text-pbk-muted hover:bg-pbk-panel hover:text-white";
+  const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold";
+
+  function renderGroups(viewport: "desktop" | "mobile") {
+    return (frontDesk === false ? groups : groups.filter(({ id }) => id === "league")).map((group) => {
+      if (group.id === "league") return (
+        <Link key={group.id} href="/leagues" onClick={() => setMobileOpen(false)}
+          aria-current={pathname === "/leagues" ? "page" : undefined}
+          className={`mb-2 flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-bold ${focusRing} ${currentGroup === group.id ? currentLink : idleLink}`}>
+          <NavIcon name={group.icon} />
+          Leagues
+        </Link>
+      );
       const open = expanded.includes(group.id);
       const selected = currentGroup === group.id;
 
@@ -216,11 +239,11 @@ export function Navigation() {
             type="button"
             onClick={() => toggleGroup(group.id)}
             aria-expanded={open}
-            aria-controls={`nav-group-${group.id}`}
-            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-bold transition ${
+            aria-controls={`nav-${viewport}-group-${group.id}`}
+            className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-3 text-left text-sm font-bold transition ${focusRing} ${
               selected
-                ? "bg-zinc-800 text-yellow-400"
-                : "text-zinc-200 hover:bg-zinc-800"
+                ? "bg-pbk-panel text-pbk-gold"
+                : idleLink
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
@@ -235,9 +258,16 @@ export function Navigation() {
 
           {open && (
             <div
-              id={`nav-group-${group.id}`}
+              id={`nav-${viewport}-group-${group.id}`}
               className="mt-1 space-y-1 pl-2"
             >
+              {group.id === "administration" && revenueAllowed && (
+                <Link href="/admin/revenue" aria-current={pathname === "/admin/revenue" ? "page" : undefined}
+                  onClick={() => setMobileOpen(false)}
+                  className={`block rounded-lg px-3 py-2.5 text-sm font-medium ${focusRing} ${pathname === "/admin/revenue" ? currentLink : idleLink}`}>
+                  Revenue Details
+                </Link>
+              )}
               {group.links.map((link) => {
                 const active = isActive(pathname, link.href);
 
@@ -247,11 +277,7 @@ export function Navigation() {
                     href={link.href}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setMobileOpen(false)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                      active
-                        ? "bg-blue-600 text-white"
-                        : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
-                    }`}
+                    className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition ${focusRing} ${active ? currentLink : idleLink}`}
                   >
                     <NavIcon name={link.icon} small />
                     <span>{link.label}</span>
@@ -271,16 +297,16 @@ export function Navigation() {
         aria-label="Primary navigation"
         className="hidden flex-col md:flex"
       >
-        {renderGroups()}
+        {renderGroups("desktop")}
       </nav>
 
-      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-zinc-800 bg-zinc-950 md:hidden">
+      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-pbk-line bg-pbk-sidebar md:hidden">
         {mobileOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="max-h-[70vh] overflow-y-auto border-b border-zinc-800 p-3"
+            className="max-h-[70vh] overflow-y-auto border-b border-pbk-line p-3"
           >
-            {renderGroups()}
+            {renderGroups("mobile")}
           </nav>
         )}
 
@@ -288,7 +314,7 @@ export function Navigation() {
           <Link
             href="/"
             onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-2 text-sm font-bold text-yellow-400"
+            className="flex items-center gap-2 text-sm font-bold text-pbk-gold"
           >
             <NavIcon name="home" small /> Home
           </Link>
@@ -302,7 +328,7 @@ export function Navigation() {
                 ? "Close navigation menu"
                 : "Open navigation menu"
             }
-            className="flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-sm font-bold text-white"
+            className="flex items-center gap-2 rounded-lg bg-pbk-gold px-5 py-2 text-sm font-bold text-pbk-ink hover:bg-pbk-gold-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold"
           >
             <NavIcon name={mobileOpen ? "close" : "menu"} small /> {mobileOpen ? "Close" : "Menu"}
           </button>

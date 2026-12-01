@@ -5,6 +5,20 @@
   --foreground: #171717;
 }
 
+@theme {
+  --color-pbk-blue: #1751a3;
+  --color-pbk-blue-hover: #2362b7;
+  --color-pbk-blue-light: #a9cfff;
+  --color-pbk-gold: #fae21d;
+  --color-pbk-gold-hover: #fff06b;
+  --color-pbk-ink: #111b2d;
+  --color-pbk-background: #0d1524;
+  --color-pbk-sidebar: #101e34;
+  --color-pbk-panel: #15233a;
+  --color-pbk-line: #304660;
+  --color-pbk-muted: #b1c3da;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -23,6 +37,28 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Apply the brand palette to legacy utility classes within operations screens. */
+.pbk-operations {
+  --color-zinc-950: var(--color-pbk-background);
+  --color-zinc-900: var(--color-pbk-panel);
+  --color-zinc-800: #20314a;
+  --color-zinc-700: var(--color-pbk-line);
+  --color-zinc-600: #5b7493;
+  --color-zinc-500: #8da4c0;
+  --color-zinc-400: var(--color-pbk-muted);
+  --color-zinc-300: #c7d6e8;
+  --color-blue-700: #123e80;
+  --color-blue-600: var(--color-pbk-blue);
+  --color-blue-500: var(--color-pbk-blue-hover);
+  --color-blue-400: #82b9ff;
+  --color-blue-300: var(--color-pbk-blue-light);
+}
+
+:where(.pbk-operations) :where(a, button):focus-visible {
+  outline: 2px solid var(--color-pbk-gold);
+  outline-offset: 2px;
 }
 
 @media print {

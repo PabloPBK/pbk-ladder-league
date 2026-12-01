@@ -20,7 +20,7 @@ export function RoundControls({
   if (!roundComplete) {
     return (
       <section className="mb-6 rounded-xl border border-blue-500/30 bg-blue-500/10 p-4">
-        <p className="font-semibold text-blue-300">
+        <p className="font-semibold text-pbk-blue-light">
           Round {currentRound} is in progress.
         </p>
 

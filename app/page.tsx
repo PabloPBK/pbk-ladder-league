@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { useFrontDesk } from "@/components/auth/useFrontDesk";
 
 type Department = {
   title: string;
@@ -16,16 +17,12 @@ type Department = {
 
 const departments: Department[] = [
   {
-    title: "League Management",
+    title: "Leagues",
     description: "Players, scores, and standings.",
     icon: "🏆",
-    href: "/admin",
     color: "border-yellow-500/40",
-    links: [
-      { label: "Manage League", href: "/admin" },
-      { label: "Scores", href: "/walking" },
-      { label: "Standings", href: "/display" },
-    ],
+    href: "/leagues",
+    links: [],
   },
   {
     title: "Facility Operations",
@@ -124,6 +121,7 @@ const departments: Department[] = [
 ];
 
 export default function Home() {
+  const frontDesk = useFrontDesk();
   return (
     <AppLayout
       title="PBK Northwest"
@@ -140,12 +138,12 @@ export default function Home() {
           </h2>
 
           <p className="mt-2 text-sm text-zinc-400">
-            Select a department to access your tools.
+            {frontDesk ? "Open Leagues to run a session." : "Select a department to access your tools."}
           </p>
         </section>
 
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {departments.map((department) => (
+          {(frontDesk === false ? departments : departments.slice(0, 1)).map((department) => (
             <div
               key={department.title}
               className={`flex min-h-[190px] flex-col rounded-xl border ${department.color} bg-zinc-900/70 p-4 transition ${
@@ -193,9 +191,11 @@ export default function Home() {
                     {department.description}
                   </p>
 
-                  <span className="mt-2 inline-block text-xs font-semibold text-zinc-500">
-                    Coming Soon
-                  </span>
+                  {department.comingSoon && (
+                    <span className="mt-2 inline-block text-xs font-semibold text-zinc-500">
+                      Coming Soon
+                    </span>
+                  )}
                 </div>
               )}
 
