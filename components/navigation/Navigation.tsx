@@ -219,8 +219,8 @@ export function Navigation() {
             aria-controls={`nav-group-${group.id}`}
             className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm font-bold transition ${
               selected
-                ? "bg-zinc-800 text-yellow-400"
-                : "text-zinc-200 hover:bg-zinc-800"
+                ? "bg-[#19283d] text-[#ffdf00]"
+                : "text-[#b4c5db] hover:bg-[#19283d]"
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
@@ -228,7 +228,7 @@ export function Navigation() {
               <span>{group.label}</span>
             </span>
 
-            <span aria-hidden="true" className="text-xs text-zinc-400">
+            <span aria-hidden="true" className="text-xs text-[#b4c5db]">
               <NavIcon name={open ? "down" : "right"} small />
             </span>
           </button>
@@ -250,7 +250,7 @@ export function Navigation() {
                     className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
                       active
                         ? "bg-blue-600 text-white"
-                        : "text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                        : "text-[#b4c5db] hover:bg-[#19283d] hover:text-white"
                     }`}
                   >
                     <NavIcon name={link.icon} small />
@@ -274,11 +274,11 @@ export function Navigation() {
         {renderGroups()}
       </nav>
 
-      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-zinc-800 bg-zinc-950 md:hidden">
+      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-[#33465d] bg-[#111e32] md:hidden">
         {mobileOpen && (
           <nav
             aria-label="Mobile navigation"
-            className="max-h-[70vh] overflow-y-auto border-b border-zinc-800 p-3"
+            className="max-h-[70vh] overflow-y-auto border-b border-[#33465d] p-3"
           >
             {renderGroups()}
           </nav>
@@ -288,7 +288,7 @@ export function Navigation() {
           <Link
             href="/"
             onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-2 text-sm font-bold text-yellow-400"
+            className="flex items-center gap-2 text-sm font-bold text-[#ffdf00]"
           >
             <NavIcon name="home" small /> Home
           </Link>
