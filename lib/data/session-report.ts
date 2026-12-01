@@ -179,10 +179,14 @@ export async function downloadReport(report: SessionReport, format: "html" | "cs
     : format === "html"
     ? new Blob([reportHtml(report)], { type: "text/html;charset=utf-8" })
     : new Blob(["\uFEFF", reportCsv(report)], { type: "text/csv;charset=utf-8" });
+  downloadReportFile(blob, `${report.filename}.${format}`);
+}
+
+export function downloadReportFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${report.filename}.${format}`;
+  anchor.download = filename;
   document.body.append(anchor);
   anchor.click();
   anchor.remove();

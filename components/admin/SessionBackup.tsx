@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import {
-  downloadReport, openReportWindow, printReport, sessionReport,
+  downloadReport, downloadReportFile, openReportWindow, printReport, sessionReport,
   type BackupPlayer, type SessionSnapshot,
 } from "@/lib/data/session-report";
+
+import { getEventRound } from "@/lib/data/currentRound";
 
 type Format = "print" | "html" | "csv" | "pdf";
 type Props = {
@@ -16,6 +18,8 @@ type Props = {
   note: string;
   currentRound?: number;
   completed?: boolean;
+  hasSavedRound?: boolean;
+  loadingRound?: boolean;
   roster?: BackupPlayer[];
   courtOrder?: BackupPlayer[];
 };
@@ -29,12 +33,41 @@ const options: { format: Format; label: string }[] = [
 
 export function SessionBackup({
   eventId, leagueName, seasonName, date, sessionNumber, note,
-  currentRound = 1, completed = false, roster = [], courtOrder = [],
+  currentRound = 1, completed = false, hasSavedRound = false, loadingRound = false, roster = [], courtOrder = [],
 }: Props) {
   const [rounds, setRounds] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [courtCountInput, setCourtCountInput] = useState<string>();
+  const printableCourtCount = Math.floor(courtOrder.length / 4);
+  const courtCount = Number(courtCountInput ?? printableCourtCount);
+  const hasValidCourtCount = Number.isSafeInteger(courtCount) && courtCount >= 1 && courtCount <= 100;
   const plannedRounds = rounds ?? Math.max(6, currentRound);
+
+  async function printCourtScoreSheets() {
+    setBusy(true);
+    setError("");
+    try {
+      const savedRound = eventId && hasSavedRound ? await getEventRound(eventId, currentRound) : null;
+      const courts = savedRound?.courts.map(({ courtNumber }) => courtNumber)
+        ?? Array.from({ length: courtCount }, (_, index) => index + 1);
+      const [{ buildCourtScoreSheets }, logo] = await Promise.all([
+        import("@/lib/data/court-score-sheet-pdf"),
+        fetch("/pbk-logo.png"),
+      ]);
+      if (!logo.ok) throw new Error("Unable to load the Pickleball Kingdom logo. Try again.");
+      const bytes = await buildCourtScoreSheets({
+        leagueName, seasonName, sessionNumber, date, round: currentRound, courts,
+      }, await logo.arrayBuffer());
+      const filename = [leagueName, seasonName, `Session-${sessionNumber}`, date, `Round-${currentRound}`,
+        "Court-Score-Sheets"].join("-").replace(/[^a-zA-Z0-9_-]+/g, "-");
+      downloadReportFile(new Blob([bytes], { type: "application/pdf" }), `${filename}.pdf`);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Unable to prepare court score sheets.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function exportBackup(format: Format) {
     setBusy(true);
@@ -108,6 +141,25 @@ export function SessionBackup({
             {label}
           </button>
         ))}
+      </div>
+      <div className="mt-4 border-t border-zinc-700 pt-4">
+        <div className="flex flex-wrap items-end gap-3">
+          {!hasSavedRound && !loadingRound && (
+            <label className="flex flex-col gap-1 text-sm text-zinc-300">
+              Courts to print
+              <input type="number" min={1} max={100}
+                value={courtCountInput ?? (printableCourtCount || "")}
+                onChange={(event) => setCourtCountInput(event.currentTarget.value)}
+                className="w-24 rounded-lg border border-zinc-600 bg-zinc-900 p-2 text-white" />
+            </label>
+          )}
+          <button type="button" disabled={busy || loadingRound || !date || (!hasSavedRound && !hasValidCourtCount)}
+            onClick={() => void printCourtScoreSheets()}
+            className="rounded-xl bg-pbk-gold px-4 py-3 font-bold text-pbk-ink hover:bg-pbk-gold-hover disabled:opacity-50">
+            Print Court Score Sheets
+          </button>
+        </div>
+        <p className="mt-2 text-sm text-zinc-300">Downloads two court sheets per US Letter page for {date}, Round {currentRound}.</p>
       </div>
     </section>
   );
