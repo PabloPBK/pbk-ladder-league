@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { NavIcon } from "@/components/navigation/programs";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
 
@@ -12,111 +13,71 @@ type Department = {
   href?: string;
   color: string;
   comingSoon?: boolean;
-  links: { label: string; href: string }[];
 };
 
 const departments: Department[] = [
   {
     title: "Leagues",
     description: "Players, scores, and standings.",
-    icon: "🏆",
+    icon: "trophy",
     color: "border-yellow-500/40",
     href: "/leagues",
-    links: [],
   },
   {
     title: "Facility Operations",
     description: "Court scheduling and facility tools.",
-    icon: "📅",
-    href: "/admin/facility-schedule",
+    icon: "calendar",
+    href: "/admin/programs/facility",
     color: "border-blue-500/40",
-    links: [
-      { label: "Daily Schedule", href: "/admin/facility-schedule" },
-      { label: "Open-play no-shows", href: "/admin/open-play-no-shows" },
-      { label: "TV Manager", href: "/admin/tv-manager" },
-      {
-        label: "Wristband Colors",
-        href: "/admin/facility-schedule/colors",
-      },
-    ],
   },
   {
     title: "PB101+ Guest Journey",
     description: "Beginner guests and follow-ups.",
-    icon: "🎓",
+    icon: "graduation",
     href: "/admin/pb101",
     color: "border-green-500/40",
-    links: [
-      { label: "Guest Dashboard", href: "/admin/pb101" },
-    ],
   },
   {
     title: "Player Management",
     description: "Player profiles and directory.",
-    icon: "👥",
-    href: "/admin/player-directory",
+    icon: "users",
+    href: "/admin/programs/players",
     color: "border-purple-500/40",
-    links: [
-      { label: "Player Directory", href: "/admin/player-directory" },
-    ],
   },
   {
     title: "Club Rating",
     description: "Ratings, renewals, and PodPlay.",
-    icon: "📊",
-    href: "/admin/club-rating/players",
+    icon: "chart",
+    href: "/admin/club-rating",
     color: "border-orange-500/40",
-    links: [
-      {
-        label: "Player Ratings",
-        href: "/admin/club-rating/players",
-      },
-      {
-        label: "Overdue Players",
-        href: "/admin/club-rating/overdue",
-      },
-      {
-        label: "PodPlay Restorations",
-        href: "/admin/club-rating/restorations",
-      },
-    ],
   },
   {
     title: "Administration",
     description: "Staff and system administration.",
-    icon: "⚙️",
-    href: "/admin",
+    icon: "settings",
+    href: "/admin/programs/administration",
     color: "border-zinc-600",
-    links: [
-      { label: "Admin Dashboard", href: "/admin" },
-    ],
   },
   {
     title: "Add an Event",
     description: "Tournaments, leagues, and social events.",
-    icon: "🎟️",
+    icon: "calendar",
     href: "/admin/events",
     color: "border-yellow-400/70",
-    links: [
-      { label: "Create Event", href: "/admin/events" },
-      { label: "League Publishing", href: "/admin/events/leagues" },
-    ],
   },
   {
     title: "Team Communication",
     description: "Staff messaging and announcements.",
-    icon: "💬",
+    icon: "mail",
     color: "border-cyan-500/30",
     comingSoon: true,
-    links: [],
   },
   {
     title: "Facility Maintenance",
     description: "Repairs, inspections, and work orders.",
-    icon: "🔧",
+    icon: "settings",
     color: "border-red-500/30",
     comingSoon: true,
-    links: [],
   },
 ];
 
@@ -146,15 +107,15 @@ export default function Home() {
           {(frontDesk === false ? departments : departments.slice(0, 1)).map((department) => (
             <div
               key={department.title}
-              className={`flex min-h-[190px] flex-col rounded-xl border ${department.color} bg-zinc-900/70 p-4 transition ${
+              className={`flex min-h-[150px] flex-col rounded-xl border ${department.color} bg-zinc-900/70 p-4 transition ${
                 department.comingSoon
                   ? "opacity-65"
                   : "hover:bg-zinc-900"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
-                <span className="text-2xl">
-                  {department.icon}
+                <span className="text-[#b4c5db]">
+                  <NavIcon name={department.icon} />
                 </span>
 
                 {department.comingSoon && (
@@ -199,21 +160,6 @@ export default function Home() {
                 </div>
               )}
 
-              {department.links.length > 0 && (
-                <div className="mt-auto border-t border-zinc-700/70 pt-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {department.links.map((link) => (
-                      <Link
-                        key={`${department.title}-${link.href}-${link.label}`}
-                        href={link.href}
-                        className="rounded-md border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-[11px] font-medium text-zinc-200 transition hover:border-yellow-500 hover:text-yellow-400"
-                      >
-                        {link.label}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           ))}
         </section>
