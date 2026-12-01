@@ -1,7 +1,6 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { PbkLogo } from "@/components/layout/PbkLogo";
 
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { Navigation } from "@/components/navigation/Navigation";
@@ -18,8 +17,8 @@ function OperationsBrand() {
   return (
     <Link href="/" aria-label="Pickleball Kingdom Northwest Operations Hub"
       className="group flex w-fit items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pbk-gold md:block">
-      <PbkLogo className="w-32 md:w-full md:px-3 md:py-2.5" sizes="(min-width: 768px) 166px, 112px" />
-      <span className="block text-sm font-bold leading-tight text-[#b4c5db] group-hover:text-pbk-gold md:mt-3">
+      
+      <span className="block text-sm font-bold leading-tight text-[#b4c5db] group-hover:text-pbk-gold ">
         PBK Northwest
       </span>
     </Link>
