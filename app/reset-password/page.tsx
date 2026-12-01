@@ -3,7 +3,6 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
-import { PbkLogo } from "@/components/layout/PbkLogo";
 import { createClient } from "@/lib/supabase/client";
 
 export default function ResetPasswordPage() {
@@ -182,7 +181,7 @@ export default function ResetPasswordPage() {
   return (
     <main className="pbk-operations flex min-h-screen items-center justify-center bg-pbk-background px-4 text-white">
       <div className="w-full max-w-md rounded-3xl border border-zinc-800 bg-zinc-900 p-8 shadow-2xl">
-        <PbkLogo className="w-52 max-w-full px-3 py-2" sizes="184px" />
+        
 
         <h1 className="mt-3 text-3xl font-black">
           {complete
