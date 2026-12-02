@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { processPB101EmailQueue } from "@/lib/server/pb101-email-worker";
 
 export const runtime = "nodejs";
+export const maxDuration = 120;
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
@@ -24,9 +25,14 @@ export async function GET(request: NextRequest) {
     );
   }
 
+  if (process.env.VERCEL_ENV !== "production") {
+    return NextResponse.json({ error: "This worker runs in production only." }, { status: 403 });
+  }
+
   try {
     const result = await processPB101EmailQueue();
 
+    console.info("PB101+ cron completed", result);
     return NextResponse.json({
       success: true,
       ...result,
