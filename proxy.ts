@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
+import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-login";
 
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({
@@ -78,23 +79,21 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  /*
-   * If someone is already logged in and
-   * visits /login, send them to Admin.
-   */
-  if (
-    pathname === "/login" &&
-    user
-  ) {
-    const adminUrl =
-      request.nextUrl.clone();
+  if (pathname === "/login") {
+    const nextPath = staffLoginRedirectPath(request.nextUrl.searchParams.get("next"));
 
-    adminUrl.pathname = isFrontDesk(user) ? "/" : "/admin";
-    adminUrl.search = "";
+    // The public PBKNW homepage is the access chooser. Sign in on the staff domain for the hub.
+    if (request.nextUrl.hostname === "pbknw.com" && new URL(nextPath, OPERATIONS_HUB_ORIGIN).pathname === "/") {
+      const staffLogin = new URL("/login", OPERATIONS_HUB_ORIGIN);
+      if (nextPath !== "/") staffLogin.searchParams.set("next", nextPath);
+      return NextResponse.redirect(staffLogin);
+    }
 
-    return NextResponse.redirect(
-      adminUrl,
-    );
+    if (user) {
+      const redirect = NextResponse.redirect(new URL(nextPath, request.url));
+      response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+      return redirect;
+    }
   }
 
   return response;
