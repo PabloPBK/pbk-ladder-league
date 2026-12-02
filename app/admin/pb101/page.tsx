@@ -1,6 +1,7 @@
 
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { ProgramCard, ProgramCardGrid, ProgramOverview } from "@/components/layout/ProgramDashboard";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -14,28 +15,28 @@ const sections = [
     description:
       "Register new PB101 guests manually or import them from PodPlay CSV files.",
     href: "/admin/pb101/guests",
-    icon: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
+    icon: "user",
   },
   {
     title: "Daily Attendance",
     description:
       "Record which beginner programs guests attend during their seven-day trial.",
     href: "/admin/pb101/attendance",
-    icon: "M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14H3V6a2 2 0 0 1 2-2Z",
+    icon: "calendar",
   },
   {
     title: "Automated Guest Emails",
     description:
       "Manage welcome messages, reminders, and final follow-ups from Pablo.",
     href: "/admin/pb101/emails",
-    icon: "M3 5h18v14H3V5Zm0 1 9 7 9-7",
+    icon: "mail",
   },
   {
     title: "Reports",
     description:
       "Review participation, coach performance, and membership conversions.",
     href: "/admin/pb101/reports",
-    icon: "M3 3v18h18M7 16v-3m5 3V8m5 8V5",
+    icon: "chart",
   },
 ];
 
@@ -132,17 +133,9 @@ export default async function PB101DashboardPage() {
       description="Manage seven-day guest trials, attendance, automated emails, and membership follow-ups."
     >
       <div className="mx-auto max-w-6xl space-y-6">
-        <section className="rounded-2xl border border-blue-800 bg-blue-950/30 p-5">
-          <h2 className="text-xl font-bold text-yellow-400">
-            Welcome to PB101+
-          </h2>
-
-          <p className="mt-2 text-sm leading-relaxed text-zinc-300">
-            Track guests from their first PB101 class
-            through their seven-day trial and membership
-            decision.
-          </p>
-        </section>
+        <ProgramOverview title="PB101+ Guest Journey Dashboard">
+          Track guests from their first PB101 class through their seven-day trial and membership decision.
+        </ProgramOverview>
 
         <section className="rounded-2xl border border-zinc-700 bg-zinc-900 p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -319,26 +312,9 @@ export default async function PB101DashboardPage() {
           )}
         </section>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <ProgramCardGrid>
           {sections.map((section) => (
-            <Link
-              key={section.href}
-              href={section.href}
-              className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 transition hover:border-yellow-400 hover:bg-zinc-800"
-            >
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="mb-4 size-7 text-yellow-400">
-                <path d={section.icon} />
-              </svg>
-
-              <h3 className="text-lg font-bold text-white">
-                {section.title}
-              </h3>
-
-              <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-                {section.description}
-              </p>
-
+            <ProgramCard key={section.href} href={section.href} title={section.title} description={section.description} icon={section.icon}>
               {section.href === "/admin/pb101/emails" && (
                 <div className="mt-4 space-y-1 text-sm">
                   {email ? <>
@@ -354,12 +330,9 @@ export default async function PB101DashboardPage() {
                   </> : <p className="text-red-300">Email status is unavailable.</p>}
                 </div>
               )}
-              <p className="mt-5 text-sm font-semibold text-yellow-400">
-                Open section →
-              </p>
-            </Link>
+            </ProgramCard>
           ))}
-        </div>
+        </ProgramCardGrid>
 
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
           <h2 className="text-lg font-bold text-white">

@@ -1,17 +1,79 @@
 "use client";
-import Link from "next/link";
+
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
-import { groups, NavIcon } from "@/components/navigation/programs";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { ProgramCard, ProgramCardGrid, ProgramOverview } from "@/components/layout/ProgramDashboard";
+import { groups } from "@/components/navigation/programs";
+
+const overviews: Record<string, { title: string; description: string }> = {
+  facility: {
+    title: "Facility Operations Dashboard",
+    description: "Manage the daily schedule, wristband colors, open-play attendance, and club displays.",
+  },
+  players: {
+    title: "Player Management Dashboard",
+    description: "Find player profiles and manage the club’s player directory.",
+  },
+  administration: {
+    title: "Administration Dashboard",
+    description: "Open league administration and review revenue details when available to your account.",
+  },
+};
+
+const descriptions: Record<string, string> = {
+  "/admin/facility-schedule": "Build and update the club’s daily schedule.",
+  "/admin/facility-schedule/colors": "Manage the wristband colors used for club activities.",
+  "/admin/open-play-no-shows": "Review open-play attendance and record no-shows.",
+  "/admin/tv-manager": "Assign presentations to club TVs and refresh displays.",
+  "/admin/player-directory": "Look up players and open their profiles.",
+  "/admin": "Open session backups and start or resume League Night.",
+  "/admin/revenue": "Review league revenue and saved financial reports.",
+};
+
 export default function ProgramPage() {
- const { program } = useParams<{program:string}>();
- const frontDesk = useFrontDesk();
- const [revenue,setRevenue] = useState(false);
- useEffect(()=>{if(frontDesk!==false || program!=="administration") return; const c=new AbortController(); fetch("/api/league-revenue/access",{cache:"no-store",signal:c.signal}).then(r=>{if(!c.signal.aborted)setRevenue(r.ok)}).catch(()=>{});return ()=>c.abort();},[frontDesk,program]);
- const group=groups.find(g=>g.id===program);
- if(frontDesk!==false) return <p>{frontDesk===true?"Access restricted.":"Checking access..."}</p>;
- if(!group) return <p>Program not found.</p>;
- const links=[...group.links,...(program==="administration"&&revenue?[{href:"/admin/revenue",label:"Revenue Details",icon:"chart"}]:[])];
- return <section className="space-y-6"><h1 className="text-3xl font-bold text-white">{group.label}</h1><p className="text-[#b4c5db]">Choose a tool to get started.</p><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{links.map(link=><Link key={link.href} href={link.href} className="flex items-center gap-4 rounded-xl border border-[#33465d] bg-[#19283d] p-6 text-white hover:border-[#ffdf00] focus-visible:outline-2 focus-visible:outline-[#ffdf00]"><span className="text-[#ffdf00]"><NavIcon name={link.icon}/></span><span className="flex-1 font-semibold">{link.label}</span><NavIcon name="right" small/></Link>)}</div></section>;
+  const { program } = useParams<{ program: string }>();
+  const frontDesk = useFrontDesk();
+  const [revenue, setRevenue] = useState(false);
+
+  useEffect(() => {
+    if (frontDesk !== false || program !== "administration") return;
+    const controller = new AbortController();
+    fetch("/api/league-revenue/access", { cache: "no-store", signal: controller.signal })
+      .then((response) => {
+        if (!controller.signal.aborted) setRevenue(response.ok);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [frontDesk, program]);
+
+  const group = groups.find(({ id }) => id === program);
+  const overview = Object.hasOwn(overviews, program) ? overviews[program] : undefined;
+  const links = group?.links ?? [];
+  const showRevenue = program === "administration" && revenue;
+
+  return (
+    <AppLayout title={group?.label ?? "Programs"}>
+      {frontDesk !== false ? (
+        <p role="status" className="text-sm text-zinc-300">
+          {frontDesk ? "Access restricted." : "Checking access…"}
+        </p>
+      ) : !group ? (
+        <p className="text-sm text-zinc-300">Program not found.</p>
+      ) : (
+        <div className="mx-auto max-w-6xl space-y-8">
+          {overview && <ProgramOverview title={overview.title}>{overview.description}</ProgramOverview>}
+          <ProgramCardGrid>
+            {links.map(({ href, label, icon }) => (
+              <ProgramCard key={href} href={href} title={label} icon={icon} description={descriptions[href]} />
+            ))}
+            {showRevenue && (
+              <ProgramCard href="/admin/revenue" title="Revenue Details" icon="chart" description={descriptions["/admin/revenue"]} />
+            )}
+          </ProgramCardGrid>
+        </div>
+      )}
+    </AppLayout>
+  );
 }
