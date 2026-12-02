@@ -60,7 +60,7 @@ export function readNoShowRoster(text: string) {
 export type NoShowQueueEntry = {
   id: string;
   session_date: string;
-  session_time: string;
+  session_time: string | null;
   session_name: string;
   player_name: string;
   player_email: string | null;

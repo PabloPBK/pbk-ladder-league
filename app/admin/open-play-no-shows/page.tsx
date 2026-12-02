@@ -39,17 +39,18 @@ export default async function OpenPlayNoShows({ searchParams }: {
     ? query.q.replaceAll("\0", "").trim().slice(0, maxNameLength)
     : "";
   const { entries, groups, hasNextPage } = await loadQueue(status, offset, nameSearch);
+  const today = noShowToday();
 
   return (
     <AppLayout title="Open-play no-shows" description={noShowFacilityName + " · Review PodPlay no-shows and record charge outcomes."}>
       <div className="mx-auto max-w-5xl space-y-6">
-        <NoShowImport scheduleDates={recentOpenPlayDates(noShowToday())} />
+        <NoShowImport defaultDate={recentOpenPlayDates(today)[0]} today={today} />
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
           <h2 className="text-xl font-bold">No-show report</h2>
           <p className="mt-2 text-sm text-zinc-300">
             Choose the same start and end date for one day, or select a range for a week or month. Dates use Pacific time.
           </p>
-          <NoShowReportForm today={noShowToday()} />
+          <NoShowReportForm today={today} />
         </section>
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
           <h2 className="text-xl font-bold">No-show queue</h2>

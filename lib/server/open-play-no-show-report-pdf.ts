@@ -134,7 +134,10 @@ export async function buildNoShowReportPdf(range: NoShowReportRange, events: NoS
       const amount = entry.event === "Exception" ? "No charge"
         : entry.amount_cents === null ? "Amount unrecorded" : noShowMoney(entry.amount_cents);
       paragraph(`${entry.player_name}  ·  ${amount}`, 12, navy, bold);
-      paragraph(`Open play: ${entry.session_name}  ·  ${displayDate(entry.session_date)}, ${clockTime.format(new Date(`2000-01-01T${entry.session_time}Z`))}`, 10, muted);
+      const playedOn = displayDate(entry.session_date);
+      paragraph(entry.session_time
+        ? `Open play: ${entry.session_name}  ·  ${playedOn}, ${clockTime.format(new Date(`2000-01-01T${entry.session_time}Z`))}`
+        : `Open-play date: ${playedOn}`, 10, muted);
       paragraph(`Recorded by ${entry.staff_name}  ·  ${recordedAt.format(new Date(entry.recorded_at))}`, 10, muted);
       if (entry.reason) paragraph(`Reason: ${entry.reason}`);
       if (entry.notes) paragraph(`Notes: ${entry.notes}`);
