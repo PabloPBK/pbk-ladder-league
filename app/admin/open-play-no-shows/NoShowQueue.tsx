@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { noShowMoney, parseNoShowAmount } from "@/lib/data/open-play-no-show-billing";
 import type { NoShowPlayerGroup, NoShowQueueEntry, NoShowStatus } from "@/lib/data/open-play-no-shows";
@@ -50,7 +50,7 @@ export function NoShowQueue({ entries, groups, status, userId }: {
                 </summary>
                 <ul className="divide-y divide-zinc-800 border-t border-zinc-800 px-4">
                   {entries.map((entry) => (
-                    <QueueEntry key={entry.id} entry={entry} userId={userId} staffName={staffName.trim()} grouped />
+                    <QueueEntry key={entry.id} entry={entry} userId={userId} staffName={staffName} setStaffName={setStaffName} grouped />
                   ))}
                 </ul>
               </details>
@@ -60,20 +60,24 @@ export function NoShowQueue({ entries, groups, status, userId }: {
       </ul>
     ) : (
       <ul className="divide-y divide-zinc-800">
-        {entries.map((entry) => <QueueEntry key={entry.id} entry={entry} userId={userId} staffName={staffName.trim()} />)}
+        {entries.map((entry) => <QueueEntry key={entry.id} entry={entry} userId={userId} staffName={staffName} setStaffName={setStaffName} />)}
       </ul>
     )}
   </>;
 }
 
-function QueueEntry({ entry, userId, staffName, grouped = false }: {
+function QueueEntry({ entry, userId, staffName, setStaffName, grouped = false }: {
   entry: NoShowQueueEntry;
   userId: string;
   staffName: string;
+  setStaffName: (name: string) => void;
   grouped?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [showNamePrompt, setShowNamePrompt] = useState(false);
+  const reviewNameInput = useRef<HTMLInputElement>(null);
+  const startReviewButton = useRef<HTMLButtonElement>(null);
   const [chargeAmount, setChargeAmount] = useState(defaultChargeAmount);
   const [refundAmount, setRefundAmount] = useState("");
   const [reason, setReason] = useState("");
@@ -86,10 +90,15 @@ function QueueEntry({ entry, userId, staffName, grouped = false }: {
   const hasRefund = (entry.reversal_cents ?? 0) > 0;
   const chargeCents = parseNoShowAmount(chargeAmount);
   const refundCents = parseNoShowAmount(refundAmount);
-  const canSave = !busy && !!staffName;
+  const reviewerName = staffName.trim();
+  const canSave = !busy && !!reviewerName;
+
+  useEffect(() => {
+    if (showNamePrompt) reviewNameInput.current?.focus();
+  }, [showNamePrompt]);
 
   async function update(action: Action) {
-    if (busy) return;
+    if (busy || (!reviewerName && action !== "release")) return;
     if (action === "charged") {
       if (chargeCents === null || !window.confirm(`Record a ${noShowMoney(chargeCents)} charge already made for ${entry.player_name} in your billing system?`)) return;
     }
@@ -103,7 +112,7 @@ function QueueEntry({ entry, userId, staffName, grouped = false }: {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action, staffName, claimedAt: entry.claimed_at, reason,
+          action, staffName: reviewerName, claimedAt: entry.claimed_at, reason,
           amount: action === "charged" ? chargeAmount : action === "refund" ? refundAmount : undefined,
           notes: noteDraft?.text, notesUpdatedAt: noteDraft?.version,
         }),
@@ -146,14 +155,45 @@ function QueueEntry({ entry, userId, staffName, grouped = false }: {
         </p>
       </div>
       <div className="space-y-3">
-        {isPending && (!entry.claimed_by ? (
-          <button type="button" className={actionButton} disabled={!canSave}
-            onClick={() => void update("claim")} aria-label={`Start review for ${entry.player_name}`}>
-            Start review
-          </button>
-        ) : (
+        {isPending && !entry.claimed_by && (
+          <>
+            <button ref={startReviewButton} type="button" className={actionButton} disabled={busy}
+              aria-expanded={showNamePrompt} onClick={() => {
+                if (showNamePrompt) {
+                  setShowNamePrompt(false);
+                } else if (reviewerName) void update("claim");
+                else setShowNamePrompt(true);
+              }} aria-label={`Start review for ${entry.player_name}`}>
+              {busy ? "Starting review…" : "Start review"}
+            </button>
+            {showNamePrompt && (
+              <form className="space-y-2 rounded-lg border border-zinc-700 bg-zinc-950/60 p-3"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!canSave) return;
+                  setShowNamePrompt(false);
+                  void update("claim");
+                }}>
+                <label className="block text-sm font-semibold">
+                  Your staff name
+                  <input ref={reviewNameInput} value={staffName} className={textField} autoComplete="name"
+                    onChange={(event) => setStaffName(event.target.value)}
+                    placeholder="First and last name" maxLength={100} required />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" className={actionButton} disabled={!canSave}>Confirm review</button>
+                  <button type="button" className={actionButton} onClick={() => {
+                    setShowNamePrompt(false);
+                    startReviewButton.current?.focus();
+                  }}>Cancel</button>
+                </div>
+              </form>
+            )}
+          </>
+        )}
+        {isPending && entry.claimed_by && (
           <p className="text-sm font-semibold text-blue-300">In review by {entry.staff_name}</p>
-        ))}
+        )}
         {(isCharged || hasRefund) && (
           <div className="text-sm">
             <p className="font-bold text-green-300">
