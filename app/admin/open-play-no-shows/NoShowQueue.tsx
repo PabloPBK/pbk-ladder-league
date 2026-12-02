@@ -147,12 +147,14 @@ function QueueEntry({ entry, userId, staffName, setStaffName, grouped = false }:
             <p className="break-all text-sm text-zinc-400">{entry.player_email ?? "No email in the export. Verify the player in PodPlay."}</p>
           </>
         )}
-        <p className="mt-2 text-sm text-zinc-300">{entry.session_name}</p>
-        <p className="text-sm text-zinc-400">
-          {!grouped && sessionDate.format(new Date(entry.session_date + "T00:00:00Z"))}
-          {!grouped && " · "}
-          {sessionTime.format(new Date("2000-01-01T" + entry.session_time + "Z"))}
-        </p>
+        {entry.session_time && <p className="mt-2 text-sm text-zinc-300">{entry.session_name}</p>}
+        {(!grouped || entry.session_time) && (
+          <p className={`text-sm text-zinc-400 ${entry.session_time ? "" : "mt-2"}`}>
+            {!grouped && sessionDate.format(new Date(entry.session_date + "T00:00:00Z"))}
+            {!grouped && entry.session_time && " · "}
+            {entry.session_time && sessionTime.format(new Date("2000-01-01T" + entry.session_time + "Z"))}
+          </p>
+        )}
       </div>
       <div className="space-y-3">
         {isPending && !entry.claimed_by && (

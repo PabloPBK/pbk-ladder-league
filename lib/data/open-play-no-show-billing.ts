@@ -21,7 +21,7 @@ export function parseNoShowAmount(value: string) {
 
 export type NoShowReportEvent = {
   session_date: string;
-  session_time: string;
+  session_time: string | null;
   session_name: string;
   player_name: string;
   recorded_at: string;
