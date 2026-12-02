@@ -5,7 +5,19 @@ import { useEffect, useState } from "react";
 
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { ProgramCard, ProgramCardGrid, ProgramOverview } from "@/components/layout/ProgramDashboard";
 import { rosterWorkspace, type LeagueDirectory } from "@/lib/data/league-directory";
+
+const leagueTools = [
+  { href: "/admin/leagues/new", title: "Create League", description: "Set up a league and its season schedule." },
+  { href: rosterWorkspace, title: "Partnered League Management", description: "Manage partnered league events, players, and teams." },
+  { href: "/admin", title: "League setup", description: "Open session backups and start or resume League Night." },
+  { href: "/walking", title: "Score Management", description: "Record and review League Night scores." },
+  { href: "/tv", title: "Daily Standings", description: "Open today’s league standings display." },
+  { href: "/display", title: "Season Standings", description: "Open the season standings display." },
+  { href: "/stats", title: "Stats", description: "Review player and league statistics." },
+  { href: "/history", title: "History", description: "Browse previous League Night results." },
+];
 
 export default function LeaguesPage() {
   const frontDesk = useFrontDesk();
@@ -44,44 +56,52 @@ export default function LeaguesPage() {
   }
 
   function leagueCards(entries: LeagueDirectory["current"]) {
-    return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {entries.map(({ href, label }) => (
-        <div key={href} className="flex flex-col gap-2"><Link href={href} prefetch={false} className="rounded-xl border border-pbk-line bg-pbk-panel p-5 font-bold text-white hover:border-yellow-500 hover:text-yellow-300">
-          {label}
-        </Link>
-        {frontDesk === false && href.startsWith("/admin?") && href.includes("seasonId=") && <button type="button" disabled={closing} onClick={()=>void completeSeason(href,label)} className="self-end text-sm text-zinc-400 underline disabled:opacity-50">Complete Season</button>}
-        </div>
-      ))}
-    </div>;
+    return (
+      <ProgramCardGrid>
+        {entries.map(({ href, label }) => (
+          <div key={href} className="grid grid-rows-[1fr_auto] gap-2">
+            <ProgramCard href={href} prefetch={false} title={label} action="Open league" />
+            {frontDesk === false && href.startsWith("/admin?") && href.includes("seasonId=") && (
+              <button type="button" disabled={closing} onClick={() => void completeSeason(href, label)}
+                className="justify-self-end text-sm text-zinc-400 underline disabled:opacity-50">
+                Complete Season
+              </button>
+            )}
+          </div>
+        ))}
+      </ProgramCardGrid>
+    );
   }
 
   return (
     <AppLayout title="Leagues" description="Choose the league and season or event you’re running.">
-      <div className="mx-auto max-w-6xl space-y-7">
-        {frontDesk === false && (
-          <div className="flex flex-wrap gap-4 text-sm text-pbk-blue-light">
-            <Link href="/admin/leagues/new">Create League</Link>
-            <Link href={rosterWorkspace}>Partnered League Management</Link>
-            <Link href="/admin">League setup</Link>
-            <Link href="/walking">Score Management</Link>
-            <Link href="/tv">Daily Standings</Link>
-            <Link href="/display">Season Standings</Link>
-            <Link href="/stats">Stats</Link>
-            <Link href="/history">History</Link>
-          </div>
-        )}
+      <div className="mx-auto max-w-6xl space-y-8">
+        <ProgramOverview title="League Dashboard">
+          Open a current league for League Night, or find completed seasons in Past Leagues.
+        </ProgramOverview>
         {!directory && !error && <p role="status" className="text-zinc-400">Loading leagues…</p>}
         {error && <div role="alert" className="text-amber-300">
           {error} <button type="button" className="underline" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Try again</button>
           <Link className="ml-3 underline" href="/login?next=/leagues">Sign in</Link>
         </div>}
-        {directory && <>
-          {directory.current.length ? leagueCards(directory.current) : <p className="text-zinc-400">No current or upcoming leagues.</p>}
-          <details className="space-y-3 border-t border-pbk-line pt-4">
-            <summary className="cursor-pointer font-semibold text-zinc-300">Past Leagues</summary>
-            {directory.past.length ? leagueCards(directory.past) : <p className="text-zinc-400">No past leagues.</p>}
-          </details>
-        </>}
+        {directory && (
+          <section className="space-y-4">
+            <h2 className="text-xl font-bold text-white">Current and upcoming leagues</h2>
+            {directory.current.length ? leagueCards(directory.current) : <p className="text-zinc-400">No current or upcoming leagues.</p>}
+            <details className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
+              <summary className="cursor-pointer font-semibold text-white">Past Leagues</summary>
+              {directory.past.length ? leagueCards(directory.past) : <p className="text-zinc-400">No past leagues.</p>}
+            </details>
+          </section>
+        )}
+        {frontDesk === false && (
+          <section className="space-y-4">
+            <h2 className="text-xl font-bold text-white">League tools</h2>
+            <ProgramCardGrid>
+              {leagueTools.map((tool) => <ProgramCard key={tool.href} {...tool} />)}
+            </ProgramCardGrid>
+          </section>
+        )}
       </div>
     </AppLayout>
   );
