@@ -41,24 +41,60 @@ function csvRow(cells: (string | number | null)[]) {
   }).join(",");
 }
 
-export function noShowDailyCsv(date: string, events: NoShowReportEvent[]) {
+export type NoShowReportRange = {
+  start: string;
+  end: string;
+  by: "session" | "recorded";
+};
+
+export function noShowReportTotals(events: NoShowReportEvent[]) {
   const charges = events.filter(({ event }) => event === "Charge");
   const refunds = events.filter(({ event }) => event === "Refund");
   const chargeCents = charges.reduce((total, { amount_cents }) => total + (amount_cents ?? 0), 0);
   const refundCents = refunds.reduce((total, { amount_cents }) => total + (amount_cents ?? 0), 0);
+  return {
+    charges: charges.length,
+    refunds: refunds.length,
+    exceptions: events.length - charges.length - refunds.length,
+    chargeCents,
+    refundCents,
+    netCents: chargeCents - refundCents,
+    unknownCharges: charges.filter(({ amount_cents }) => amount_cents === null).length,
+  };
+}
+
+export function noShowReportDateBasis(range: NoShowReportRange) {
+  return range.by === "session" ? "Open-play session date" : "Date staff recorded the action";
+}
+
+function formatReportCsv(heading: string[], events: NoShowReportEvent[], includeRecordedDate: boolean) {
+  const totals = noShowReportTotals(events);
   const rows = [
-    ["Lynnwood open-play no-shows", date, "Pacific time"],
+    heading,
     ["Charges", "Refunds", "Exceptions", "Known gross (USD)", "Refunded (USD)", "Known net (USD)", "Charges with no amount recorded"],
-    [charges.length, refunds.length, events.length - charges.length - refunds.length,
-      chargeCents / 100, refundCents / 100, (chargeCents - refundCents) / 100,
-      charges.filter(({ amount_cents }) => amount_cents === null).length],
+    [totals.charges, totals.refunds, totals.exceptions, totals.chargeCents / 100, totals.refundCents / 100,
+      totals.netCents / 100, totals.unknownCharges],
     [],
-    ["Action", "Recorded (Pacific time)", "Player", "Session date", "Session time", "Session", "Amount (USD)", "Staff", "Reason", "Current notes"],
-    ...events.map((entry) => [
-      entry.event, pacificTime.format(new Date(entry.recorded_at)), entry.player_name, entry.session_date,
-      entry.session_time, entry.session_name, entry.amount_cents === null ? null : entry.amount_cents / 100,
-      entry.staff_name, entry.reason, entry.notes,
-    ]),
+    ["Action", ...(includeRecordedDate ? ["Recorded date (Pacific time)"] : []), "Recorded (Pacific time)", "Player",
+      "Session date", "Session time", "Session", "Amount (USD)", "Staff", "Reason", "Current notes"],
+    ...events.map((entry) => {
+      const recorded = new Date(entry.recorded_at);
+      return [
+        entry.event, ...(includeRecordedDate ? [pacificDate.format(recorded)] : []),
+        pacificTime.format(recorded), entry.player_name, entry.session_date, entry.session_time, entry.session_name,
+        entry.amount_cents === null ? null : entry.amount_cents / 100, entry.staff_name, entry.reason, entry.notes,
+      ];
+    }),
   ];
   return "\uFEFF" + rows.map(csvRow).join("\r\n") + "\r\n";
+}
+
+export function noShowDailyCsv(date: string, events: NoShowReportEvent[]) {
+  return formatReportCsv(["Lynnwood open-play no-shows", date, "Pacific time"], events, false);
+}
+
+export function noShowRangeCsv(range: NoShowReportRange, events: NoShowReportEvent[]) {
+  return formatReportCsv([
+    "Lynnwood open-play no-shows", range.start, range.end, "Pacific time", noShowReportDateBasis(range),
+  ], events, true);
 }
