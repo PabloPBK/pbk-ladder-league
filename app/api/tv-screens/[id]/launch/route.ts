@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export async function POST(
 ) {
   try {
     // Only authorized staff can launch TV displays.
-    await requireStaffUser();
+    await requireFacilityAdmin();
 
     const { id } = await context.params;
 
@@ -121,9 +121,9 @@ export async function POST(
       );
     }
 
-    if (message === "STAFF_ACCESS_DENIED") {
+    if (message === "STAFF_ACCESS_DENIED" || message === "FACILITY_ADMIN_ACCESS_DENIED") {
       return NextResponse.json(
-        { error: "Staff access required" },
+        { error: "Facility administrator access required" },
         { status: 403 }
       );
     }

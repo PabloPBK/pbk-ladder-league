@@ -1368,10 +1368,10 @@ async function deletePlayer(player: RosterPlayer) {
         )}
 
         <Link
-          href="/admin/tv-manager"
+          href="/leagues"
           className="inline-block rounded-lg bg-yellow-400 px-5 py-3 font-bold text-black"
         >
-          Back to TV Manager
+          Back to Leagues
         </Link>
       </div>
     </AppLayout>

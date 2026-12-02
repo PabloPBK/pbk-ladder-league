@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { noShowDailyCsv, noShowRangeCsv, type NoShowReportEvent, type NoShowReportRange } from "@/lib/data/open-play-no-show-billing";
 import { noShowFacilityId, validCalendarDate } from "@/lib/data/open-play-no-shows";
 import { buildNoShowReportPdf } from "@/lib/server/open-play-no-show-report-pdf";
-import { requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
+import { requireFacilityAdmin, facilityAdminApiDenial } from "@/lib/server/require-facility-admin";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function GET(request: Request) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
   } catch (error) {
-    return staffApiDenial(error);
+    return facilityAdminApiDenial(error);
   }
 
   const params = new URL(request.url).searchParams;

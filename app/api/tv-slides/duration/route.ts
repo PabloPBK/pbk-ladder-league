@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 import { isLiveRosterSlideType } from "@/lib/data/tv-roster-slides";
 
 export const runtime = "nodejs";
@@ -34,7 +34,7 @@ function isUUID(value: unknown): value is string {
 
 export async function PATCH(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
 
     const body = await request.json().catch(() => null);
 
@@ -111,9 +111,9 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    if (message === "STAFF_ACCESS_DENIED") {
+    if (message === "STAFF_ACCESS_DENIED" || message === "FACILITY_ADMIN_ACCESS_DENIED") {
       return NextResponse.json(
-        { error: "Staff access required" },
+        { error: "Facility administrator access required" },
         { status: 403 }
       );
     }

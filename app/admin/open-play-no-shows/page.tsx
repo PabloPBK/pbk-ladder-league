@@ -1,11 +1,10 @@
 import Form from "next/form";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { recentOpenPlayDates } from "@/lib/data/open-play-no-show-schedule";
 import { noShowToday } from "@/lib/data/open-play-no-show-billing";
 import { noShowFacilityId, noShowFacilityName, noShowStatuses, type NoShowPlayerGroup, type NoShowQueueEntry, type NoShowStatus } from "@/lib/data/open-play-no-shows";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireFacilityAdminPage } from "@/lib/server/require-facility-admin";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { NoShowImport } from "./NoShowImport";
 import { NoShowQueue } from "./NoShowQueue";
@@ -21,14 +20,7 @@ const labels = { pending: "Pending", charged: "Charged", reversed: "Reversals" }
 export default async function OpenPlayNoShows({ searchParams }: {
   searchParams: Promise<{ status?: string; page?: string; q?: string }>;
 }) {
-  let user;
-  try {
-    user = await requireStaffUser();
-  } catch (error) {
-    if (error instanceof Error && error.message === "AUTH_REQUIRED") redirect("/login?next=" + path);
-    if (error instanceof Error && error.message === "STAFF_ACCESS_DENIED") notFound();
-    throw error;
-  }
+  const user = await requireFacilityAdminPage(path);
 
   const query = await searchParams;
   const status = query.status === "skipped" ? "reversed" : noShowStatuses.find((choice) => choice === query.status) ?? "pending";

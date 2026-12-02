@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -31,9 +31,9 @@ function handleError(error: unknown) {
     );
   }
 
-  if (message === "STAFF_ACCESS_DENIED") {
+  if (message === "STAFF_ACCESS_DENIED" || message === "FACILITY_ADMIN_ACCESS_DENIED") {
     return NextResponse.json(
-      { error: "Staff access required" },
+      { error: "Facility administrator access required" },
       { status: 403 }
     );
   }
@@ -49,7 +49,7 @@ function handleError(error: unknown) {
 // Get all presentations
 export async function GET() {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
 
     const db = getTVDatabase();
 
@@ -73,7 +73,7 @@ export async function GET() {
 // Create a presentation
 export async function POST(request: Request) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
 
     const body = await request.json().catch(() => null);
 

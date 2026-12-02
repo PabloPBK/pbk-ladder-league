@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,9 +49,9 @@ function errorResponse(error: unknown) {
     );
   }
 
-  if (message === "STAFF_ACCESS_DENIED") {
+  if (message === "STAFF_ACCESS_DENIED" || message === "FACILITY_ADMIN_ACCESS_DENIED") {
     return NextResponse.json(
-      { error: "Staff access required" },
+      { error: "Facility administrator access required" },
       { status: 403 }
     );
   }
@@ -82,7 +82,7 @@ async function getPresentation(
 // UPLOAD OR REPLACE PRESENTATION LOGO
 export async function POST(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
 
     const form = await request.formData();
     const file = form.get("file");
@@ -214,7 +214,7 @@ const { data: updated, error: updateError } =
 // GET CURRENT PRESENTATION LOGO
 export async function GET(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
 
     const presentationId =
       request.nextUrl.searchParams.get(
@@ -286,7 +286,7 @@ export async function GET(request: NextRequest) {
 // REMOVE PRESENTATION LOGO
 export async function DELETE(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
 
     const presentationId =
       request.nextUrl.searchParams.get(
