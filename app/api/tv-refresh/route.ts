@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTVDatabase } from "@/lib/server/tv-database";
 import { getLeagueTvOverride, leagueTvRevision } from "@/lib/server/league-tv";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
 // Publish updated content to one screen, or all screens.
 export async function POST(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
     const body = await request.json().catch(()=>null);
     const screenId = body?.screen_id;
     if (screenId !== null && screenId !== undefined &&
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "AUTH_REQUIRED") return NextResponse.json({error:"Authentication required"},{status:401});
-    if (message === "STAFF_ACCESS_DENIED") return NextResponse.json({error:"Staff access required"},{status:403});
+    if (message === "STAFF_ACCESS_DENIED" || message === "FACILITY_ADMIN_ACCESS_DENIED") return NextResponse.json({error:"Facility administrator access required"},{status:403});
     return NextResponse.json({error:"Unable to publish TV updates"},{status:500});
   }
 }

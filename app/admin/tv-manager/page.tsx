@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { requireFacilityAdminPage } from "@/lib/server/require-facility-admin";
 
 const managerSections = [
   {
@@ -22,7 +23,9 @@ const managerSections = [
   },
 ];
 
-export default function TVManagerPage() {
+export default async function TVManagerPage() {
+  await requireFacilityAdminPage("/admin/tv-manager");
+
   return (
     <AppLayout
       title="TV Display Manager"

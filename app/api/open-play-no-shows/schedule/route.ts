@@ -4,13 +4,13 @@ import { noShowFacilityId } from "@/lib/data/open-play-no-shows";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { noShowToday } from "@/lib/data/open-play-no-show-billing";
 import { recentOpenPlayDates, scheduledOpenPlays } from "@/lib/data/open-play-no-show-schedule";
-import { requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
+import { requireFacilityAdmin, facilityAdminApiDenial } from "@/lib/server/require-facility-admin";
 
 export async function GET(request: Request) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
   } catch (error) {
-    return staffApiDenial(error);
+    return facilityAdminApiDenial(error);
   }
 
   const dates = recentOpenPlayDates(noShowToday());

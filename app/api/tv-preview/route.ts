@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 import { buildRoundOneCourtSlide, isLiveRosterSlideType, roundOneSlideType } from "@/lib/data/tv-roster-slides";
 
 export const runtime = "nodejs";
@@ -216,7 +216,7 @@ async function loadRosterData(
 
 export async function GET(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireFacilityAdmin();
 
     const presentationId =
       request.nextUrl.searchParams.get("presentation_id");
@@ -367,9 +367,9 @@ presentation: {
       );
     }
 
-    if (message === "STAFF_ACCESS_DENIED") {
+    if (message === "STAFF_ACCESS_DENIED" || message === "FACILITY_ADMIN_ACCESS_DENIED") {
       return NextResponse.json(
-        { error: "Staff access required" },
+        { error: "Facility administrator access required" },
         { status: 403 }
       );
     }

@@ -22,6 +22,8 @@ const overviews: Record<string, { title: string; description: string }> = {
   },
 };
 
+const facilityAdminTools = new Set(["/admin/open-play-no-shows", "/admin/tv-manager"]);
+
 const descriptions: Record<string, string> = {
   "/admin/facility-schedule": "Build and update the club’s daily schedule.",
   "/admin/facility-schedule/colors": "Manage the wristband colors used for club activities.",
@@ -35,14 +37,15 @@ const descriptions: Record<string, string> = {
 export default function ProgramPage() {
   const { program } = useParams<{ program: string }>();
   const frontDesk = useFrontDesk();
-  const [revenue, setRevenue] = useState(false);
+  const [access, setAccess] = useState<{ program: string; allowed: boolean } | null>(null);
 
   useEffect(() => {
-    if (frontDesk !== false || program !== "administration") return;
+    if (frontDesk !== false || (program !== "administration" && program !== "facility")) return;
     const controller = new AbortController();
-    fetch("/api/league-revenue/access", { cache: "no-store", signal: controller.signal })
+    const endpoint = program === "facility" ? "/api/facility-operations/access" : "/api/league-revenue/access";
+    fetch(endpoint, { cache: "no-store", signal: controller.signal })
       .then((response) => {
-        if (!controller.signal.aborted) setRevenue(response.ok);
+        if (!controller.signal.aborted) setAccess({ program, allowed: response.ok });
       })
       .catch(() => {});
     return () => controller.abort();
@@ -50,8 +53,12 @@ export default function ProgramPage() {
 
   const group = groups.find(({ id }) => id === program);
   const overview = Object.hasOwn(overviews, program) ? overviews[program] : undefined;
-  const links = group?.links ?? [];
-  const showRevenue = program === "administration" && revenue;
+  const hasAccess = access?.program === program && access.allowed;
+  const links = (group?.links ?? []).filter(({ href }) => hasAccess || !facilityAdminTools.has(href));
+  const showRevenue = program === "administration" && hasAccess;
+  const description = program === "facility" && !hasAccess
+    ? "Manage the daily schedule and wristband colors."
+    : overview?.description;
 
   return (
     <AppLayout title={group?.label ?? "Programs"}>
@@ -63,7 +70,7 @@ export default function ProgramPage() {
         <p className="text-sm text-zinc-300">Program not found.</p>
       ) : (
         <div className="mx-auto max-w-6xl space-y-8">
-          {overview && <ProgramOverview title={overview.title}>{overview.description}</ProgramOverview>}
+          {overview && <ProgramOverview title={overview.title}>{description}</ProgramOverview>}
           <ProgramCardGrid>
             {links.map(({ href, label, icon }) => (
               <ProgramCard key={href} href={href} title={label} icon={icon} description={descriptions[href]} />

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { noShowFacilityId, noShowFacilityName, noShowMaxFiles, noShowMaxFileSize, readNoShowRoster, validNoShowDate } from "@/lib/data/open-play-no-shows";
 import { noShowToday } from "@/lib/data/open-play-no-show-billing";
-import { staffApiDenial, requireStaffUser } from "@/lib/server/require-auth";
+import { facilityAdminApiDenial, requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 class ImportInputError extends Error {}
@@ -22,9 +22,9 @@ async function readRosterFile(file: FormDataEntryValue, index: number) {
 export async function POST(request: Request) {
   let user;
   try {
-    user = await requireStaffUser();
+    user = await requireFacilityAdmin();
   } catch (error) {
-    return staffApiDenial(error);
+    return facilityAdminApiDenial(error);
   }
 
   try {

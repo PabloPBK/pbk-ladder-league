@@ -90,6 +90,10 @@ test("front desk can run a league but cannot reach admin-only finance or cancel 
   assert.equal(isFrontDeskWorkspace("/admin/revenue"), false);
   assert.equal(isFrontDeskWorkspace("/admin"), true);
   assert.equal(isFrontDeskApi("/api/events/session/tv", "POST"), true);
+  assert.equal(isFrontDeskApi("/api/events/session/tv", "GET"), true);
+  assert.equal(isFrontDeskApi("/api/tv-screens", "GET"), false);
+  assert.equal(isFrontDeskApi("/api/tv-refresh", "GET"), true);
+  assert.equal(isFrontDeskWorkspace("/admin/tv-manager/rosters"), true);
   assert.equal(isFrontDeskApi("/api/events/session/complete", "POST"), true);
   assert.equal(isFrontDeskApi("/api/players/import", "POST"), true);
   assert.equal(isFrontDeskApi("/api/events/session/revenue", "GET"), false);

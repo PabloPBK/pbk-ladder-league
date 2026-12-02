@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { isUuid } from "@/lib/data/league-listings";
 import { parseNoShowAmount } from "@/lib/data/open-play-no-show-billing";
 import { noShowFacilityId } from "@/lib/data/open-play-no-shows";
-import { requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
+import { requireFacilityAdmin, facilityAdminApiDenial } from "@/lib/server/require-facility-admin";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 function invalid(error: string) {
@@ -16,9 +16,9 @@ function validTimestamp(value: unknown): value is string {
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let user;
   try {
-    user = await requireStaffUser();
+    user = await requireFacilityAdmin();
   } catch (error) {
-    return staffApiDenial(error);
+    return facilityAdminApiDenial(error);
   }
 
   const { id } = await params;

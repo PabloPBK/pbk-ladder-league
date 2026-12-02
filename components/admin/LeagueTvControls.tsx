@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 type Mode = "courts" | "standings";
-type Screen = { id: string; name: string; location: string | null; is_active: boolean };
+type Screen = { id: string; name: string; location: string | null };
 
 export function LeagueTvControls({ eventId }: { eventId: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -22,10 +22,10 @@ export function LeagueTvControls({ eventId }: { eventId: string }) {
     setBusy(true);
     dialog.current?.showModal();
     try {
-      const response = await fetch("/api/tv-screens", { cache: "no-store" });
+      const response = await fetch(`/api/events/${eventId}/tv`, { cache: "no-store" });
       const result = await response.json() as { screens?: Screen[]; error?: string };
       if (!response.ok) throw new Error(result.error ?? "Unable to load TVs.");
-      const active = result.screens?.filter((screen) => screen.is_active) ?? [];
+      const active = result.screens ?? [];
       setScreens(active.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) || (a.location ?? "").localeCompare(b.location ?? "")));
       if (!active.length) setError("No active TVs are available.");
     } catch (error) {

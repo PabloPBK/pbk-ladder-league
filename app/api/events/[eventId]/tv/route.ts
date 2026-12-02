@@ -5,6 +5,24 @@ import { getStaffApiDenial } from "@/lib/server/require-auth";
 import { getTVDatabase } from "@/lib/server/tv-database";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
+export async function GET(_request: Request, { params }: { params: Promise<{ eventId: string }> }) {
+  const denial = await getStaffApiDenial();
+  if (denial) return denial;
+
+  const { eventId } = await params;
+  if (!isUuid(eventId)) return NextResponse.json({ error: "Choose a league session." }, { status: 400 });
+
+  try {
+    const { data, error } = await getTVDatabase().from("tv_screens")
+      .select("id, name, location").eq("is_active", true).order("name");
+    if (error) throw error;
+    return NextResponse.json({ screens: data ?? [] }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    console.error("Unable to list TVs for the league session", error);
+    return NextResponse.json({ error: "Unable to load TVs." }, { status: 500 });
+  }
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ eventId: string }> }) {
   const denial = await getStaffApiDenial();
   if (denial) return denial;
