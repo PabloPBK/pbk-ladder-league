@@ -9,6 +9,7 @@ import { requireStaffUser } from "@/lib/server/require-auth";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { NoShowImport } from "./NoShowImport";
 import { NoShowQueue } from "./NoShowQueue";
+import { NoShowReportForm } from "./NoShowReportForm";
 
 export const dynamic = "force-dynamic";
 
@@ -44,18 +45,11 @@ export default async function OpenPlayNoShows({ searchParams }: {
       <div className="mx-auto max-w-5xl space-y-6">
         <NoShowImport scheduleDates={recentOpenPlayDates(noShowToday())} />
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
-          <h2 className="text-xl font-bold">Daily report</h2>
-          <p className="mt-2 text-sm text-zinc-300">Download charges, refunds, exceptions, and notes by the date staff recorded each action (Pacific time).</p>
-          <form action="/api/open-play-no-shows/report" className="mt-4 flex flex-wrap items-end gap-3">
-            <label className="text-sm font-semibold">
-              Report date
-              <input type="date" name="date" defaultValue={noShowToday()} required
-                className="mt-1 block rounded-lg border border-zinc-600 bg-zinc-950 px-3 py-2 text-white" />
-            </label>
-            <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">
-              Download CSV
-            </button>
-          </form>
+          <h2 className="text-xl font-bold">No-show report</h2>
+          <p className="mt-2 text-sm text-zinc-300">
+            Choose the same start and end date for one day, or select a range for a week or month. Dates use Pacific time.
+          </p>
+          <NoShowReportForm today={noShowToday()} />
         </section>
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
           <h2 className="text-xl font-bold">No-show queue</h2>
