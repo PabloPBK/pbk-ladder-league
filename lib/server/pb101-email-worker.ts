@@ -1,247 +1,136 @@
-
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import { sendPB101Email } from "./pb101-gmail";
 import {
-  getPB101EmailTemplate,
-  type PB101EmailDay,
-} from "./pb101-email-templates";
-
-const EMAIL_DAYS: Record<string, PB101EmailDay> = {
-  welcome: 0,
-  day_2: 2,
-  day_4: 4,
-  day_6: 6,
-  day_9: 9,
-};
+  checkPB101Gmail, getAutomationState, getPB101Template, isFresh, updateAutomation,
+} from "./pb101-email-admin";
+import { isEmailType, pacificDate, personalizeEmail } from "@/lib/data/pb101-email";
+import { PB101GmailError, sendPB101Email } from "./pb101-gmail";
 
 const MAX_PER_RUN = 10;
+const MAX_ATTEMPTS = 3;
+const CLAIM_TIMEOUT_MS = 5 * 60_000;
 
-// Safety switch. No automatic emails will be sent
-// until this is explicitly enabled.
-const SENDING_ENABLED =
-  process.env.PB101_AUTOMATION_ENABLED === "true";
-
-type WorkerResult = {
-  enabled: boolean;
-  checked: number;
-  sent: number;
-  cancelled: number;
-  failed: number;
-  skipped: number;
-};
-
-export async function processPB101EmailQueue():
-  Promise<WorkerResult> {
-  const result: WorkerResult = {
-    enabled: SENDING_ENABLED,
-    checked: 0,
-    sent: 0,
-    cancelled: 0,
-    failed: 0,
-    skipped: 0,
-  };
-
-  if (!SENDING_ENABLED) {
-    return result;
-  }
-
+export async function processPB101EmailQueue() {
   const now = new Date();
+  const startedAt = now.toISOString();
+  const result = { enabled: false, checked: 0, sent: 0, cancelled: 0, failed: 0, retried: 0 };
 
-  const { data: pending, error } = await supabaseAdmin
-    .from("pb101_email_log")
-    .select("id")
-    .eq("status", "pending")
-    .lte("scheduled_at", now.toISOString())
-    .order("scheduled_at", { ascending: true })
-    .limit(MAX_PER_RUN);
-
-  if (error) {
-    throw new Error(
-      `Unable to load PB101 email queue: ${error.message}`
-    );
-  }
-
-  for (const item of pending ?? []) {
-    result.checked++;
-
-    // Atomically claim this message.
-    const { data: claimed, error: claimError } =
-      await supabaseAdmin.rpc("claim_pb101_email", {
-        p_email_id: item.id,
-      });
-
-    if (claimError) {
-      console.error(
-        "PB101 email claim failed:",
-        claimError
-      );
-      result.failed++;
-      continue;
+  await updateAutomation({ last_cron_at: startedAt });
+  try {
+    const state = await getAutomationState();
+    const enabledAt = state.enabled_at;
+    result.enabled = Boolean(enabledAt);
+    if (!enabledAt) {
+      if (!isFresh(state.gmail_checked_at, 60)) await checkPB101Gmail().catch(() => undefined);
+      await updateAutomation({ last_successful_run_at: new Date().toISOString(), worker_error: null });
+      return result;
     }
 
-    const message = claimed?.[0];
-    if (!message) {
-      result.skipped++;
-      continue;
-    }
+    const today = pacificDate(now);
+    const { error: recoveryError } = await supabaseAdmin.from("pb101_email_log")
+      .update({
+        status: "failed", retry_safe: false, status_changed_at: startedAt,
+        error_message: "Worker stopped before recording the result. Check Gmail Sent before taking further action.",
+      })
+      .eq("status", "processing")
+      .or(`claimed_at.is.null,claimed_at.lt.${new Date(now.getTime() - CLAIM_TIMEOUT_MS).toISOString()}`);
+    if (recoveryError) throw new Error("Unable to check for interrupted email attempts.");
 
-    const cancel = async (reason: string) => {
-      const { error: updateError } = await supabaseAdmin
-        .from("pb101_email_log")
-        .update({
-          status: "cancelled",
-          error_message: reason,
-        })
-        .eq("id", item.id)
-        .eq("status", "processing");
+    const accessToken = await checkPB101Gmail();
+    const { data: pending, error } = await supabaseAdmin.from("pb101_email_log")
+      .select("id,scheduled_at")
+      .eq("status", "pending")
+      .gte("created_at", enabledAt)
+      .lte("scheduled_at", startedAt)
+      .or(`retry_at.is.null,retry_at.lte.${startedAt}`)
+      .order("scheduled_at").order("id").limit(MAX_PER_RUN);
+    if (error) throw new Error("Unable to load the PB101+ email queue.");
 
-      if (updateError) {
-        throw updateError;
-      }
-
-      result.cancelled++;
-    };
-
-    try {
-      const { data: guest, error: guestError } =
-        await supabaseAdmin
-          .from("pb101_guests")
-          .select(
-            "first_name, email, trial_end_date, status, email_opted_out, email_consent_at, membership_decision"
-          )
-          .eq("id", message.guest_id)
-          .maybeSingle();
-
-      if (guestError || !guest) {
-        await cancel("Guest record unavailable.");
-        continue;
-      }
-
-      if (
-        !guest.email_consent_at ||
-        guest.email_opted_out
-      ) {
-        await cancel("Guest has no email consent.");
-        continue;
-      }
-
-      if (
-        ["converted", "declined", "paused"].includes(
-          guest.status
-        ) ||
-        ["converted", "declined"].includes(
-          guest.membership_decision ?? ""
-        )
-      ) {
-        await cancel(
-          "Guest is no longer eligible for follow-up."
-        );
-        continue;
-      }
-
-      if (
-        guest.email.toLowerCase() !==
-        message.recipient_email.toLowerCase()
-      ) {
-        await cancel(
-          "Guest email changed after scheduling."
-        );
-        continue;
-      }
-
-      const day = EMAIL_DAYS[message.email_type];
-
-      if (day === undefined) {
-        await cancel("Unknown email template.");
-        continue;
-      }
-
-      // Do not send messages scheduled before today.
-      // This prevents accidental historical backfills.
-      const scheduledDate = new Date(
-        message.scheduled_at
-      ).toLocaleDateString("en-CA", {
-        timeZone: "America/Los_Angeles",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      });
-
-      const today = now.toLocaleDateString("en-CA", {
-        timeZone: "America/Los_Angeles",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      });
-
-      if (scheduledDate < today) {
-        await cancel(
-          "Scheduled date has passed; historical email skipped."
-        );
-        continue;
-      }
-
-      const template = getPB101EmailTemplate(day, {
-        firstName: guest.first_name,
-        trialEndDate: guest.trial_end_date,
-      });
-
-      // Gmail returns a provider message ID.
-      const messageId = await sendPB101Email({
-        to: guest.email,
-        subject: template.subject,
-        text: template.text,
-      });
-
-      const { error: sentError } = await supabaseAdmin
-        .from("pb101_email_log")
-        .update({
-          status: "sent",
-          sent_at: new Date().toISOString(),
-          provider_message_id: messageId,
-          error_message: null,
-        })
-        .eq("id", item.id)
-        .eq("status", "processing");
-
-      if (sentError) {
-        throw sentError;
-      }
-
-      result.sent++;
-    } catch (sendError) {
-      console.error(
-        "PB101 email processing failed:",
-        item.id,
-        sendError
-      );
-
-      // Do not automatically retry uncertain deliveries.
-      // A Gmail request may have succeeded even if the
-      // application encountered a later error.
-      const { error: failureError } =
-        await supabaseAdmin
-          .from("pb101_email_log")
+    for (const item of pending ?? []) {
+      result.checked++;
+      if (pacificDate(new Date(item.scheduled_at)) < today) {
+        const stale = await supabaseAdmin.from("pb101_email_log")
           .update({
-            status: "failed",
-            error_message:
-              sendError instanceof Error
-                ? sendError.message.slice(0, 1000)
-                : "Unknown processing error.",
+            status: "cancelled", status_changed_at: new Date().toISOString(),
+            error_message: "Scheduled date has passed; historical email skipped.",
           })
-          .eq("id", item.id)
-          .eq("status", "processing");
-
-      if (failureError) {
-        console.error(
-          "Unable to record PB101 email failure:",
-          failureError
-        );
+          .eq("id", item.id).eq("status", "pending").select("id");
+        if (stale.error) throw new Error("Unable to mark a past email as skipped.");
+        result.cancelled += stale.data.length;
+        continue;
       }
 
-      result.failed++;
-    }
-  }
+      const { data: claimed, error: claimError } = await supabaseAdmin.rpc("claim_pb101_email", { p_email_id: item.id });
+      if (claimError) throw new Error("Unable to claim a due email.");
+      const message = claimed?.[0];
+      if (!message) continue;
 
-  return result;
+      const finish = async (values: Record<string, unknown>) => {
+        const update = await supabaseAdmin.from("pb101_email_log")
+          .update({ ...values, status_changed_at: new Date().toISOString() })
+          .eq("id", item.id).eq("status", "processing").select("id");
+        if (update.error) throw new Error("Unable to save the email attempt. Check Gmail Sent before retrying.");
+        return update.data.length === 1;
+      };
+
+      let submitted = false;
+      let providerId: string | undefined;
+      try {
+        if (!isEmailType(message.email_type)) {
+          if (await finish({ status: "cancelled", error_message: "Unknown email template." })) result.cancelled++;
+          continue;
+        }
+
+        const guestResult = await supabaseAdmin.from("pb101_guests")
+          .select("first_name,trial_end_date").eq("id", message.guest_id).maybeSingle();
+        if (guestResult.error) throw new Error("Unable to read guest personalization.");
+        if (!guestResult.data) {
+          if (await finish({ status: "cancelled", error_message: "Guest record unavailable." })) result.cancelled++;
+          continue;
+        }
+
+        const source = await getPB101Template(message.email_type);
+        const copy = personalizeEmail(source, guestResult.data.first_name, guestResult.data.trial_end_date ?? "");
+        const reservation = await supabaseAdmin.rpc("pb101_reserve_email_submission", { p_email_id: item.id });
+        if (reservation.error) throw new Error("Unable to check the final delivery conditions.");
+        if (!reservation.data) {
+          if (await finish({ status: "cancelled", error_message: "The guest or message is no longer eligible for sending." })) {
+            result.cancelled++;
+          }
+          continue;
+        }
+
+        submitted = true;
+        providerId = await sendPB101Email({
+          to: message.recipient_email, subject: copy.subject, text: copy.body, deliveryId: item.id,
+        }, accessToken);
+
+        const saved = await finish({
+          status: "sent", subject: copy.subject, sent_at: new Date().toISOString(),
+          provider_message_id: providerId, error_message: null, retry_at: null,
+        });
+        if (!saved) throw new Error("Gmail accepted a message whose queue status changed.");
+        result.sent++;
+      } catch (error) {
+        if (providerId) throw error;
+        const safe = !submitted || (error instanceof PB101GmailError && error.safeToRetry);
+        const nextAttempt = new Date(Date.now() + 15 * 60_000);
+        const retry = safe && message.attempt_count < MAX_ATTEMPTS && pacificDate(nextAttempt) === today;
+        const detail = error instanceof Error ? error.message : "Unknown email processing error.";
+        const saved = await finish({
+          status: retry ? "pending" : "failed", retry_at: retry ? nextAttempt.toISOString() : null,
+          retry_safe: safe && !retry, error_message: detail,
+        });
+        if (saved) {
+          if (retry) result.retried++;
+          else result.failed++;
+        }
+      }
+    }
+    await updateAutomation({ last_successful_run_at: new Date().toISOString(), worker_error: null });
+    return result;
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Unknown worker error.";
+    await updateAutomation({ worker_error: detail });
+    throw new Error(detail);
+  }
 }

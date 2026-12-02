@@ -1,22 +1,11 @@
 
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import type { PB101EmailDay } from "./pb101-email-templates";
+import { EMAIL_TYPES } from "@/lib/data/pb101-email";
 
 const SENDER_EMAIL =
   "pablo@pickleballkingdomlynnwood.com";
 
 const SENDER_NAME = "The Pickleball Kingdom Team";
-
-const EMAIL_SCHEDULE = [
-  { day: 0, type: "welcome" },
-  { day: 2, type: "day_2" },
-  { day: 4, type: "day_4" },
-  { day: 6, type: "day_6" },
-  { day: 9, type: "day_9" },
-] as const satisfies ReadonlyArray<{
-  day: PB101EmailDay;
-  type: string;
-}>;
 
 function addDays(date: string, days: number): string {
   const result = new Date(`${date}T12:00:00Z`);
@@ -94,7 +83,7 @@ export async function schedulePB101Emails(
     return 0;
   }
 
-  const rows = EMAIL_SCHEDULE.map(({ day, type }) => {
+  const rows = EMAIL_TYPES.map(({ day, type }) => {
     const scheduledDate = addDays(
       guest.trial_start_date,
       day

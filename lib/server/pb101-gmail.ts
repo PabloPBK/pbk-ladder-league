@@ -4,7 +4,7 @@ import {
 } from "node:crypto";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-const SENDER_EMAIL =
+export const PB101_SENDER_EMAIL =
   "pablo@pickleballkingdomlynnwood.com";
 
 type SendEmailInput = {
@@ -12,6 +12,7 @@ type SendEmailInput = {
   subject: string;
   text: string;
   signal?: AbortSignal;
+  deliveryId?: string;
 };
 
 function decryptRefreshToken(
@@ -91,29 +92,20 @@ function validateHeader(
   }
 }
 
-export async function sendPB101Email({
-  to,
-  subject,
-  text,
-  signal,
-}: SendEmailInput): Promise<string> {
-  validateHeader(to, "recipient");
-  validateHeader(subject, "subject");
+export const EMAIL_ADDRESS = /^[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i;
 
-  if (
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)
-  ) {
-    throw new Error(
-      "A valid recipient email is required."
-    );
+export class PB101GmailError extends Error {
+  constructor(message: string, readonly safeToRetry = false, readonly uncertain = false) {
+    super(message);
   }
+}
 
-  if (!subject.trim() || !text.trim()) {
-    throw new Error(
-      "Email subject and message are required."
-    );
-  }
+function gmailSignal(signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(7_000);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
 
+async function requestGoogleToken(signal?: AbortSignal) {
   const clientId =
     process.env.GOOGLE_CLIENT_ID;
   const clientSecret =
@@ -139,7 +131,7 @@ export async function sendPB101Email({
 
   if (
     data.sender_email?.toLowerCase() !==
-    SENDER_EMAIL
+    PB101_SENDER_EMAIL
   ) {
     throw new Error(
       "Unexpected Gmail sending account."
@@ -165,36 +157,79 @@ export async function sendPB101Email({
         grant_type: "refresh_token",
       }),
       cache: "no-store",
-      signal,
+      signal: gmailSignal(signal),
     }
   );
 
-  if (!tokenResponse.ok) {
+  const tokenData = await tokenResponse.json().catch(() => ({})) as {
+    error?: string;
+    access_token?: string;
+    scope?: string;
+  };
+  if (!tokenResponse.ok || !tokenData.access_token) {
+    if (tokenData.error === "invalid_grant") {
+      throw new Error("Gmail authorization has expired or been revoked. Reconnect Gmail.");
+    }
+    throw new Error(`Google could not refresh the Gmail connection (HTTP ${tokenResponse.status}).`);
+  }
+  if (tokenData.scope && !tokenData.scope.split(" ").includes("https://www.googleapis.com/auth/gmail.send")) {
+    throw new Error("The Gmail connection is missing permission to send email. Reconnect Gmail.");
+  }
+  return tokenData.access_token;
+}
+
+export async function verifyPB101Gmail() {
+  const token = await requestGoogleToken();
+  const response = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+    headers: { Authorization: `Bearer ${token}` },
+    cache: "no-store",
+    signal: gmailSignal(),
+  });
+  if (!response.ok) {
+    throw new Error(`Google could not verify the authorized Gmail account (HTTP ${response.status}).`);
+  }
+  const identity = await response.json() as { email?: string; email_verified?: boolean };
+  if (!identity.email_verified || identity.email?.toLowerCase() !== PB101_SENDER_EMAIL) {
+    throw new Error("Gmail returned a different or unverified sending account. Reconnect Gmail.");
+  }
+  return token;
+}
+
+export async function sendPB101Email({
+  to,
+  subject,
+  text,
+  signal,
+  deliveryId,
+}: SendEmailInput, accessToken?: string): Promise<string> {
+  validateHeader(to, "recipient");
+  validateHeader(subject, "subject");
+
+  if (
+    !EMAIL_ADDRESS.test(to)
+  ) {
     throw new Error(
-      `Unable to refresh Gmail access token (${tokenResponse.status}).`
+      "A valid recipient email is required."
     );
   }
 
-  const tokenData =
-    (await tokenResponse.json()) as {
-      access_token?: string;
-    };
-
-  if (!tokenData.access_token) {
+  if (!subject.trim() || !text.trim()) {
     throw new Error(
-      "Google did not return an access token."
+      "Email subject and message are required."
     );
   }
 
+  const token = accessToken ?? await requestGoogleToken(signal);
   const normalizedText = text.replace(
     /\r?\n/g,
     "\r\n"
   );
 
   const message = [
-    `From: ${SENDER_EMAIL}`,
+    `From: ${PB101_SENDER_EMAIL}`,
     `To: ${to}`,
     `Subject: ${encodeHeader(subject)}`,
+    ...(deliveryId ? [`Message-ID: <pb101-${deliveryId}@pickleballkingdomlynnwood.com>`] : []),
     "MIME-Version: 1.0",
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",
@@ -216,31 +251,38 @@ export async function sendPB101Email({
       method: "POST",
       headers: {
         Authorization:
-          `Bearer ${tokenData.access_token}`,
+          `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ raw }),
       cache: "no-store",
-      signal,
+      signal: gmailSignal(signal),
     }
-  );
+  ).catch(() => {
+    throw new PB101GmailError("Gmail did not confirm delivery. Check Gmail Sent before taking further action.", false, true);
+  });
 
   if (!sendResponse.ok) {
-    throw new Error(
-      `Gmail rejected the message (${sendResponse.status}).`
+    const details = await sendResponse.json().catch(() => null) as {
+      error?: { errors?: { reason?: string }[] };
+    } | null;
+    const rateLimited = sendResponse.status === 429 || (
+      sendResponse.status === 403 && details?.error?.errors?.some(({ reason }) =>
+        reason === "rateLimitExceeded" || reason === "userRateLimitExceeded")
+    );
+    const uncertain = sendResponse.status >= 500;
+    throw new PB101GmailError(
+      uncertain
+        ? `Gmail did not confirm delivery (HTTP ${sendResponse.status}). Check Gmail Sent.`
+        : `Gmail rejected the message (HTTP ${sendResponse.status}).`,
+      Boolean(rateLimited),
+      uncertain
     );
   }
 
-  const result =
-    (await sendResponse.json()) as {
-      id?: string;
-    };
-
-  if (!result.id) {
-    throw new Error(
-      "Gmail did not confirm a message ID."
-    );
+  const result = await sendResponse.json().catch(() => null) as { id?: string } | null;
+  if (!result?.id) {
+    throw new PB101GmailError("Gmail returned no message ID. Check Gmail Sent.", false, true);
   }
-
   return result.id;
 }
