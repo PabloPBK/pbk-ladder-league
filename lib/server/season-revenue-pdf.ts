@@ -1,17 +1,18 @@
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { paidEntryMix, type summarizeSeasonRevenue } from "@/lib/data/league-session-revenue";
+import { paidEntryMix, reportableRevenueSessions, revenueForReport, type SeasonRevenueSession, type summarizeSeasonRevenue } from "@/lib/data/league-session-revenue";
 import { formatPrizeMoney } from "@/zz2-site/lib/league-contract";
 
 export async function buildSeasonRevenuePdf(
   league: string,
   season: string,
   totals: ReturnType<typeof summarizeSeasonRevenue>,
+  sessions: SeasonRevenueSession[] = [],
 ): Promise<ArrayBuffer> {
   const document = await PDFDocument.create();
   document.setTitle(`${season} Revenue Report`);
   document.setAuthor("Pickleball Kingdom");
 
-  const page = document.addPage([612, 792]);
+  let page = document.addPage([612, 792]);
   const regular = await document.embedFont(StandardFonts.Helvetica);
   const bold = await document.embedFont(StandardFonts.HelveticaBold);
   const dark = rgb(0.07, 0.15, 0.12);
@@ -54,7 +55,7 @@ export async function buildSeasonRevenuePdf(
   box(310, 543, 256, 68, rgb(0.99, 0.96, 0.85));
   text("Gross revenue", 60, 588, 11, dark, bold);
   text(formatPrizeMoney(totals.gross), 60, 558, 24, dark, bold);
-  text("End-of-season payout set aside", 324, 588, 11, dark, bold);
+  text("Season prize set aside", 324, 588, 11, dark, bold);
   text(formatPrizeMoney(totals.seasonContribution), 324, 558, 24, dark, bold);
 
   text("Paid entries by membership", 46, 512, 16, dark, bold);
@@ -65,26 +66,79 @@ export async function buildSeasonRevenuePdf(
   const nonmemberLabel = mix ? `${mix.nonmembers.toFixed(1)}% non-members` : "Non-members";
   text(`${memberLabel}  /  ${count.format(totals.members)} entries`, 46, 439, 11, green, bold);
   text(`${nonmemberLabel}  /  ${count.format(totals.nonmembers)} entries`, 310, 439, 11, dark, bold);
-  divider(416);
+  text(`${count.format(totals.complimentary)} free entries recorded`, 46, 424, 10, muted);
+  divider(411);
 
   text("Revenue by source", 46, 389, 15, dark, bold);
   text("Revenue allocation", 310, 389, 15, dark, bold);
   amountRow("Member entry fees", totals.memberRevenue, 360, 46, 283);
   amountRow("Non-member entry fees", totals.nonmemberRevenue, 334, 46, 283);
   amountRow("Total gross revenue", totals.gross, 308, 46, 283);
-  amountRow("Session payouts (15%)", totals.sessionPayout, 360, 310, 566);
-  amountRow("End-of-season set-aside (15%)", totals.seasonContribution, 334, 310, 566);
-  amountRow("Total prize allocation (30%)", totals.totalPayout, 308, 310, 566);
-  amountRow("Remaining revenue (70%)", totals.clubRevenue, 282, 310, 566);
+  amountRow("Session prizes", totals.sessionPayout, 360, 310, 566);
+  amountRow("Season prize contributions", totals.seasonContribution, 334, 310, 566);
+  amountRow("Total prize allocation", totals.totalPayout, 308, 310, 566);
+  amountRow("Remaining revenue after prizes", totals.clubRevenue, 282, 310, 566);
   divider(259);
 
   text("Session report coverage", 46, 225, 15, dark, bold);
   text(`${count.format(totals.saved)} saved ${totals.saved === 1 ? "report" : "reports"}  /  ${count.format(totals.missing)} completed without a report`, 46, 200, 11, dark, bold);
-  text("The totals and set-aside are calculated from saved session reports.", 46, 176, 10, muted);
-  text("A returning player is counted once for each session they paid to attend.", 46, 158, 10, muted);
-  divider(82);
-  text("Pickleball Kingdom  /  League reporting", 46, 62, 9, muted);
-  text("1", 560, 62, 9, muted);
+  text("A player is counted once for each session attended.", 46, 183, 10, muted);
+  if (totals.complimentaryUnrecorded) {
+    text(`${count.format(totals.complimentaryUnrecorded)} saved ${totals.complimentaryUnrecorded === 1 ? "report has" : "reports have"} no free-player count.`, 46, 165, 10, muted);
+  }
+  if (totals.defaultPrizes) {
+    text(`${count.format(totals.defaultPrizes)} saved ${totals.defaultPrizes === 1 ? "report uses" : "reports use"} the 15% default for at least one prize.`, 46, 147, 10, muted);
+  }
+
+  function footer(number: number) {
+    divider(82);
+    text("Pickleball Kingdom  /  League reporting", 46, 62, 9, muted);
+    text(String(number), 550, 62, 9, muted);
+  }
+
+  footer(1);
+
+  const rows = reportableRevenueSessions(sessions);
+  const rowsPerPage = 18;
+  for (let start = 0; start < rows.length; start += rowsPerPage) {
+    page = document.addPage([612, 792]);
+    box(0, 678, 612, 114, dark);
+    text("Session Breakdown", 46, 730, 27, white, bold);
+    text(subtitle, 46, 702, 12, white);
+    const columns = [
+      ["Members", 196], ["Non-members", 271], ["Free", 307],
+      ["Gross", 389], ["Session prize", 475], ["Season prize", 564],
+    ] as const;
+    const rightText = (value: string, right: number, y: number, size = 9, font = regular) =>
+      text(value, right - font.widthOfTextAtSize(value, size), y, size, dark, font);
+    text("Date / Session", 49, 646, 9, dark, bold);
+    columns.forEach(([label, x]) => rightText(label, x, 646, 9, bold));
+    divider(634);
+
+    rows.slice(start, start + rowsPerPage).forEach((session, index) => {
+      const y = 615 - index * 27;
+      const report = session.league_session_revenue;
+      if (index % 2 === 0) box(46, y - 10, 520, 25, rgb(0.95, 0.97, 0.96));
+      text(`${session.event_date} / #${session.session_number}`, 49, y, 9, dark, bold);
+      if (!report) {
+        text("Missing report", 181, y, 9, muted);
+        return;
+      }
+      const amounts = revenueForReport(report);
+      const values = [
+        count.format(report.member_count),
+        count.format(report.nonmember_count),
+        report.complimentary_count == null ? "n/a" : count.format(report.complimentary_count),
+        formatPrizeMoney(amounts.gross),
+        formatPrizeMoney(amounts.sessionPayout) + (report.session_prize_cents == null ? "*" : ""),
+        formatPrizeMoney(amounts.seasonContribution) + (report.season_prize_cents == null ? "*" : ""),
+      ];
+      columns.forEach(([, x], i) => rightText(values[i], x, y));
+    });
+    text("* 15% default prize amount", 46, 107, 8, muted);
+    text("n/a  Free player count unrecorded", 310, 107, 8, muted);
+    footer(document.getPageCount());
+  }
 
   return new Uint8Array(await document.save()).buffer;
 }

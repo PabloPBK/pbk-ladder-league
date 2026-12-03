@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { isUuid } from "@/lib/data/league-listings";
-import { isPaidPlayerCount, sessionRevenueCsv } from "@/lib/data/league-session-revenue";
+import { isPaidPlayerCount, isRevenuePrizeCents, sessionRevenueCsv } from "@/lib/data/league-session-revenue";
 import { requireRevenueAdmin, revenueApiDenial } from "@/lib/server/require-revenue-admin";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -12,7 +12,7 @@ type ExportEvent = {
   name: string;
   seasons: { name: string; leagues: { name: string } | null } | null;
 };
-const selection = "member_count, nonmember_count, revision, updated_at";
+const selection = "member_count, nonmember_count, complimentary_count, session_prize_cents, season_prize_cents, revision, updated_at";
 const responseOptions = { headers: { "Cache-Control": "private, no-store" } };
 
 export async function GET(request: Request, { params }: Context) {
@@ -72,7 +72,15 @@ export async function PATCH(request: Request, { params }: Context) {
   const body = await request.json().catch(() => null);
   const members: unknown = body?.members;
   const nonmembers: unknown = body?.nonmembers;
+  const complimentary: unknown = body?.complimentary;
+  const sessionPrize: unknown = body?.sessionPrize;
+  const seasonPrize: unknown = body?.seasonPrize;
   const revision: unknown = body?.revision;
+  if ((complimentary !== undefined && !isPaidPlayerCount(complimentary)) ||
+    (sessionPrize != null && !isRevenuePrizeCents(sessionPrize)) ||
+    (seasonPrize != null && !isRevenuePrizeCents(seasonPrize))) {
+    return NextResponse.json({ error: "Enter a whole-number free player count and valid prize amounts." }, { status: 400 });
+  }
   if (!isPaidPlayerCount(members) || !isPaidPlayerCount(nonmembers) ||
     (revision !== null && (typeof revision !== "string" || !isUuid(revision)))) {
     return NextResponse.json({ error: "Enter valid whole-number counts for both groups." }, { status: 400 });
@@ -83,6 +91,9 @@ export async function PATCH(request: Request, { params }: Context) {
     const fields = {
       member_count: members,
       nonmember_count: nonmembers,
+      ...(complimentary !== undefined ? { complimentary_count: complimentary } : {}),
+      ...(sessionPrize !== undefined ? { session_prize_cents: sessionPrize } : {}),
+      ...(seasonPrize !== undefined ? { season_prize_cents: seasonPrize } : {}),
       revision: randomUUID(),
       updated_at: new Date().toISOString(),
       updated_by: staff.id,

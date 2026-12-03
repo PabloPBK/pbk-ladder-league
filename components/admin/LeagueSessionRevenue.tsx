@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { formatPrizeMoney } from "@/zz2-site/lib/league-contract";
 import { parsePrizeAmount } from "@/lib/data/league-prize";
 import {
-  calculateSessionRevenue, defaultEntryFees, estimatePaidEntries, isPaidPlayerCount, maxPayingPlayers, paidEntryMix,
+  calculateSessionRevenue, defaultEntryFees, estimatePaidEntries, isPaidPlayerCount, isRevenuePrizeCents, maxPayingPlayers, paidEntryMix,
   type HistoricalPaidEntries, type SavedSessionRevenue,
 } from "@/lib/data/league-session-revenue";
 
@@ -20,7 +20,7 @@ function readDraft({ members, nonmembers }: RevenueDraft) {
 }
 
 function PayoutFields({
-  draft, onChange, estimating = false, disabled = false, showCounts = true, fees = defaultEntryFees, sessions = 1,
+  draft, onChange, estimating = false, disabled = false, showCounts = true, fees = defaultEntryFees, sessions = 1, recorded, children,
 }: {
   draft: RevenueDraft;
   onChange: (draft: RevenueDraft) => void;
@@ -29,20 +29,24 @@ function PayoutFields({
   showCounts?: boolean;
   fees?: typeof defaultEntryFees;
   sessions?: number;
+  children?: ReactNode;
+  recorded?: { free: number; session: number | null; season: number | null };
 }) {
   const { memberCount, nonmemberCount } = readDraft(draft);
   const totals = calculateSessionRevenue(
     isPaidPlayerCount(memberCount) ? memberCount : 0,
     isPaidPlayerCount(nonmemberCount) ? nonmemberCount : 0,
     fees,
+    recorded,
   );
   const figures = [
     [estimating ? "Expected paying players" : "Paid players", totals.players.toString()],
     ["Gross revenue", formatPrizeMoney(totals.gross)],
-    ["Session payout · 15%", formatPrizeMoney(totals.sessionPayout)],
-    ["Season payout contribution · 15%", formatPrizeMoney(totals.seasonContribution)],
-    ["Total payout · 30%", formatPrizeMoney(totals.totalPayout)],
-    ["Remaining revenue · 70%", formatPrizeMoney(totals.clubRevenue)],
+    ...(recorded ? [["Total players", String(totals.players + recorded.free)]] : []),
+    [recorded ? "Session prize" : "Session payout · 15%", formatPrizeMoney(totals.sessionPayout)],
+    [recorded ? "Season prize contribution" : "Season payout contribution · 15%", formatPrizeMoney(totals.seasonContribution)],
+    [recorded ? "Total prize allocation" : "Total payout · 30%", formatPrizeMoney(totals.totalPayout)],
+    [recorded ? "Remaining revenue" : "Remaining revenue · 70%", formatPrizeMoney(totals.clubRevenue)],
     ...(sessions > 1 ? [
       [`Gross revenue for ${sessions} sessions`, formatPrizeMoney(totals.gross * sessions)],
       ["Projected season payout set-aside", formatPrizeMoney(totals.seasonContribution * sessions)],
@@ -67,6 +71,7 @@ function PayoutFields({
             disabled={disabled} className="min-h-11 rounded-lg border border-zinc-700 bg-zinc-950 px-3" />
         </label>
       </div>}
+      {children}
       <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {figures.map(([label, value]) => (
           <div key={label} className="rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2">
@@ -204,6 +209,7 @@ export function LeagueSessionRevenue({ eventId }: { eventId: string }) {
   const endpoint = `/api/events/${encodeURIComponent(eventId)}/revenue`;
   const [report, setReport] = useState<SavedSessionRevenue | null>(null);
   const [draft, setDraft] = useState(emptyRevenueDraft);
+  const [details, setDetails] = useState({ free: "0", session: "", season: "" });
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -219,7 +225,12 @@ export function LeagueSessionRevenue({ eventId }: { eventId: string }) {
       if (signal?.aborted) return;
 
       setReport(saved);
-      if (saved) setDraft({ members: String(saved.member_count), nonmembers: String(saved.nonmember_count) });
+      setDraft(saved ? { members: String(saved.member_count), nonmembers: String(saved.nonmember_count) } : emptyRevenueDraft);
+      setDetails({
+        free: String(saved?.complimentary_count ?? 0),
+        session: saved?.session_prize_cents == null ? "" : (saved.session_prize_cents / 100).toFixed(2),
+        season: saved?.season_prize_cents == null ? "" : (saved.season_prize_cents / 100).toFixed(2),
+      });
       setReady(true);
       setReloadRequired(false);
       setError("");
@@ -235,12 +246,20 @@ export function LeagueSessionRevenue({ eventId }: { eventId: string }) {
   }, [loadReport]);
 
   const { memberCount, nonmemberCount } = readDraft(draft);
-  const validCounts = isPaidPlayerCount(memberCount) && isPaidPlayerCount(nonmemberCount);
-  const savedCounts = Boolean(report && memberCount === report.member_count && nonmemberCount === report.nonmember_count);
+  const free = details.free === "" ? 0 : Number(details.free);
+  const sessionPrize = readFee(details.session);
+  const seasonPrize = readFee(details.season);
+  const invalidPrize = Boolean((details.session.trim() && !isRevenuePrizeCents(sessionPrize)) ||
+    (details.season.trim() && !isRevenuePrizeCents(seasonPrize)));
+  const valid = isPaidPlayerCount(memberCount) && isPaidPlayerCount(nonmemberCount) && isPaidPlayerCount(free) && !invalidPrize;
+  const savedValues = Boolean(report && memberCount === report.member_count && nonmemberCount === report.nonmember_count &&
+    free === report.complimentary_count && sessionPrize === (report.session_prize_cents ?? null) &&
+    seasonPrize === (report.season_prize_cents ?? null));
+  const suggestion = calculateSessionRevenue(memberCount ?? 0, nonmemberCount ?? 0).sessionPayout;
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving || !validCounts || reloadRequired) return;
+    if (saving || !valid || reloadRequired) return;
 
     setStatus("");
     setError("");
@@ -249,7 +268,10 @@ export function LeagueSessionRevenue({ eventId }: { eventId: string }) {
       const response = await fetch(endpoint, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ members: memberCount, nonmembers: nonmemberCount, revision: report?.revision ?? null }),
+        body: JSON.stringify({
+          members: memberCount, nonmembers: nonmemberCount, complimentary: free,
+          sessionPrize, seasonPrize, revision: report?.revision ?? null,
+        }),
       });
       const data = await response.json();
       if (response.status === 409) setReloadRequired(true);
@@ -268,21 +290,44 @@ export function LeagueSessionRevenue({ eventId }: { eventId: string }) {
   return (
     <section id="session-revenue" className="mb-6 scroll-mt-4 rounded-2xl border border-zinc-700 bg-zinc-900 p-5 text-white">
       <h2 className="text-xl font-bold">Session Revenue &amp; Payout</h2>
-      <p className="mt-1 text-sm text-zinc-400">Enter or confirm the number of players who paid in each group before saving.</p>
+      <p className="mt-1 text-sm text-zinc-400">Record paid entries, free entries, and the prize amounts for this session.</p>
       {ready && (
         <form onSubmit={save} className="mt-4 space-y-4">
-          <PayoutFields draft={draft} disabled={saving} onChange={(counts) => {
+          <PayoutFields draft={draft} disabled={saving} recorded={{ free, session: sessionPrize, season: seasonPrize }} onChange={(counts) => {
             setDraft(counts);
             setStatus("");
-          }} />
+          }}>
+            <fieldset disabled={saving} className="grid gap-4 sm:grid-cols-3">
+              <label className="grid gap-1 text-sm font-semibold">
+                Free players · $0 each
+                <input type="number" inputMode="numeric" min={0} max={maxPayingPlayers} step={1}
+                  value={details.free} className={estimateInputClass}
+                  onChange={(event) => { setDetails({ ...details, free: event.target.value }); setStatus(""); }} />
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                Session prize ($)
+                <input type="text" inputMode="decimal" value={details.session} className={estimateInputClass}
+                  placeholder={(suggestion / 100).toFixed(2)} aria-describedby="prize-default"
+                  onChange={(event) => { setDetails({ ...details, session: event.target.value }); setStatus(""); }} />
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                Season prize contribution ($)
+                <input type="text" inputMode="decimal" value={details.season} className={estimateInputClass}
+                  placeholder={(suggestion / 100).toFixed(2)} aria-describedby="prize-default"
+                  onChange={(event) => { setDetails({ ...details, season: event.target.value }); setStatus(""); }} />
+              </label>
+            </fieldset>
+            <p id="prize-default" className="text-sm text-zinc-400">Leave a prize blank to use the existing 15% calculation. Enter 0 when no prize money was allocated.</p>
+            {invalidPrize && <p role="alert" className="text-sm text-red-300">Enter prize amounts from $0 to $999,999.99 with up to two decimal places.</p>}
+          </PayoutFields>
           <div className="flex flex-wrap items-center gap-3">
-            <button type="submit" disabled={!validCounts || saving || savedCounts || reloadRequired}
+            <button type="submit" disabled={!valid || saving || savedValues || reloadRequired}
               className="min-h-11 rounded-lg bg-yellow-400 px-4 font-bold text-zinc-950 disabled:opacity-50">
               {saving ? "Saving…" : "Save revenue report"}
             </button>
-            {savedCounts && (
+            {report && (
               <a href={endpoint + "?format=csv"} className="inline-flex min-h-11 items-center rounded-lg border border-zinc-600 px-4 text-sm font-semibold hover:bg-zinc-800">
-                Download revenue CSV
+                Download saved revenue CSV
               </a>
             )}
           </div>
