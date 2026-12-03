@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { WorkspaceBackLink } from "@/components/layout/WorkspaceBackLink";
 import { getActiveLeagueEvent, type LeagueEventRecord } from "@/lib/data/events";
 import { getEventRound } from "@/lib/data/currentRound";
 
@@ -275,6 +276,16 @@ export default function FacilitySchedulePage() {
   const [leagueLoading, setLeagueLoading] = useState(false);
   const [leagueImporting, setLeagueImporting] = useState<number | null>(null);
   const [leagueMessage, setLeagueMessage] = useState("");
+
+  useEffect(() => {
+    if (!dirty) return;
+    function warnBeforeLeaving(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, [dirty]);
 
   useEffect(() => {
     async function loadSchedule() {
@@ -575,7 +586,7 @@ export default function FacilitySchedulePage() {
   }
 
   async function saveSchedule() {
-    if (!schedule) return;
+    if (!schedule || saving || uploadingLogo || leagueImporting !== null) return;
 
     const validationError = validateSchedule(schedule);
 
@@ -648,22 +659,30 @@ export default function FacilitySchedulePage() {
     );
   }
 
+  const leaveConfirmation = dirty ? "Leave without publishing your schedule changes?" : undefined;
+
   return (
     <main className="min-h-screen bg-zinc-950 p-6 text-white">
       <div className="mx-auto max-w-6xl space-y-6">
         <header>
+          <WorkspaceBackLink href="/admin/programs/facility" label="Facility Operations" confirmation={leaveConfirmation} />
           <h1 className="text-3xl font-black text-yellow-400">
             Daily Operations Schedule
           </h1>
           <p className="mt-2 text-zinc-400">
             Pickleball Kingdom Lynnwood · 12 Courts
           </p>
-          <Link href="/admin/facility-schedule/colors" className="mt-3 inline-block text-sm font-semibold text-blue-400 hover:text-blue-300">
+          <Link href="/admin/facility-schedule/colors" prefetch={false}
+            onNavigate={(event) => {
+              if (leaveConfirmation && !window.confirm(leaveConfirmation)) event.preventDefault();
+            }}
+            className="mt-3 inline-block text-sm font-semibold text-blue-400 hover:text-blue-300">
             Manage Wristband Colors →
           </Link>
           {colorsError && <p className="mt-2 text-sm text-red-300">{colorsError}. Existing assignments remain unchanged; reload to retry.</p>}
         </header>
 
+        <fieldset disabled={saving} aria-label="Daily schedule editor" className="min-w-0 space-y-6">
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-6">
           <h2 className="mb-5 text-xl font-bold">
             Welcome & Announcements
@@ -990,7 +1009,7 @@ export default function FacilitySchedulePage() {
                       <section className="space-y-4 rounded-xl border border-yellow-500/40 bg-zinc-950 p-5">
                         <h3 className="text-lg font-bold text-yellow-400">League Starting Court Assignments</h3>
                         <p className="text-sm text-zinc-400">
-                          Select 2–12 facility courts below, then import the active league session's original Round 1.
+                          Select 2–12 facility courts below, then import the active league session’s original Round 1.
                           Imported names remain fixed as the ladder progresses.
                         </p>
                         <div className="flex flex-wrap items-center gap-3">
@@ -1288,34 +1307,37 @@ export default function FacilitySchedulePage() {
             );
           })}
         </section>
+        </fieldset>
 
-        {errorMessage && (
-          <div className="rounded-lg border border-red-700 bg-red-950 p-4 text-red-200">
-            {errorMessage}
-          </div>
-        )}
-
-        {message && (
-          <div className="rounded-lg border border-green-700 bg-green-950 p-4 text-green-200">
-            {message}
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-4 border-t border-zinc-800 py-6">
-          <button
-            type="button"
-            onClick={saveSchedule}
-            disabled={saving}
-            className="rounded-lg bg-yellow-400 px-7 py-3 font-black text-black hover:bg-yellow-300 disabled:opacity-50"
-          >
-            {saving ? "Publishing..." : "Save & Publish"}
-          </button>
-
-          {dirty && (
-            <span className="text-sm text-yellow-400">
-              You have unpublished changes.
-            </span>
+        <div className="sticky bottom-0 z-10 space-y-3 border-t border-zinc-800 bg-zinc-950/95 py-3 backdrop-blur">
+          {errorMessage && (
+            <div role="alert" className="rounded-lg border border-red-700 bg-red-950 p-4 text-red-200">
+              {errorMessage}
+            </div>
           )}
+
+          {message && (
+            <div role="status" className="rounded-lg border border-green-700 bg-green-950 p-4 text-green-200">
+              {message}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={saveSchedule}
+              disabled={saving || uploadingLogo || leagueImporting !== null}
+              className="rounded-lg bg-yellow-400 px-7 py-3 font-black text-black hover:bg-yellow-300 disabled:opacity-50"
+            >
+              {saving ? "Publishing..." : "Save & Publish"}
+            </button>
+
+            {dirty && (
+              <span className="text-sm text-yellow-400">
+                You have unpublished changes.
+              </span>
+            )}
+          </div>
         </div>
       </div>
     </main>

@@ -76,6 +76,7 @@ export default async function PB101GuestsPage({
 
   return (
     <AppLayout
+      backLink={{ href: "/admin/pb101", label: "PB101+ Guest Journey" }}
       title="PB101+ Guest Registration"
       description="Register guests, manage seven-day trials, and track membership decisions."
     >

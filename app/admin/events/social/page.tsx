@@ -31,9 +31,8 @@ export default async function SocialEventAdminPage({ searchParams }: { searchPar
   const message = selected && saved && Object.hasOwn(messages, saved) ? messages[saved] : null;
 
   return (
-    <AppLayout title="Social Events" description="Create and publish club gatherings for members and guests.">
+    <AppLayout title="Social Events" backLink={{ href: "/admin/events", label: "Event Management" }} description="Create and publish club gatherings for members and guests.">
       <div className="mb-5 flex flex-wrap gap-5 text-sm font-semibold text-pbk-blue-light">
-        <Link href="/admin/events" className="hover:underline">← Event types</Link>
         <Link href={`https://pbknw.com${socialEventPublicPath}`} className="hover:underline">View public Social Events</Link>
       </div>
       {message && <p role="status" className="mb-5 rounded-lg border border-green-700 bg-green-950 p-3 text-green-100">{message}</p>}

@@ -1,5 +1,4 @@
 
-import Link from "next/link";
 
 import { requireStaffUser } from "@/lib/server/require-auth";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -53,6 +52,7 @@ export default async function ClubRatingPage() {
 
   return (
     <AppLayout
+      backLink={{ href: "/", label: "Operations Hub" }}
       title="PBK Club Rating"
       description="Manage player evaluations, rating sessions, and Club Rating reliability."
     >
@@ -104,12 +104,6 @@ export default async function ClubRatingPage() {
           </div>
         </section>
 
-        <Link
-          href="/admin"
-          className="inline-flex rounded-xl border border-zinc-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800"
-        >
-          Back to Admin Dashboard
-        </Link>
       </div>
     </AppLayout>
   );

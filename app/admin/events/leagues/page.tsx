@@ -26,9 +26,8 @@ export default async function LeagueEditor({ searchParams }: { searchParams: Pro
   if (edit && !selected) notFound();
   const names = new Map(facilities.map((facility) => [facility.id, facility.name]));
   return (
-    <AppLayout title="League publishing" description="Manage the league listings players see on ZZ2 and facility pages.">
+    <AppLayout title="League publishing" backLink={{ href: "/admin/events", label: "Event Management" }} description="Manage the league listings players see on ZZ2 and facility pages.">
       <div className="mb-5 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-yellow-400">
-        <Link href="/admin/events" className="hover:underline">← Event types</Link>
         <Link href={publicLeagues} className="hover:underline">Public Leagues</Link>
       </div>
       <div className="grid gap-5 text-white lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
