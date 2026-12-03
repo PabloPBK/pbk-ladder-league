@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import type { StaffSocialEvent } from "@/lib/data/social-events";
+import Image from "next/image";
+import { useActionState, useEffect, useState } from "react";
+import { socialEventImageMaxBytes, socialEventImageTypes, socialEventImageUrl, type StaffSocialEvent } from "@/lib/data/social-events";
 import { saveSocialEvent } from "./actions";
 
 const fields = [
@@ -15,7 +16,32 @@ const fields = [
 const inputClass = "mt-1 block w-full rounded-lg border border-pbk-line bg-pbk-background px-3 py-2 text-white";
 
 export function SocialEventForm({ id, event }: { id: string; event?: StaffSocialEvent }) {
-  const [error, action, pending] = useActionState(saveSocialEvent, "");
+  const [newImage, setNewImage] = useState<{ file: File; url: string } | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
+  const [imageAlt, setImageAlt] = useState(event?.image_alt ?? "");
+  const [imageError, setImageError] = useState("");
+  const [error, action, pending] = useActionState((previous: string, form: FormData) => {
+    if (newImage) form.set("image", newImage.file);
+    if (removeImage) form.set("remove_image", "1");
+    return saveSocialEvent(previous, form);
+  }, "");
+
+  useEffect(() => {
+    if (newImage) return () => URL.revokeObjectURL(newImage.url);
+  }, [newImage]);
+
+  const imageUrl = newImage?.url ?? (event?.image_path && !removeImage ? socialEventImageUrl(id, true) : null);
+
+  function chooseImage(file: File | undefined) {
+    if (!file) return;
+    if (!Object.hasOwn(socialEventImageTypes, file.type) || file.size === 0 || file.size > socialEventImageMaxBytes) {
+      setImageError("Choose a non-empty JPG, PNG, or WebP image up to 3 MB.");
+      return;
+    }
+    setImageError("");
+    setRemoveImage(false);
+    setNewImage({ file, url: URL.createObjectURL(file) });
+  }
   const [values, setValues] = useState({
     title: event?.title ?? "", event_date: event?.event_date ?? "", start_time: event?.start_time?.slice(0, 5) ?? "",
     location: event?.location ?? "", registration_url: event?.registration_url ?? "", description: event?.description ?? "",
@@ -40,6 +66,51 @@ export function SocialEventForm({ id, event }: { id: string; event?: StaffSocial
           <textarea name="description" rows={4} maxLength={2000} className={inputClass} value={values.description}
             onChange={(change) => setValues({ ...values, description: change.currentTarget.value })} />
         </label>
+        <div className="space-y-3 sm:col-span-2">
+          <label className="block text-sm font-semibold">
+            Event image (optional)
+            <input type="file" accept={Object.keys(socialEventImageTypes).join(",")}
+              aria-describedby="social-event-image-help" className={inputClass}
+              onChange={(change) => {
+                chooseImage(change.currentTarget.files?.[0]);
+                change.currentTarget.value = "";
+              }} />
+          </label>
+          <p id="social-event-image-help" className="text-sm text-pbk-muted">JPG, PNG, or WebP, up to 3 MB.</p>
+          {imageError && <p role="alert" className="text-sm text-red-200">{imageError}</p>}
+          {imageUrl && (
+            <>
+              <Image unoptimized src={imageUrl} alt={imageAlt || "Event image preview"}
+                width={320} height={240} className="h-auto max-h-60 w-auto max-w-full rounded-lg object-contain" />
+              {newImage && <p className="break-all text-sm text-pbk-muted">{newImage.file.name}</p>}
+              <label className="block text-sm font-semibold">
+                Image description for screen readers (optional)
+                <input name="image_alt" maxLength={200} className={inputClass} value={imageAlt}
+                  onChange={(change) => setImageAlt(change.currentTarget.value)} />
+              </label>
+              <button type="button" className="text-sm font-semibold text-pbk-blue-light hover:underline"
+                onClick={() => {
+                  setImageError("");
+                  if (newImage) {
+                    setNewImage(null);
+                    setImageAlt(event?.image_alt ?? "");
+                  } else {
+                    setRemoveImage(true);
+                  }
+                }}>
+                {newImage ? "Clear selected image" : "Remove image"}
+              </button>
+            </>
+          )}
+          {removeImage && (
+            <p className="text-sm text-pbk-muted">
+              Image will be removed when you save.{" "}
+              <button type="button" className="font-semibold text-pbk-blue-light hover:underline" onClick={() => setRemoveImage(false)}>
+                Undo
+              </button>
+            </p>
+          )}
+        </div>
         <div className="flex flex-wrap gap-3 sm:col-span-2">
           <button type="submit" name="intent" value="draft" className="rounded-lg border border-pbk-line px-4 py-2 font-semibold hover:bg-pbk-sidebar disabled:opacity-60">
             {published ? "Unpublish and save as draft" : "Save Draft"}

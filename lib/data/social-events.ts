@@ -1,6 +1,17 @@
 export const socialEventAdminPath = "/admin/events/social";
 export const socialEventPublicPath = "/welcome/guest/events/social";
 
+export const socialEventImageTypes = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+} as const;
+export const socialEventImageMaxBytes = 3 * 1024 * 1024;
+
+export function socialEventImageUrl(id: string, staffPreview = false) {
+  return `${socialEventPublicPath}/image/${id}${staffPreview ? "?preview=1" : ""}`;
+}
+
 export type SocialEvent = {
   id: string;
   title: string;
@@ -9,6 +20,8 @@ export type SocialEvent = {
   location: string;
   description: string;
   registration_url: string;
+  image_path: string | null;
+  image_alt: string;
 };
 
 export type StaffSocialEvent = SocialEvent & { status: "draft" | "published"; updated_at: string };
