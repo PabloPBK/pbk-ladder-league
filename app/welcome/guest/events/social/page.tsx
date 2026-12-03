@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { memberSchedulePath } from "@/lib/data/member-schedule";
 import { socialEventDate, socialEventImageUrl, socialEventTime, type SocialEvent } from "@/lib/data/social-events";
 import { listPublicSocialEvents } from "@/lib/server/social-events";
 
@@ -38,7 +39,7 @@ export default async function SocialEventsPage() {
       ) : (
         <section aria-label="Social event listings" className="mx-auto max-w-xl rounded-2xl border border-pbk-line bg-pbk-panel p-6 text-center">
           <p className="text-pbk-muted">{events ? "No upcoming social events are listed here yet." : "Social event listings are temporarily unavailable."}</p>
-          <Link href="/schedule" prefetch={false} className="mt-4 inline-block rounded text-sm font-semibold text-pbk-blue-light hover:underline">
+          <Link href={memberSchedulePath} prefetch={false} className="mt-4 inline-block rounded text-sm font-semibold text-pbk-blue-light hover:underline">
             See today’s club announcements
           </Link>
         </section>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccessLinks } from "../AccessLinks";
+import { memberSchedulePath } from "@/lib/data/member-schedule";
 
 export const metadata: Metadata = {
   title: "Members & Guests | PBK Northwest",
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 const destinations = [
-  { title: "Today’s Schedule", description: "See today’s Lynnwood activities and club announcements.", href: "/schedule" },
+  { title: "Today’s Schedule", description: "See today’s Lynnwood activities and club announcements.", href: memberSchedulePath },
   { title: "League Standings", description: "Choose a league and season to see the leaderboard.", href: "/display" },
   { title: "Upcoming Events", description: "Browse tournaments, leagues, and social events.", href: "/welcome/guest/events" },
 ];

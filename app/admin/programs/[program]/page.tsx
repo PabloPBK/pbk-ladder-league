@@ -10,7 +10,7 @@ import { groups } from "@/components/navigation/programs";
 const overviews: Record<string, { title: string; description: string }> = {
   facility: {
     title: "Facility Operations Dashboard",
-    description: "Manage the daily schedule, wristband colors, open-play attendance, and club displays.",
+    description: "Manage the daily schedule, public announcements, wristband colors, open-play attendance, and club displays.",
   },
   players: {
     title: "Player Management Dashboard",
@@ -26,6 +26,7 @@ const facilityAdminTools = new Set(["/admin/open-play-no-shows", "/admin/tv-mana
 
 const descriptions: Record<string, string> = {
   "/admin/facility-schedule": "Build and update the club’s daily schedule.",
+  "/admin/facility-schedule/announcements": "Post important information on the members and guests schedule.",
   "/admin/facility-schedule/colors": "Manage the wristband colors used for club activities.",
   "/admin/open-play-no-shows": "Review open-play attendance and record no-shows.",
   "/admin/tv-manager": "Assign presentations to club TVs and refresh displays.",
@@ -57,7 +58,7 @@ export default function ProgramPage() {
   const links = (group?.links ?? []).filter(({ href }) => hasAccess || !facilityAdminTools.has(href));
   const showRevenue = program === "administration" && hasAccess;
   const description = program === "facility" && !hasAccess
-    ? "Manage the daily schedule and wristband colors."
+    ? "Manage the daily schedule, public announcements, and wristband colors."
     : overview?.description;
 
   return (

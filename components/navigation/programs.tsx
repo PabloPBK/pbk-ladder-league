@@ -56,6 +56,11 @@ export const groups: NavGroup[] = [
         icon: "calendar",
       },
       {
+        href: "/admin/facility-schedule/announcements",
+        label: "Public Announcements",
+        icon: "clipboard",
+      },
+      {
         href: "/admin/facility-schedule/colors",
         label: "Wristband Colors",
         icon: "palette",
