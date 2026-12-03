@@ -1,58 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { lynnwoodClock } from "@/lib/data/member-schedule";
+import { FACILITY_ID, getTVDatabase, readFacilitySchedule, type ScheduleData, type ScheduleRow } from "@/lib/server/facility-schedule";
 import { requireStaffUser } from "@/lib/server/require-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const FACILITY_ID = "lynnwood";
-const FACILITY_TIMEZONE = "America/Los_Angeles";
-
-type ScheduleData = {
-  facility: string;
-  welcome: string;
-  announcements: string[];
-  events: unknown[];
-  schedule_date?: string;
-  [key: string]: unknown;
-};
-
-type ScheduleRow = {
-  facility_id: string;
-  schedule_data: ScheduleData;
-  updated_at: string;
-};
-
-function getTVDatabase() {
-  const url = process.env.TV_SUPABASE_URL;
-  const key = process.env.TV_SUPABASE_SECRET_KEY;
-
-  if (!url || !key) {
-    throw new Error("TV_DATABASE_NOT_CONFIGURED");
-  }
-
-  return createClient(url, key, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-    },
-  });
-}
-
-function facilityDate() {
-  // en-CA generally formats YYYY-MM-DD; formatToParts guarantees ordering.
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: FACILITY_TIMEZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-
-  const part = (type: string) =>
-    parts.find((item) => item.type === type)?.value ?? "";
-
-  return `${part("year")}-${part("month")}-${part("day")}`;
-}
 
 function handleError(error: unknown) {
   const message = error instanceof Error ? error.message : "";
@@ -83,17 +35,10 @@ function handleError(error: unknown) {
 // An optimistic updated_at condition avoids overwriting a concurrent staff save.
 async function getCurrentSchedule(db: ReturnType<typeof getTVDatabase>) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const { data, error } = await db
-      .from("facility_schedule")
-      .select("facility_id, schedule_data, updated_at")
-      .eq("facility_id", FACILITY_ID)
-      .maybeSingle();
+    const row = await readFacilitySchedule(db);
+    if (!row) return null;
 
-    if (error) throw error;
-    if (!data) return null;
-
-    const row = data as ScheduleRow;
-    const today = facilityDate();
+    const today = lynnwoodClock().date;
     const savedDate = row.schedule_data?.schedule_date;
 
     // For existing undated schedules, adopt today's date without deleting events.
@@ -178,7 +123,7 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const today = facilityDate();
+    const today = lynnwoodClock().date;
     const submittedDate = (scheduleData as ScheduleData).schedule_date;
 
     // If a staff member left the editor open overnight, do not republish
@@ -195,6 +140,8 @@ export async function PUT(request: NextRequest) {
 
     const nextSchedule: ScheduleData = {
       ...(scheduleData as ScheduleData),
+      // Public announcements are edited independently of the TV schedule.
+      guest_announcements: current.schedule_data.guest_announcements,
       schedule_date: today,
     };
 
