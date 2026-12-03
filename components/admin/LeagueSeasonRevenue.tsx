@@ -51,14 +51,26 @@ export function LeagueSeasonRevenue({ seasonId }: { seasonId: string }) {
           <a href={endpoint + "?format=pdf"} className={downloadClass}>Download season revenue PDF</a>
         </div>
       </div>
-      <dl className="mt-4 grid gap-3 sm:grid-cols-3">
+      <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <dt className="text-sm text-zinc-400">Gross revenue</dt>
           <dd className="mt-1 text-lg font-bold tabular-nums">{formatPrizeMoney(totals.gross)}</dd>
         </div>
         <div>
-          <dt className="text-sm text-zinc-400">End-of-season payout set aside</dt>
+          <dt className="text-sm text-zinc-400">Season prize set aside</dt>
           <dd className="mt-1 text-lg font-bold tabular-nums text-yellow-400">{formatPrizeMoney(totals.seasonContribution)}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-zinc-400">Session prizes</dt>
+          <dd className="mt-1 text-lg font-bold tabular-nums">{formatPrizeMoney(totals.sessionPayout)}</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-zinc-400">Free entries recorded</dt>
+          <dd className="mt-1">
+            <span className="text-lg font-bold tabular-nums">{totals.complimentary}</span>
+            {totals.complimentaryUnrecorded > 0 &&
+              <span className="block text-xs text-zinc-400">{totals.complimentaryUnrecorded} reports without a free-player count</span>}
+          </dd>
         </div>
         <div>
           <dt className="text-sm text-zinc-400">Paid entries by membership</dt>

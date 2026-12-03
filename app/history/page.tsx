@@ -34,6 +34,7 @@ function LeagueHistory() {
   const searchParams = useSearchParams();
   const leagueFilter = searchParams.get("leagueId");
   const seasonFilter = searchParams.get("seasonId") || "all";
+  const [canManageRevenue, setCanManageRevenue] = useState(false);
   const [events, setEvents] = useState<HistoryEventSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -57,6 +58,14 @@ function LeagueHistory() {
 
   useEffect(() => {
     void loadHistory();
+  }, []);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    void fetch("/api/league-revenue/access", { cache: "no-store", signal: abort.signal })
+      .then((response) => { if (!abort.signal.aborted) setCanManageRevenue(response.ok); })
+      .catch(() => {});
+    return () => abort.abort();
   }, []);
 
   useEffect(() => {
@@ -153,6 +162,12 @@ function LeagueHistory() {
             {seasonOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
+        {canManageRevenue && isUuid(seasonFilter) && (
+          <a href={`/api/seasons/${seasonFilter}/revenue?format=pdf`}
+            className="mb-6 inline-flex min-h-10 items-center rounded-lg border border-pbk-line px-4 text-sm font-semibold text-pbk-blue-light hover:border-pbk-gold">
+            Download season revenue PDF
+          </a>
+        )}
 
         {isLoading && <div className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-8 text-center text-blue-300">Loading league history...</div>}
         {errorMessage && <div className="mb-5 rounded-2xl border border-red-500/40 bg-red-500/10 p-6 text-red-300">{errorMessage}</div>}
@@ -185,6 +200,12 @@ function LeagueHistory() {
                         <div className="mt-4 flex flex-wrap gap-2">
                           <Link href={`/history/${event.id}`} className="inline-flex min-h-10 items-center rounded-lg bg-blue-600 px-4 text-sm font-bold text-white hover:bg-blue-500">View Results</Link>
                           <button type="button" onClick={() => void beginEdit(event)} className="min-h-10 rounded-lg border border-zinc-700 px-4 text-sm font-bold text-zinc-200 hover:border-blue-500">Edit Season</button>
+                          {canManageRevenue && (
+                            <Link href={`/admin/revenue?eventId=${encodeURIComponent(event.id)}`} prefetch={false}
+                              className="inline-flex min-h-10 items-center rounded-lg border border-pbk-line px-4 text-sm font-bold text-pbk-blue-light hover:border-pbk-gold">
+                              Session Revenue
+                            </Link>
+                          )}
                         </div>
                         {editingEventId === event.id && (
                           <div className="mt-4 flex flex-col gap-2 rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 sm:flex-row">

@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ seas
 
   try {
     const { data, error } = await supabaseAdmin.from("seasons")
-      .select("name, leagues(name), league_events(event_date, session_number, name, status, league_session_revenue(member_count, nonmember_count, updated_at))")
+      .select("name, leagues(name), league_events(event_date, session_number, name, status, league_session_revenue(member_count, nonmember_count, complimentary_count, session_prize_cents, season_prize_cents, updated_at))")
       .eq("id", seasonId).maybeSingle().overrideTypes<Season, { merge: false }>();
     if (error) throw error;
     if (!data) return NextResponse.json({ error: "Season not found." }, { status: 404 });
@@ -36,7 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ seas
 
     const suffix = season.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "season";
     const body = format === "pdf"
-      ? await buildSeasonRevenuePdf(league, season, summarizeSeasonRevenue(sessions))
+      ? await buildSeasonRevenuePdf(league, season, summarizeSeasonRevenue(sessions), sessions)
       : seasonRevenueCsv(league, season, sessions);
 
     return new NextResponse(body, {
