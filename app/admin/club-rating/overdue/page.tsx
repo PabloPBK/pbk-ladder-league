@@ -115,6 +115,7 @@ export default function ClubRatingOverduePage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [showRemoved, setShowRemoved] = useState(false);
 
   const loadData = useCallback(async () => {
     const [playersResponse, tasksResponse] = await Promise.all([
@@ -159,36 +160,28 @@ export default function ClubRatingOverduePage() {
     };
   }, [loadData]);
 
-  const overduePlayers = useMemo(
-    () => players.filter(isOverdue),
-    [players]
-  );
+  const overduePlayers = useMemo(() => {
+    return players.filter(isOverdue).map((player) => ({
+      player,
+      state: getTaskState(
+        tasks.filter((task) => task.club_rating_player_id === player.player_id)
+      ),
+    }));
+  }, [players, tasks]);
 
-  const visiblePlayers = useMemo(() => {
-    return overduePlayers
-      .filter((player) =>
-        player.full_name
-          .toLowerCase()
-          .includes(search.toLowerCase())
-      )
-      .sort((a, b) =>
-        (a.period_deadline ?? "").localeCompare(
-          b.period_deadline ?? ""
-        )
-      );
-  }, [overduePlayers, search]);
-
-  const eligiblePlayers = overduePlayers.filter(
-    isRequalificationEligible
-  );
-
-  const removedCount = overduePlayers.filter((player) => {
-    const playerTasks = tasks.filter(
-      (task) => task.club_rating_player_id === player.player_id
+  const removedCount = overduePlayers.filter(({ state }) => state.removed).length;
+  const activeCount = overduePlayers.length - removedCount;
+  const eligibleCount = overduePlayers.filter(({ player }) =>
+    isRequalificationEligible(player)
+  ).length;
+  const searchTerm = search.trim().toLowerCase();
+  const visiblePlayers = overduePlayers
+    .filter(({ player, state }) =>
+      state.removed === showRemoved && player.full_name.toLowerCase().includes(searchTerm)
+    )
+    .sort((a, b) =>
+      (a.player.period_deadline ?? "").localeCompare(b.player.period_deadline ?? "")
     );
-
-    return getTaskState(playerTasks).removed;
-  }).length;
 
   async function performAction(
     playerId: string,
@@ -346,30 +339,40 @@ export default function ClubRatingOverduePage() {
         )}
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-red-900 bg-zinc-900 p-5">
-            <p className="text-sm text-zinc-400">
-              Total Overdue
-            </p>
-            <p className="mt-2 text-3xl font-bold text-red-400">
-              {loading ? "—" : overduePlayers.length}
-            </p>
-          </div>
+          <button
+            type="button"
+            aria-pressed={!showRemoved}
+            onClick={() => setShowRemoved(false)}
+            className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 text-left hover:border-blue-500 aria-pressed:border-blue-500"
+          >
+            <span className="block text-sm text-zinc-400">
+              Awaiting PodPlay Removal
+            </span>
+            <span className="block mt-2 text-3xl font-bold text-red-400">
+              {loading ? "—" : activeCount}
+            </span>
+          </button>
 
-          <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
-            <p className="text-sm text-zinc-400">
+          <button
+            type="button"
+            aria-pressed={showRemoved}
+            onClick={() => setShowRemoved(true)}
+            className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 text-left hover:border-blue-500 aria-pressed:border-blue-500"
+          >
+            <span className="block text-sm text-zinc-400">
               Removed from PodPlay
-            </p>
-            <p className="mt-2 text-3xl font-bold text-blue-400">
+            </span>
+            <span className="block mt-2 text-3xl font-bold text-blue-400">
               {loading ? "—" : removedCount}
-            </p>
-          </div>
+            </span>
+          </button>
 
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
             <p className="text-sm text-zinc-400">
               Requalification Eligible
             </p>
             <p className="mt-2 text-3xl font-bold text-yellow-400">
-              {loading ? "—" : eligiblePlayers.length}
+              {loading ? "—" : eligibleCount}
             </p>
             <p className="mt-1 text-xs text-zinc-500">
               Three months beyond renewal deadline
@@ -381,7 +384,7 @@ export default function ClubRatingOverduePage() {
           type="text"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search overdue players..."
+          placeholder={showRemoved ? "Search confirmed removals..." : "Search overdue players..."}
           className="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-3 outline-none focus:border-blue-500"
         />
 
@@ -391,17 +394,11 @@ export default function ClubRatingOverduePage() {
           </p>
         ) : visiblePlayers.length === 0 ? (
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6 text-zinc-400">
-            No overdue players found.
+            {showRemoved ? "No confirmed removals found." : "No overdue players awaiting removal found."}
           </div>
         ) : (
           <div className="space-y-3">
-            {visiblePlayers.map((player) => {
-              const playerTasks = tasks.filter(
-                (task) =>
-                  task.club_rating_player_id === player.player_id
-              );
-
-              const state = getTaskState(playerTasks);
+            {visiblePlayers.map(({ player, state }) => {
               const overdueDays = daysOverdue(
                 player.period_deadline!
               );
