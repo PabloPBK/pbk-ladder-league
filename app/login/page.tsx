@@ -3,7 +3,7 @@
 
 import { type FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
-import { isFrontDesk } from "@/lib/data/operations-role";
+import { staffLoginRedirectPath } from "@/lib/data/staff-login";
 import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
@@ -30,7 +30,7 @@ export default function LoginPage() {
 
       const supabase = createClient();
 
-      const { data, error } =
+      const { error } =
         await supabase.auth.signInWithPassword({
           email,
           password,
@@ -44,16 +44,7 @@ export default function LoginPage() {
         window.location.search,
       );
 
-      const requestedPath = params.get("next");
-
-      const nextPath =
-        requestedPath &&
-        requestedPath.startsWith("/") &&
-        !requestedPath.startsWith("//")
-          ? requestedPath
-          : isFrontDesk(data.user) ? "/" : "/admin";
-
-      router.replace(nextPath);
+      router.replace(staffLoginRedirectPath(params.get("next")));
       router.refresh();
     } catch (error) {
       setErrorMessage(
@@ -77,7 +68,7 @@ export default function LoginPage() {
           </h1>
 
           <p className="mt-2 text-sm text-zinc-400">
-            Sign in to access Admin and Runner.
+            Sign in to the PBK Northwest Operations Hub.
           </p>
         </div>
 
