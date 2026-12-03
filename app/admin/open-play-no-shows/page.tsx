@@ -34,7 +34,7 @@ export default async function OpenPlayNoShows({ searchParams }: {
   const today = noShowToday();
 
   return (
-    <AppLayout title="Open-play no-shows" description={noShowFacilityName + " · Review PodPlay no-shows and record charge outcomes."}>
+    <AppLayout title="Open-play no-shows" backLink={{ href: "/admin/programs/facility", label: "Facility Operations" }} description={noShowFacilityName + " · Review PodPlay no-shows and record charge outcomes."}>
       <div className="mx-auto max-w-5xl space-y-6">
         <NoShowImport defaultDate={recentOpenPlayDates(today)[0]} today={today} />
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">

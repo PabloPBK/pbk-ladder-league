@@ -74,7 +74,7 @@ export default function LeaguesPage() {
   }
 
   return (
-    <AppLayout title="Leagues" description="Choose the league and season or event you’re running.">
+    <AppLayout title="Leagues" backLink={{ href: "/", label: "Operations Hub" }} description="Choose the league and season or event you’re running.">
       <div className="mx-auto max-w-6xl space-y-8">
         <ProgramOverview title="League Dashboard">
           Open a current league for League Night, or find completed seasons in Past Leagues.

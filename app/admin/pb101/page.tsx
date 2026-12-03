@@ -129,6 +129,7 @@ export default async function PB101DashboardPage() {
 
   return (
     <AppLayout
+      backLink={{ href: "/", label: "Operations Hub" }}
       title="PB101+ Guest Journey Manager"
       description="Manage seven-day guest trials, attendance, automated emails, and membership follow-ups."
     >

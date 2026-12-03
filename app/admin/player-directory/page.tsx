@@ -198,6 +198,7 @@ export default function PlayerDirectoryPage() {
 
   return (
     <AppLayout
+      backLink={{ href: "/admin/programs/players", label: "Player Management" }}
       title="Player Directory"
       description="Search and manage saved players, DUPR ratings, and DUPR IDs."
     >

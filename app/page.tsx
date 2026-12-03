@@ -10,9 +10,8 @@ type Department = {
   title: string;
   description: string;
   icon: string;
-  href?: string;
+  href: string;
   color: string;
-  comingSoon?: boolean;
 };
 
 const departments: Department[] = [
@@ -65,20 +64,13 @@ const departments: Department[] = [
     href: "/admin/events",
     color: "border-yellow-400/70",
   },
-  {
-    title: "Team Communication",
-    description: "Staff messaging and announcements.",
-    icon: "mail",
-    color: "border-cyan-500/30",
-    comingSoon: true,
-  },
-  {
-    title: "Facility Maintenance",
-    description: "Repairs, inspections, and work orders.",
-    icon: "settings",
-    color: "border-red-500/30",
-    comingSoon: true,
-  },
+];
+
+const dailyTasks = [
+  { title: "Run League Night", href: "/admin", icon: "trophy" },
+  { title: "Edit today’s schedule", href: "/admin/facility-schedule", icon: "calendar" },
+  { title: "Register a PB101+ guest", href: "/admin/pb101/guests", icon: "user" },
+  { title: "Post a public announcement", href: "/admin/facility-schedule/announcements", icon: "clipboard" },
 ];
 
 export default function Home() {
@@ -103,70 +95,36 @@ export default function Home() {
           </p>
         </section>
 
-        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {(frontDesk === false ? departments : departments.slice(0, 1)).map((department) => (
-            <div
-              key={department.title}
-              className={`flex min-h-[150px] flex-col rounded-xl border ${department.color} bg-zinc-900/70 p-4 transition ${
-                department.comingSoon
-                  ? "opacity-65"
-                  : "hover:bg-zinc-900"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-[#b4c5db]">
-                  <NavIcon name={department.icon} />
-                </span>
+        {frontDesk === false && (
+          <section aria-labelledby="daily-tasks" className="space-y-3">
+            <h2 id="daily-tasks" className="text-lg font-bold">Common tasks</h2>
+            <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {dailyTasks.map(({ title, href, icon }) => (
+                <li key={href}>
+                  <Link href={href} prefetch={false}
+                    className="flex h-full min-h-12 items-center gap-3 rounded-xl border border-pbk-line bg-pbk-panel p-3 text-sm font-bold hover:border-pbk-gold hover:text-pbk-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold">
+                    <span className="text-pbk-gold"><NavIcon name={icon} small /></span>
+                    {title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
-                {department.comingSoon && (
-                  <span className="rounded-full border border-zinc-600 bg-zinc-800 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">
-                    Coming Soon
-                  </span>
-                )}
-              </div>
-
-              {department.href ? (
-                <Link
-                  href={department.href}
-                  className="group mt-3 block"
-                >
-                  <h3 className="text-base font-bold text-white group-hover:text-yellow-400">
-                    {department.title}
-                  </h3>
-
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-                    {department.description}
-                  </p>
-
-                  <span className="mt-2 inline-block text-xs font-semibold text-yellow-400">
-                    Open Department →
-                  </span>
-                </Link>
-              ) : (
-                <div className="mt-3">
-                  <h3 className="text-base font-bold text-white">
-                    {department.title}
-                  </h3>
-
-                  <p className="mt-1 text-xs leading-relaxed text-zinc-400">
-                    {department.description}
-                  </p>
-
-                  {department.comingSoon && (
-                    <span className="mt-2 inline-block text-xs font-semibold text-zinc-500">
-                      Coming Soon
-                    </span>
-                  )}
-                </div>
-              )}
-
-            </div>
-          ))}
+        <section aria-labelledby="departments" className="space-y-3">
+          <h2 id="departments" className="text-lg font-bold">Departments</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {(frontDesk === false ? departments : departments.slice(0, 1)).map((department) => (
+              <Link key={department.href} href={department.href} prefetch={false}
+                className={`group flex min-h-[130px] flex-col rounded-xl border ${department.color} bg-zinc-900/70 p-4 transition hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold`}>
+                <span className="text-pbk-muted"><NavIcon name={department.icon} /></span>
+                <h3 className="mt-3 font-bold text-white group-hover:text-pbk-gold">{department.title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-pbk-muted">{department.description}</p>
+              </Link>
+            ))}
+          </div>
         </section>
-
-        <p className="text-center text-xs text-zinc-500">
-          PBK Operations • Northwest
-        </p>
       </div>
     </AppLayout>
   );

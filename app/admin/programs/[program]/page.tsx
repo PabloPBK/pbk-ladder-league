@@ -62,7 +62,7 @@ export default function ProgramPage() {
     : overview?.description;
 
   return (
-    <AppLayout title={group?.label ?? "Programs"}>
+    <AppLayout title={group?.label ?? "Programs"} backLink={{ href: "/", label: "Operations Hub" }}>
       {frontDesk !== false ? (
         <p role="status" className="text-sm text-zinc-300">
           {frontDesk ? "Access restricted." : "Checking access…"}

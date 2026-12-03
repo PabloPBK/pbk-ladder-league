@@ -929,6 +929,7 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
   if (showCompletionScreen) {
     return (
       <AppLayout
+        backLink={{ href: "/leagues", label: "Leagues" }}
         title={locked ? `${leagueContext?.name ?? "League"} · Session Complete` : "League Night Complete"}
         description="The completed event is saved in History and the active session has been cleared."
       >
@@ -945,9 +946,9 @@ function LeagueNight({ initialLeagueId, initialSeasonId, resumeEventId }: {
 
   return (
     <AppLayout
+      backLink={{ href: "/leagues", label: "Leagues" }}
       title={locked ? leagueContext?.name ?? "League Session" : "Admin Dashboard"}
       description={locked ? leagueContext?.season : "Start a session, check players in, and run the ladder."}
-      headerAside={locked && <Link className="text-sm text-pbk-blue-light underline" href="/leagues">All leagues</Link>}
     >
       <div className="mx-auto max-w-6xl">
         {backup}

@@ -28,6 +28,7 @@ export default async function TVManagerPage() {
 
   return (
     <AppLayout
+      backLink={{ href: "/admin/programs/facility", label: "Facility Operations" }}
       title="TV Display Manager"
       description="Manage TV screens, presentations, and live event displays."
     >
@@ -59,24 +60,6 @@ export default async function TVManagerPage() {
               </Link>
             ))}
           </div>
-        </section>
-
-        <section className="rounded-2xl border border-pbk-line bg-pbk-panel p-6">
-          <h2 className="text-xl font-bold text-white">
-            Getting Started
-          </h2>
-
-          <p className="mt-2 text-sm text-zinc-400">
-            Select a section above to manage your TV
-            displays, presentations, and live rosters.
-          </p>
-
-          <Link
-            href="/admin"
-            className="mt-5 inline-block rounded-lg bg-pbk-gold px-5 py-3 font-bold text-pbk-ink hover:bg-pbk-gold-hover"
-          >
-            Return to League Admin
-          </Link>
         </section>
       </div>
     </AppLayout>
