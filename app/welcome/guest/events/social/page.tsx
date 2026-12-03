@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
-import { socialEventDate, socialEventTime, type SocialEvent } from "@/lib/data/social-events";
+import { socialEventDate, socialEventImageUrl, socialEventTime, type SocialEvent } from "@/lib/data/social-events";
 import { listPublicSocialEvents } from "@/lib/server/social-events";
 
 export const metadata: Metadata = { title: "Social Events | PBK Northwest" };
@@ -20,6 +21,10 @@ export default async function SocialEventsPage() {
         <ul aria-label="Upcoming social events" className="mx-auto grid max-w-xl gap-4">
           {events.map((event) => (
             <li key={event.id} className="rounded-2xl border border-pbk-line bg-pbk-panel p-6">
+              {event.image_path && (
+                <Image unoptimized src={socialEventImageUrl(event.id)} alt={event.image_alt}
+                  width={540} height={540} className="mb-4 h-auto max-h-[36rem] w-full rounded-lg object-contain" />
+              )}
               <time dateTime={event.event_date} className="text-sm font-semibold text-pbk-gold">
                 {socialEventDate(event.event_date)}{event.start_time && ` · ${socialEventTime(event.start_time)} PT`}
               </time>

@@ -5,7 +5,7 @@ import { isFrontDesk } from "@/lib/data/operations-role";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-const publicFields = "id,title,event_date,start_time,location,description,registration_url";
+const publicFields = "id,title,event_date,start_time,location,description,registration_url,image_path,image_alt";
 
 export async function requireSocialEventsStaff() {
   const user = await requireStaffUser();
