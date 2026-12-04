@@ -35,6 +35,7 @@ function LeagueHistory() {
   const leagueFilter = searchParams.get("leagueId");
   const seasonFilter = searchParams.get("seasonId") || "all";
   const [canManageRevenue, setCanManageRevenue] = useState(false);
+  const [savedRevenueIds, setSavedRevenueIds] = useState<Set<string> | null>(null);
   const [events, setEvents] = useState<HistoryEventSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -61,11 +62,35 @@ function LeagueHistory() {
   }, []);
 
   useEffect(() => {
-    const abort = new AbortController();
-    void fetch("/api/league-revenue/access", { cache: "no-store", signal: abort.signal })
-      .then((response) => { if (!abort.signal.aborted) setCanManageRevenue(response.ok); })
-      .catch(() => {});
-    return () => abort.abort();
+    let abort: AbortController | undefined;
+
+    async function loadRevenueStatus() {
+      abort?.abort();
+      const request = new AbortController();
+      abort = request;
+      try {
+        const response = await fetch("/api/league-revenue/access?include=report-status", {
+          cache: "no-store", signal: request.signal,
+        });
+        const result = response.ok ? await response.json() as { savedEventIds?: string[] | null } : null;
+        if (request.signal.aborted) return;
+        setCanManageRevenue(response.ok);
+        setSavedRevenueIds(result?.savedEventIds ? new Set(result.savedEventIds) : null);
+      } catch {
+        if (!request.signal.aborted) setSavedRevenueIds(null);
+      }
+    }
+
+    function refreshAfterReturn(event: PageTransitionEvent) {
+      if (event.persisted) void loadRevenueStatus();
+    }
+
+    void loadRevenueStatus();
+    window.addEventListener("pageshow", refreshAfterReturn);
+    return () => {
+      abort?.abort();
+      window.removeEventListener("pageshow", refreshAfterReturn);
+    };
   }, []);
 
   useEffect(() => {
@@ -200,6 +225,13 @@ function LeagueHistory() {
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="text-sm font-semibold uppercase tracking-wide text-blue-300">{formatEventDate(event.eventDate)}</p>
                           <span className="rounded-full bg-purple-500/15 px-3 py-1 text-xs font-bold text-purple-300">{event.seasonName}</span>
+                          {savedRevenueIds && (
+                            savedRevenueIds.has(event.id) ? (
+                              <span className="rounded-full bg-green-500/15 px-3 py-1 text-xs font-bold text-green-300">Revenue saved</span>
+                            ) : (
+                              <span className="rounded-full bg-amber-500/15 px-3 py-1 text-xs font-bold text-amber-300">Revenue missing</span>
+                            )
+                          )}
                         </div>
                         <h3 className="mt-2 text-2xl font-bold text-white">{event.name}</h3>
                         <div className="mt-3 flex flex-wrap gap-3 text-sm text-zinc-400">
