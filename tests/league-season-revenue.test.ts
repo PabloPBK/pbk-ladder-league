@@ -76,3 +76,17 @@ test("recorded free entries and exact prizes carry through totals and the report
   const pdf = await PDFDocument.load(await buildSeasonRevenuePdf("Club", "Season 5", totals, reports));
   assert.equal(pdf.getPageCount(), 2);
 });
+
+test("archived PDFs include a standings winner and paginate the session winners", async () => {
+  const archive = Array.from({ length: 13 }, (_, i) => ({
+    ...sessions[i % 2],
+    session_number: i + 1,
+    winner: i % 2 ? "Lee 🏓" : "Alex Rivera",
+    recorded_session_prize_cents: i % 2 ? undefined : 1500,
+  }));
+  const pdf = await PDFDocument.load(await buildSeasonRevenuePdf(
+    "DUPR $$$ League", "Season 3", summarizeSeasonRevenue(archive), archive,
+    { complete: true, leader: { name: "Lee 🏓", wins: 16, losses: 2 } },
+  ));
+  assert.equal(pdf.getPageCount(), 3);
+});

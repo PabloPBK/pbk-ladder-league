@@ -162,11 +162,19 @@ function LeagueHistory() {
             {seasonOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </div>
-        {canManageRevenue && isUuid(seasonFilter) && (
-          <a href={`/api/seasons/${seasonFilter}/revenue?format=pdf`}
-            className="mb-6 inline-flex min-h-10 items-center rounded-lg border border-pbk-line px-4 text-sm font-semibold text-pbk-blue-light hover:border-pbk-gold">
-            Download season revenue PDF
-          </a>
+        {canManageRevenue && (
+          <div className="mb-6 flex flex-wrap gap-2">
+            <Link href="/admin/revenue/seasons" prefetch={false}
+              className="inline-flex min-h-10 items-center rounded-lg bg-pbk-gold px-4 text-sm font-bold text-pbk-ink hover:bg-pbk-gold-hover">
+              Past Season Reports
+            </Link>
+            {isUuid(seasonFilter) && (
+              <a href={`/api/seasons/${seasonFilter}/revenue?format=pdf`}
+                className="inline-flex min-h-10 items-center rounded-lg border border-pbk-line px-4 text-sm font-semibold text-pbk-blue-light hover:border-pbk-gold">
+                Download selected season PDF
+              </a>
+            )}
+          </div>
         )}
 
         {isLoading && <div className="rounded-2xl border border-blue-500/30 bg-blue-500/10 p-8 text-center text-blue-300">Loading league history...</div>}

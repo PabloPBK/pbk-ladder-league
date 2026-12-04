@@ -105,6 +105,8 @@ export type SeasonRevenueSession = {
   name: string;
   status: string;
   league_session_revenue: RevenueCounts | null;
+  recorded_session_prize_cents?: number | null;
+  winner?: string;
 };
 
 export function summarizeSeasonRevenue(sessions: SeasonRevenueSession[]) {

@@ -7,6 +7,7 @@ export async function buildSeasonRevenuePdf(
   season: string,
   totals: ReturnType<typeof summarizeSeasonRevenue>,
   sessions: SeasonRevenueSession[] = [],
+  results?: { complete: boolean; leader?: { name: string; wins: number; losses: number } },
 ): Promise<ArrayBuffer> {
   const document = await PDFDocument.create();
   document.setTitle(`${season} Revenue Report`);
@@ -31,13 +32,16 @@ export async function buildSeasonRevenuePdf(
   const divider = (y: number) => box(46, y, 520, 1, rule);
 
   const safeCharacters = new Set(regular.getCharacterSet());
-  let subtitle = [...[league.trim(), season].filter(Boolean).join("  /  ").normalize("NFKC")]
-    .map((character) => safeCharacters.has(character.codePointAt(0) ?? 0) ? character : " ")
-    .join("").replace(/\s+/g, " ").trim();
-  if (regular.widthOfTextAtSize(subtitle, 13) > 520) {
-    while (regular.widthOfTextAtSize(subtitle + "...", 13) > 520) subtitle = subtitle.slice(0, -1);
-    subtitle += "...";
+  function fittedText(value: string, maxWidth: number, size: number, font = regular) {
+    let valueToDraw = [...value.normalize("NFKC")]
+      .map((character) => safeCharacters.has(character.codePointAt(0) ?? 0) ? character : " ")
+      .join("").replace(/\s+/g, " ").trim();
+    if (font.widthOfTextAtSize(valueToDraw, size) <= maxWidth) return valueToDraw;
+    while (font.widthOfTextAtSize(valueToDraw + "...", size) > maxWidth) valueToDraw = valueToDraw.slice(0, -1);
+    return valueToDraw + "...";
   }
+
+  const subtitle = fittedText([league.trim(), season].filter(Boolean).join("  /  "), 520, 13);
 
   function amountRow(label: string, cents: number, y: number, left: number, right: number) {
     text(label, left, y, 10, muted);
@@ -58,7 +62,7 @@ export async function buildSeasonRevenuePdf(
   text("Season prize set aside", 324, 588, 11, dark, bold);
   text(formatPrizeMoney(totals.seasonContribution), 324, 558, 24, dark, bold);
 
-  text("Paid entries by membership", 46, 512, 16, dark, bold);
+  text("Recorded entries by membership", 46, 512, 16, dark, bold);
   text(`${count.format(totals.players)} paid entries across saved session reports`, 46, 491, 10, muted);
   box(46, 462, 520, 12, mix ? gold : rule);
   if (mix && totals.members > 0) box(46, 462, 520 * totals.members / totals.players, 12, green);
@@ -90,6 +94,15 @@ export async function buildSeasonRevenuePdf(
     text(`${count.format(totals.defaultPrizes)} saved ${totals.defaultPrizes === 1 ? "report uses" : "reports use"} the 15% default for at least one prize.`, 46, 147, 10, muted);
   }
 
+  if (results) {
+    const heading = results.complete ? "Season winner" : "Season leader";
+    text(heading, 46, 124, 13, dark, bold);
+    const leader = results.leader;
+    text(leader
+      ? fittedText(`${leader.name}  /  ${leader.wins} wins, ${leader.losses} losses`, 520, 11)
+      : "No scored results available.", 46, 104, 11, muted);
+  }
+
   function footer(number: number) {
     divider(82);
     text("Pickleball Kingdom  /  League reporting", 46, 62, 9, muted);
@@ -99,7 +112,7 @@ export async function buildSeasonRevenuePdf(
   footer(1);
 
   const rows = reportableRevenueSessions(sessions);
-  const rowsPerPage = 18;
+  const rowsPerPage = 12;
   for (let start = 0; start < rows.length; start += rowsPerPage) {
     page = document.addPage([612, 792]);
     box(0, 678, 612, 114, dark);
@@ -111,17 +124,23 @@ export async function buildSeasonRevenuePdf(
     ] as const;
     const rightText = (value: string, right: number, y: number, size = 9, font = regular) =>
       text(value, right - font.widthOfTextAtSize(value, size), y, size, dark, font);
-    text("Date / Session", 49, 646, 9, dark, bold);
+    text("Date / Session / Winner", 49, 646, 9, dark, bold);
     columns.forEach(([label, x]) => rightText(label, x, 646, 9, bold));
     divider(634);
 
     rows.slice(start, start + rowsPerPage).forEach((session, index) => {
-      const y = 615 - index * 27;
+      const y = 615 - index * 40;
       const report = session.league_session_revenue;
-      if (index % 2 === 0) box(46, y - 10, 520, 25, rgb(0.95, 0.97, 0.96));
+      if (index % 2 === 0) box(46, y - 23, 520, 38, rgb(0.95, 0.97, 0.96));
       text(`${session.event_date} / #${session.session_number}`, 49, y, 9, dark, bold);
+      const winner = session.winner ? fittedText(session.winner, 119, 8) : "";
+      if (winner) text(winner, 49, y - 14, 8, muted);
+      else if (session.status === "complete") text("Winner unavailable", 49, y - 14, 8, muted);
       if (!report) {
-        text("Missing report", 181, y, 9, muted);
+        text("Revenue report missing", 181, y, 9, muted);
+        if (session.recorded_session_prize_cents != null) {
+          rightText(formatPrizeMoney(session.recorded_session_prize_cents) + "+", 475, y);
+        }
         return;
       }
       const amounts = revenueForReport(report);
@@ -137,6 +156,11 @@ export async function buildSeasonRevenuePdf(
     });
     text("* 15% default prize amount", 46, 107, 8, muted);
     text("n/a  Free player count unrecorded", 310, 107, 8, muted);
+    if (rows.slice(start, start + rowsPerPage).some((session) =>
+      !session.league_session_revenue && session.recorded_session_prize_cents != null
+    )) {
+      text("+ Recorded prize for a session without a revenue report. Excluded from summary totals.", 46, 93, 8, muted);
+    }
     footer(document.getPageCount());
   }
 
