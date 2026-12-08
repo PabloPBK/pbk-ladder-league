@@ -1,0 +1,88 @@
+import type { StaffModule, StaffPermission } from "@/lib/data/staff-module-access";
+
+export type StaffRouteRule = {
+  modules: readonly StaffModule[];
+  level: Exclude<StaffPermission, "none">;
+};
+
+const leagueEvent = /^\/api\/events\/[^/]+/;
+const publicReads = [
+  /^\/api\/(?:seasons|standings|facility-schedule|tv-player|tv-refresh)$/,
+  /^\/api\/league-events\/active$/,
+  /^\/api\/events\/[^/]+\/(?:match-center|current-round)$/,
+];
+const workerRoutes = new Set(["/api/pb101/email/process", "/api/club-rating/email/process"]);
+
+export function isStaffRead(method: string) {
+  return method === "GET" || method === "HEAD";
+}
+
+export function isPublicOrWorkerApi(path: string, method: string) {
+  return path.startsWith("/api/public/zz2/") ||
+    (isStaffRead(method) && (workerRoutes.has(path) || publicReads.some((rule) => rule.test(path))));
+}
+
+export function isStaffWorkspace(path: string) {
+  return /^\/(?:admin|leagues|history|walking|setup|players|stats)(?:\/|$)/.test(path);
+}
+
+export function isStaffAccessUtility(path: string, method: string) {
+  return isStaffRead(method) && (
+    path === "/api/staff-management/access" ||
+    path === "/api/staff-management/session" ||
+    path === "/api/facility-operations/access"
+  );
+}
+
+export function staffRouteRule(path: string, method: string): StaffRouteRule | null {
+  const read = isStaffRead(method);
+  const ordinary = read ? "view" : "operate";
+  const management = read ? "view" : "manage";
+  if (/^\/api\/pb101\/(?:google\/|email\/test)/.test(path)) {
+    return { modules: ["pb101"], level: "manage" };
+  }
+  if (/^\/admin\/pb101\/emails(?:\/|$)/.test(path)) return { modules: ["pb101"], level: management };
+  if (/^\/(?:admin|api)\/pb101(?:\/|$)/.test(path)) return { modules: ["pb101"], level: ordinary };
+  if (/^\/(?:admin|api)\/club-rating(?:\/|$)/.test(path)) {
+    const sensitive = /^\/api\/club-rating\/(?:send-announcements|test-email)$/.test(path);
+    return { modules: ["club_rating"], level: sensitive ? management : ordinary };
+  }
+  if (/^\/(?:admin|api)\/open-play-no-shows(?:\/|$)/.test(path)) return { modules: ["open_play"], level: ordinary };
+  if (path === "/admin/tv-manager/rosters" || /^\/api\/roster-(?:events|players|teams|import|logo)$/.test(path)) {
+    return { modules: ["leagues"], level: ordinary };
+  }
+  if (/^\/admin\/tv-manager(?:\/|$)/.test(path) || /^\/api\/tv-/.test(path)) {
+    const operator = path === "/api/tv-refresh" || /^\/api\/tv-screens\/[^/]+\/launch$/.test(path);
+    return { modules: ["tv"], level: operator ? ordinary : management };
+  }
+  if (/^\/admin\/facility-schedule(?:\/|$)/.test(path) ||
+      /^\/api\/facility-(?:schedule|wristband-colors|branding)$/.test(path)) {
+    const settings = path.endsWith("/announcements") || path.endsWith("/branding") || path.endsWith("-colors");
+    return { modules: ["facility"], level: settings ? management : ordinary };
+  }
+  if (/^\/admin\/revenue(?:\/|$)|^\/api\/league-revenue(?:\/|$)|^\/api\/(?:events|seasons)\/[^/]+\/revenue$/.test(path)) {
+    return { modules: ["revenue"], level: ordinary };
+  }
+  if (/^\/admin\/events(?:\/|$)|^\/api\/(?:tournaments|tournament-facilities|league-listings)(?:\/|$)/.test(path)) {
+    return { modules: ["publishing"], level: management };
+  }
+  if (path === "/api/players" || path === "/api/players/import") {
+    // League Night loads and imports the same player pool as the player directory.
+    return { modules: ["leagues", "players"], level: ordinary };
+  }
+  if (/^\/admin\/(?:players|player-directory|programs\/players)(?:\/|$)|^\/(?:api\/)?players(?:\/|$)/.test(path)) {
+    return { modules: ["players"], level: ordinary };
+  }
+  if (path === "/admin/programs/facility") return { modules: ["facility", "open_play", "tv"], level: "view" };
+  if (/^\/api\/history\/[^/]+\/dupr-export$/.test(path)) return { modules: ["leagues"], level: "operate" };
+  if (path === "/api/session-backup") return { modules: ["leagues"], level: "view" };
+  if (leagueEvent.test(path) ||
+      /^\/api\/(?:dashboard|history|league-directory|league-events|leagues|rounds|seasons|stats)(?:\/|$)/.test(path) ||
+      /^\/(?:leagues|history|walking|setup|stats)(?:\/|$)/.test(path) ||
+      /^\/admin(?:$|\/(?:scores|leagues)(?:\/|$))/.test(path)) {
+    const settings = /\/(?:cancel|prize-money)$/.test(path) ||
+      /^\/api\/(?:history|leagues|seasons)(?:\/|$)/.test(path) || path === "/admin/leagues/new";
+    return { modules: ["leagues"], level: settings ? management : ordinary };
+  }
+  return null;
+}

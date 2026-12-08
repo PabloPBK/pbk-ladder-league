@@ -11,7 +11,7 @@ type AnnouncementState = { saved: string; message?: string; error?: string };
 export async function saveMemberAnnouncements(previous: AnnouncementState, form: FormData): Promise<AnnouncementState> {
   const saved = readMemberAnnouncements(previous.saved);
   try {
-    const user = await requireStaffUser();
+    const user = await requireStaffUser({ modules: ["facility"], level: "manage" });
     if (isFrontDesk(user)) throw new Error("STAFF_ACCESS_DENIED");
   } catch {
     return { saved, error: "Staff access is required to update public announcements." };

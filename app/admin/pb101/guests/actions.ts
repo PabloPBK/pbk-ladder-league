@@ -17,7 +17,7 @@ export async function registerPB101Guest(
   formData: FormData
 ): Promise<GuestRegistrationState> {
   try {
-    await requireStaffUser();
+    await requireStaffUser({ modules: ["pb101"], level: "operate" });
 
     const firstName = String(
       formData.get("first_name") ?? ""

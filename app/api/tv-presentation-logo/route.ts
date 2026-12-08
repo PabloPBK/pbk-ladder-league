@@ -82,7 +82,7 @@ async function getPresentation(
 // UPLOAD OR REPLACE PRESENTATION LOGO
 export async function POST(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "manage");
 
     const form = await request.formData();
     const file = form.get("file");
@@ -214,7 +214,7 @@ const { data: updated, error: updateError } =
 // GET CURRENT PRESENTATION LOGO
 export async function GET(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "view");
 
     const presentationId =
       request.nextUrl.searchParams.get(
@@ -286,7 +286,7 @@ export async function GET(request: NextRequest) {
 // REMOVE PRESENTATION LOGO
 export async function DELETE(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "manage");
 
     const presentationId =
       request.nextUrl.searchParams.get(

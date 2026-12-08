@@ -1,9 +1,12 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
+import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
+import type { StaffRouteRule } from "@/lib/data/staff-route-access";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-export async function requireStaffUser() {
+export async function requireStaffUser(rule?: StaffRouteRule) {
   const supabase = await createClient();
 
   const {
@@ -13,6 +16,15 @@ export async function requireStaffUser() {
 
   if (error || !user) {
     throw new Error("AUTH_REQUIRED");
+  }
+
+  if (staffLifecycleEnabled()) {
+    const { data, error } = await supabase.rpc("current_staff_access_context");
+    const context = data as StaffAccessContext | null;
+    if (error || !context?.staff || context.suspended || (rule && !canUseStaffRoute(context, rule))) {
+      throw new Error("STAFF_ACCESS_DENIED");
+    }
+    return user;
   }
 
   const { data: staff, error: staffError } =
@@ -36,6 +48,14 @@ export async function requireStaffUser() {
   }
 
   return user;
+}
+
+export async function readStaffAccessContext() {
+  if (!staffLifecycleEnabled()) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("current_staff_access_context");
+  if (error || !data) throw new Error("STAFF_ACCESS_DENIED");
+  return data as StaffAccessContext;
 }
 
 export async function getStaffApiDenial() {

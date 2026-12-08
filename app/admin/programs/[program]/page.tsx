@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ProgramCard, ProgramCardGrid, ProgramOverview } from "@/components/layout/ProgramDashboard";
+import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
+import { staffRouteRule } from "@/lib/data/staff-route-access";
 import { groups } from "@/components/navigation/programs";
 
 const overviews: Record<string, { title: string; description: string }> = {
@@ -22,7 +24,10 @@ const overviews: Record<string, { title: string; description: string }> = {
   },
 };
 
-const facilityAdminTools = new Set(["/admin/open-play-no-shows", "/admin/tv-manager"]);
+const facilityAdminTools = new Map([
+  ["/admin/open-play-no-shows", "open_play"],
+  ["/admin/tv-manager", "tv"],
+]);
 
 const descriptions: Record<string, string> = {
   "/admin/facility-schedule": "Build and update the club’s daily schedule.",
@@ -38,26 +43,50 @@ const descriptions: Record<string, string> = {
 export default function ProgramPage() {
   const { program } = useParams<{ program: string }>();
   const frontDesk = useFrontDesk();
+  const [context, setContext] = useState<StaffAccessContext | null>(null);
+  const [facilityAccess, setFacilityAccess] = useState<string[]>([]);
+  const [showStaffManagement, setShowStaffManagement] = useState(false);
   const [access, setAccess] = useState<{ program: string; allowed: boolean } | null>(null);
 
   useEffect(() => {
-    if (frontDesk !== false || (program !== "administration" && program !== "facility")) return;
+    if (frontDesk !== false) return;
     const controller = new AbortController();
-    const endpoint = program === "facility" ? "/api/facility-operations/access" : "/api/league-revenue/access";
-    fetch(endpoint, { cache: "no-store", signal: controller.signal })
-      .then((response) => {
-        if (!controller.signal.aborted) setAccess({ program, allowed: response.ok });
-      })
+    const options = { cache: "no-store" as const, signal: controller.signal };
+    fetch("/api/staff-management/session", options)
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (data && !controller.signal.aborted) setContext(data.context); })
       .catch(() => {});
+    if (program === "facility") {
+      Promise.all(Array.from(facilityAdminTools.values(), async (module) => ({
+        module,
+        allowed: (await fetch("/api/facility-operations/access?module=" + module, options)).ok,
+      }))).then((results) => {
+        if (!controller.signal.aborted) setFacilityAccess(results.filter(({ allowed }) => allowed).map(({ module }) => module));
+      }).catch(() => {});
+    }
+    if (program === "administration") {
+      fetch("/api/league-revenue/access", options)
+        .then((response) => { if (!controller.signal.aborted) setAccess({ program, allowed: response.ok }); })
+        .catch(() => {});
+      fetch("/api/staff-management/access", { cache: "no-store", signal: controller.signal })
+        .then((response) => {
+          if (!controller.signal.aborted) setShowStaffManagement(response.ok);
+        })
+        .catch(() => {});
+    }
     return () => controller.abort();
   }, [frontDesk, program]);
 
   const group = groups.find(({ id }) => id === program);
   const overview = Object.hasOwn(overviews, program) ? overviews[program] : undefined;
   const hasAccess = access?.program === program && access.allowed;
-  const links = (group?.links ?? []).filter(({ href }) => hasAccess || !facilityAdminTools.has(href));
+  const links = (group?.links ?? []).filter(({ href }) => {
+    const tool = facilityAdminTools.get(href);
+    if (tool) return facilityAccess.includes(tool);
+    return !context?.managed || canUseStaffRoute(context, staffRouteRule(href, "GET"));
+  });
   const showRevenue = program === "administration" && hasAccess;
-  const description = program === "facility" && !hasAccess
+  const description = program === "facility" && facilityAccess.length === 0
     ? "Manage the daily schedule, public announcements, and wristband colors."
     : overview?.description;
 
@@ -76,6 +105,10 @@ export default function ProgramPage() {
             {links.map(({ href, label, icon }) => (
               <ProgramCard key={href} href={href} title={label} icon={icon} description={descriptions[href]} />
             ))}
+            {program === "administration" && showStaffManagement && (
+              <ProgramCard href="/admin/staff-management" title="Staff & Access Management" icon="users"
+                description="Manage staff accounts, roles, and module permissions." />
+            )}
             {showRevenue && (
               <ProgramCard href="/admin/revenue" title="Revenue Details" icon="chart" description={descriptions["/admin/revenue"]} />
             )}

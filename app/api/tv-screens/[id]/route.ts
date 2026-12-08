@@ -15,7 +15,7 @@ export async function PATCH(
 ) {
   try {
     // Only authorized League Manager staff can edit TVs.
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "manage");
 
     const { id } = await context.params;
 

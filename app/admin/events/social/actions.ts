@@ -10,7 +10,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function saveSocialEvent(_previous: string, form: FormData): Promise<string> {
   try {
-    await requireSocialEventsStaff();
+    await requireSocialEventsStaff("manage");
   } catch (error) {
     console.error("Social events staff access failed", error);
     return "Staff access is required. Sign in and try again.";

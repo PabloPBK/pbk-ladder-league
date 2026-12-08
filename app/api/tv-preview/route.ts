@@ -216,7 +216,7 @@ async function loadRosterData(
 
 export async function GET(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "view");
 
     const presentationId =
       request.nextUrl.searchParams.get("presentation_id");

@@ -49,7 +49,7 @@ function handleError(error: unknown) {
 // Get all presentations
 export async function GET() {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "view");
 
     const db = getTVDatabase();
 
@@ -73,7 +73,7 @@ export async function GET() {
 // Create a presentation
 export async function POST(request: Request) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "manage");
 
     const body = await request.json().catch(() => null);
 

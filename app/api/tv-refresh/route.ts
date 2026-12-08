@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
 // Publish updated content to one screen, or all screens.
 export async function POST(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "operate");
     const body = await request.json().catch(()=>null);
     const screenId = body?.screen_id;
     if (screenId !== null && screenId !== undefined &&

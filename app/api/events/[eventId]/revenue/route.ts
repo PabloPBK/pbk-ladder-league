@@ -62,7 +62,7 @@ export async function GET(request: Request, { params }: Context) {
 export async function PATCH(request: Request, { params }: Context) {
   let staff;
   try {
-    staff = await requireRevenueAdmin();
+    staff = await requireRevenueAdmin("operate");
   } catch (error) {
     return revenueApiDenial(error);
   }

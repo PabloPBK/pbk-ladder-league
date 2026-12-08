@@ -31,7 +31,7 @@ type ImportResult = {
 export async function importPB101Guests(
   request: ImportRequest
 ): Promise<ImportResult> {
-  const user = await requireStaffUser();
+  const user = await requireStaffUser({ modules: ["pb101"], level: "operate" });
 
   const errors: string[] = [];
   let imported = 0;

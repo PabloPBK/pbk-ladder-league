@@ -22,7 +22,7 @@ async function readRosterFile(file: FormDataEntryValue, index: number) {
 export async function POST(request: Request) {
   let user;
   try {
-    user = await requireFacilityAdmin();
+    user = await requireFacilityAdmin("open_play", "operate");
   } catch (error) {
     return facilityAdminApiDenial(error);
   }

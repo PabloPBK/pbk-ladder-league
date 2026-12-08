@@ -7,7 +7,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function GET(request: Request) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("open_play", "view");
   } catch (error) {
     return facilityAdminApiDenial(error);
   }

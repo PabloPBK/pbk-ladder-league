@@ -1,9 +1,21 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
+import { isStaffSandboxModuleProbe, isStaffSandboxPath, staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
+import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
+import { isPublicOrWorkerApi, isStaffAccessUtility, isStaffWorkspace, staffRouteRule } from "@/lib/data/staff-route-access";
 import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-login";
 
 export async function proxy(request: NextRequest) {
+  const sandbox = staffSandboxEnabled();
+  const enforceModules = staffLifecycleEnabled();
+  const pathname = request.nextUrl.pathname;
+  if (sandbox && ["/pbk-logo.png", "/zz2-leagues-qr.png", "/file.svg", "/globe.svg", "/next.svg", "/vercel.svg", "/window.svg"].includes(pathname)) {
+    return NextResponse.next();
+  }
+  if (!sandbox && !isStaffWorkspace(pathname) && !pathname.startsWith("/api/") &&
+      /\.(?:svg|png|jpg|jpeg|gif|webp)$/.test(pathname)) return NextResponse.next();
+
   let response = NextResponse.next({
     request,
   });
@@ -46,13 +58,47 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
-
-  const protectedRoute =
+  const legacyProtectedRoute =
     pathname.startsWith("/admin") ||
     pathname.startsWith("/walking") ||
     pathname.startsWith("/setup") ||
     pathname === "/leagues";
+
+  const protectedRoute = legacyProtectedRoute || (enforceModules && isStaffWorkspace(pathname));
+  const apiRoute = pathname.startsWith("/api/");
+  const staffApi = apiRoute && !isPublicOrWorkerApi(pathname, request.method);
+  const probe = sandbox && isStaffSandboxModuleProbe(pathname);
+  const utility = isStaffAccessUtility(pathname, request.method);
+  const hub = pathname === "/" && request.nextUrl.hostname !== "pbknw.com";
+
+  if (enforceModules && hub && !user) return NextResponse.redirect(new URL("/login", request.url));
+
+  if (enforceModules && (protectedRoute || staffApi || (user && (hub || pathname === "/login" || pathname === "/staff-access-check")))) {
+    const deny = (status: number) => {
+      const result = apiRoute
+        ? NextResponse.json({ error: status === 401 ? "Sign in to continue." : "Access to this staff tool is restricted." }, { status })
+        : NextResponse.redirect(new URL("/staff-access-unavailable", request.url));
+      result.headers.set("Cache-Control", "private, no-store");
+      response.cookies.getAll().forEach((cookie) => result.cookies.set(cookie));
+      return result;
+    };
+
+    if (!user && staffApi) return deny(401);
+    if (user) {
+      const { data, error } = await supabase.rpc("current_staff_access_context");
+      const context = data as StaffAccessContext | null;
+      if (error || !context) return deny(403);
+      if (context.suspended || (hub && !context.staff)) return deny(403);
+      const isLanding = hub || pathname === "/login" || pathname === "/staff-access-check";
+      const isAdministration = pathname === "/admin/programs/administration" || pathname === "/admin/staff-management";
+      if (!isLanding && !canUseStaffRoute(context, staffRouteRule(pathname, request.method)) &&
+          !(context.staff && (probe || utility || isAdministration))) return deny(403);
+    }
+  }
+
+  if (sandbox && !isStaffSandboxPath(pathname, request.method) && !(protectedRoute && !user)) {
+    return new NextResponse("This route is unavailable in the staff sandbox.", { status: 404 });
+  }
 
   if (protectedRoute && !user) {
     const loginUrl =
@@ -70,7 +116,7 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  if (isFrontDesk(user)) {
+  if (isFrontDesk(user) && !probe && !(enforceModules && utility)) {
     if (pathname.startsWith("/api/") && !isFrontDeskApi(pathname, request.method)) {
       return NextResponse.json({ error: "This tool is outside your league workspace." }, { status: 403 });
     }
@@ -100,11 +146,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    /*
-     * Run Proxy on application routes,
-     * but skip static files and images.
-     */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };
