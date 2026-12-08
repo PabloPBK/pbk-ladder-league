@@ -6,7 +6,12 @@ import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-
 
 export async function proxy(request: NextRequest) {
   const sandbox = staffLifecycleEnabled();
-  if (sandbox && !isStaffSandboxPath(request.nextUrl.pathname)) {
+  const pathname = request.nextUrl.pathname;
+  if (sandbox && ["/pbk-logo.png", "/zz2-leagues-qr.png", "/file.svg", "/globe.svg", "/next.svg", "/vercel.svg", "/window.svg"].includes(pathname)) {
+    return NextResponse.next();
+  }
+  if (!sandbox && /\.(?:svg|png|jpg|jpeg|gif|webp)$/.test(pathname)) return NextResponse.next();
+  if (sandbox && !isStaffSandboxPath(pathname)) {
     return new NextResponse("This route is unavailable in the staff sandbox.", { status: 404 });
   }
   let response = NextResponse.next({
@@ -50,8 +55,6 @@ export async function proxy(request: NextRequest) {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-
-  const pathname = request.nextUrl.pathname;
 
   const protectedRoute =
     pathname.startsWith("/admin") ||
@@ -116,11 +119,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    /*
-     * Run Proxy on application routes,
-     * but skip static files and images.
-     */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
-  ],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 };
