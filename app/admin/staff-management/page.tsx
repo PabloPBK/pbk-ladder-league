@@ -4,6 +4,9 @@ import { listStaffDirectory } from "@/lib/server/staff-management";
 import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { AccountActions } from "./AccountActions";
+import Link from "next/link";
+import { assignedStaffRoles, type StaffRoleProfile, type StaffRoleTemplate } from "@/lib/data/staff-module-access";
+import { RoleEditor } from "./RoleEditor";
 import { StaffDirectory } from "./StaffDirectory";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +27,17 @@ export default async function StaffManagementPage() {
   const audit = accountActionsEnabled ? await supabaseAdmin.from("staff_account_audit")
     .select("id,target_email,action,created_at").order("id", { ascending: false }).limit(20) : null;
   if (audit?.error) throw audit.error;
+  const [profileQuery, templateQuery] = accountActionsEnabled ? await Promise.all([
+    supabaseAdmin.from("staff_module_profiles").select("user_id,role,overrides,revision").overrideTypes<StaffRoleProfile[], { merge: false }>(),
+    supabaseAdmin.from("staff_module_role_templates").select("role,defaults").overrideTypes<StaffRoleTemplate[], { merge: false }>(),
+  ]) : [null, null];
+  if (profileQuery?.error) throw profileQuery.error;
+  if (templateQuery?.error) throw templateQuery.error;
+  const profiles = profileQuery?.data ?? [];
+  const templates = templateQuery?.data ?? [];
+  const roleLabels = Object.fromEntries(profiles.map(({ user_id, role }) => [
+    user_id, assignedStaffRoles.find(({ id }) => id === role)?.label ?? "Unassigned",
+  ]));
 
   return (
     <AppLayout title="Staff & Access Management" backLink={{ href: "/", label: "Operations Hub" }}
@@ -34,7 +48,15 @@ export default async function StaffManagementPage() {
             Account changes require the isolated test database.
           </p>
         )}
-        <StaffDirectory entries={entries} />
+        {accountActionsEnabled && (
+          <>
+            <Link href="/staff-access-check" className="text-sm font-semibold text-pbk-blue-light hover:underline">
+              Preview module access checks →
+            </Link>
+            <RoleEditor entries={entries} profiles={profiles} templates={templates} />
+          </>
+        )}
+        <StaffDirectory entries={entries} roleLabels={accountActionsEnabled ? roleLabels : undefined} />
         {audit && (
           <section className="rounded-2xl border border-pbk-line bg-pbk-panel p-5" aria-labelledby="audit">
             <h2 id="audit" className="text-xl font-bold">Recent Account Activity</h2>

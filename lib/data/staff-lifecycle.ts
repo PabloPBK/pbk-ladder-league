@@ -19,7 +19,11 @@ export function readStaffAction(form: FormData) {
 
 export function isStaffSandboxPath(pathname: string) {
   return [
-    "/", "/welcome", "/welcome/guest", "/login", "/reset-password", "/staff-access-unavailable",
+    "/", "/welcome", "/welcome/guest", "/login", "/reset-password", "/staff-access-unavailable", "/staff-access-check",
     "/admin/programs/administration", "/admin/staff-management", "/api/staff-management/access", "/api/staff-management/session",
-  ].includes(pathname);
+  ].includes(pathname) || isStaffSandboxModuleProbe(pathname);
+}
+
+export function isStaffSandboxModuleProbe(pathname: string) {
+  return /^\/api\/staff-management\/modules\/[a-z_]+$/.test(pathname);
 }

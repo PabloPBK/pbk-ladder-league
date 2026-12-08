@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
-import { isStaffSandboxPath, staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
+import { isStaffSandboxModuleProbe, isStaffSandboxPath, staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-login";
 
 export async function proxy(request: NextRequest) {
@@ -86,7 +86,7 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  if (isFrontDesk(user)) {
+  if (isFrontDesk(user) && !(sandbox && isStaffSandboxModuleProbe(pathname))) {
     if (pathname.startsWith("/api/") && !isFrontDeskApi(pathname, request.method)) {
       return NextResponse.json({ error: "This tool is outside your league workspace." }, { status: 403 });
     }

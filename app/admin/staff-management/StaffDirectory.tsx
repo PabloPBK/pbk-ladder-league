@@ -19,7 +19,7 @@ const statusClass: Record<StaffDirectoryEntry["status"], string> = {
   "Account unavailable": "bg-pbk-background text-pbk-muted",
 };
 
-export function StaffDirectory({ entries }: { entries: StaffDirectoryEntry[] }) {
+export function StaffDirectory({ entries, roleLabels }: { entries: StaffDirectoryEntry[]; roleLabels?: Record<string, string> }) {
   const [search, setSearch] = useState("");
   const visible = filterStaffDirectory(entries, search);
   return (
@@ -48,12 +48,12 @@ export function StaffDirectory({ entries }: { entries: StaffDirectoryEntry[] }) 
                   <span className={`rounded-full px-3 py-1 text-xs font-semibold ${statusClass[employee.status]}`}>{employee.status}</span>
                 </div>
                 <dl className="mt-4 grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
-                  <div><dt className="text-pbk-muted">Role</dt><dd className="mt-1 font-semibold">{employee.role}</dd></div>
+                  <div><dt className="text-pbk-muted">Role</dt><dd className="mt-1 font-semibold">{roleLabels && employee.role !== "Owner / Super Admin" ? roleLabels[employee.id] ?? "Unassigned" : employee.role}</dd></div>
                   <div><dt className="text-pbk-muted">Facility access</dt><dd className="mt-1">{employee.facilityAccess}</dd></div>
                   <div><dt className="text-pbk-muted">Account created</dt><dd className="mt-1">{formatDate(employee.createdAt)}</dd></div>
                   <div><dt className="text-pbk-muted">Last sign-in</dt><dd className="mt-1">{formatDate(employee.lastSignInAt)}</dd></div>
                   <div className="sm:col-span-2">
-                    <dt className="text-pbk-muted">Current permissions</dt>
+                    <dt className="text-pbk-muted">{roleLabels ? "Existing grants" : "Current permissions"}</dt>
                     <dd className="mt-1">{employee.permissions.join(" · ")}</dd>
                   </div>
                 </dl>
