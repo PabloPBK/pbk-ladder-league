@@ -1,8 +1,7 @@
 
 import { NextResponse } from "next/server";
 
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 
@@ -60,7 +59,7 @@ export async function GET(
   context: RouteContext
 ) {
   try {
-    await requireStaffUser();
+    const { db } = await requireClubRatingWorkspace("view");
 
     const { id } = await context.params;
 
@@ -73,7 +72,7 @@ export async function GET(
 
     // Verify that the session exists.
     const { data: session, error: sessionError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_sessions")
         .select("id, session_date, session_name, status")
         .eq("id", id)
@@ -88,7 +87,7 @@ export async function GET(
 
     // Load registered players.
     const { data: roster, error: rosterError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_session_players")
         .select(
           `
@@ -121,7 +120,7 @@ export async function GET(
       const {
         data: classification,
         error: classificationRpcError,
-      } = await supabaseAdmin.rpc(
+      } = await db.rpc(
         "classify_club_rating_session",
         {
           p_player_id: entry.club_rating_player_id,
@@ -160,7 +159,7 @@ export async function PATCH(
 ) {
   try {
     // Staff identity comes from the authenticated session.
-    const user = await requireStaffUser();
+    const { user: user, db } = await requireClubRatingWorkspace("operate");
 
     const { id: sessionId } = await context.params;
 
@@ -260,7 +259,7 @@ export async function PATCH(
     // - override type and reason are valid
     // - session is locked during update
     const { error: overrideError } =
-      await supabaseAdmin.rpc(
+      await db.rpc(
         "set_club_rating_session_override",
         {
           p_session_id: sessionId,
@@ -314,7 +313,7 @@ export async function PATCH(
     const {
       data: classification,
       error: classificationError,
-    } = await supabaseAdmin.rpc(
+    } = await db.rpc(
       "classify_club_rating_session",
       {
         p_player_id: playerId,

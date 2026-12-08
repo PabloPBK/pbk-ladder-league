@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { listStaffDirectory } from "@/lib/server/staff-management";
 import { staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
+import { poulsboRatingEnabled } from "@/lib/data/club-rating-workspace";
 import { staffFacilities, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { AccountActions } from "./AccountActions";
@@ -73,7 +74,7 @@ export default async function StaffManagementPage() {
                 Preview module access checks →
               </Link>
             )}
-            <RoleEditor entries={entries} profiles={profiles} templates={templates} facilityAssignments={facilityAssignments} />
+            <RoleEditor entries={entries} profiles={profiles} templates={templates} facilityAssignments={facilityAssignments} poulsboRating={poulsboRatingEnabled()} />
           </>
         )}
         <StaffDirectory entries={entries} roleLabels={accountActionsEnabled ? roleLabels : undefined} />

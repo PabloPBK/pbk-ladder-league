@@ -1,8 +1,7 @@
 
 import { NextResponse } from "next/server";
 
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 
@@ -23,7 +22,7 @@ type CorrectVideoRequest = {
 
 export async function POST(request: Request) {
   try {
-    const user = await requireStaffUser();
+    const { user: user, db } = await requireClubRatingWorkspace("operate");
 
     let body: CorrectVideoRequest;
 
@@ -104,7 +103,7 @@ export async function POST(request: Request) {
 
     // Determine whether this is an open or completed session.
     const { data: session, error: sessionError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_sessions")
         .select("status")
         .eq("id", body.sessionId)
@@ -133,7 +132,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data, error } = await supabaseAdmin.rpc(
+    const { data, error } = await db.rpc(
       functionName,
       {
         p_session_id: body.sessionId,

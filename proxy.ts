@@ -2,6 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
 import { isStaffSandboxModuleProbe, isStaffSandboxPath, staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
+import {
+  clubRatingWorkspacePath, isClubRatingWorkspace, isPoulsboRatingStaff, poulsboRatingEnabled,
+} from "@/lib/data/club-rating-workspace";
 import { canUseFacilityWorkspace, isTournamentWorkspace, staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
 import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
 import { isPublicOrWorkerApi, isStaffAccessUtility, isStaffWorkspace, staffRouteRule } from "@/lib/data/staff-route-access";
@@ -11,6 +14,7 @@ export async function proxy(request: NextRequest) {
   const sandbox = staffSandboxEnabled();
   const enforceModules = staffLifecycleEnabled();
   const enforceFacilities = enforceModules && staffFacilitiesEnabled();
+  const enablePoulsboRating = enforceFacilities && poulsboRatingEnabled();
   const pathname = request.nextUrl.pathname;
   if (sandbox && ["/pbk-logo.png", "/zz2-leagues-qr.png", "/file.svg", "/globe.svg", "/next.svg", "/vercel.svg", "/window.svg"].includes(pathname)) {
     return NextResponse.next();
@@ -92,16 +96,30 @@ export async function proxy(request: NextRequest) {
       if (error || !context) return deny(403);
       if (context.suspended || (hub && !context.staff)) return deny(403);
       const isLanding = hub || pathname === "/login" || pathname === "/staff-access-check";
+      const ratingOnly = enablePoulsboRating && isPoulsboRatingStaff(context);
+      const ratingPath = isClubRatingWorkspace(pathname);
+      if (ratingOnly && (hub || pathname === "/login" || (protectedRoute && !ratingPath && !apiRoute))) {
+        const canOpenRating = canUseStaffRoute(context, { modules: ["club_rating"], level: "view" });
+        const next = NextResponse.redirect(new URL(canOpenRating ? clubRatingWorkspacePath : "/staff-access-unavailable", request.url));
+        response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
+        return next;
+      }
+      if (ratingOnly && !ratingPath && pathname !== "/login") return deny(403);
       const isAdministration = pathname === "/admin/programs/administration" || pathname === "/admin/staff-management";
       if (!isLanding && !canUseStaffRoute(context, staffRouteRule(pathname, request.method)) &&
           !(context.staff && (probe || utility || isAdministration))) return deny(403);
       if (enforceFacilities && !isLanding && !probe && !isAdministration &&
           pathname !== "/api/staff-management/session" && pathname !== "/api/staff-management/access" &&
-          !canUseFacilityWorkspace(context, pathname)) return deny(403);
+          !(ratingOnly && ratingPath) && !canUseFacilityWorkspace(context, pathname)) return deny(403);
     }
   }
 
+  if (sandbox && pathname === "/api/club-rating/email/process") {
+    return new NextResponse(null, { status: 404 });
+  }
+
   if (sandbox && !isStaffSandboxPath(pathname, request.method) &&
+      !(enablePoulsboRating && isClubRatingWorkspace(pathname) && pathname !== "/api/club-rating/email/process") &&
       !(enforceFacilities && isTournamentWorkspace(pathname)) && !(protectedRoute && !user)) {
     return new NextResponse("This route is unavailable in the staff sandbox.", { status: 404 });
   }

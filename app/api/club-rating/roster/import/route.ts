@@ -1,8 +1,7 @@
 
 import { NextResponse } from "next/server";
 
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 
@@ -56,7 +55,7 @@ function handleError(error: unknown) {
 
 export async function POST(request: Request) {
   try {
-    await requireStaffUser();
+    const { db } = await requireClubRatingWorkspace("operate");
 
     let body: ImportRequest;
 
@@ -181,7 +180,7 @@ export async function POST(request: Request) {
       });
     }
 
-    const { data, error } = await supabaseAdmin.rpc(
+    const { data, error } = await db.rpc(
       "import_club_rating_roster",
       {
         p_session_id: body.sessionId,

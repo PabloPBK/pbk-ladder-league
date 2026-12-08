@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { staffFacilities, type StaffFacility } from "@/lib/data/staff-facilities";
 import { saveFacilityAssignments } from "./facility-actions";
 
-export function FacilityAssignmentForm({ target, assigned }: { target: string; assigned: StaffFacility[] }) {
+export function FacilityAssignmentForm({ target, assigned, poulsboRating }: { target: string; assigned: StaffFacility[]; poulsboRating?: boolean }) {
   const [state, save, pending] = useActionState(saveFacilityAssignments, {});
   const [selected, setSelected] = useState(assigned);
 
@@ -23,7 +23,7 @@ export function FacilityAssignmentForm({ target, assigned }: { target: string; a
           </label>
         ))}
       </fieldset>
-      <p className="text-sm text-pbk-muted">Poulsbo&apos;s workspace currently supports tournaments. Staff without a facility assignment cannot open operational tools.</p>
+      <p className="text-sm text-pbk-muted">{poulsboRating ? "Poulsbo-only staff can open Club Rating when their role grants it. Other staff tools are blocked." : "Poulsbo’s workspace currently supports tournaments."} Staff without a facility assignment cannot open operational tools.</p>
       <button type="submit" disabled={pending} className="rounded-lg bg-pbk-gold px-4 py-2 font-bold text-pbk-ink disabled:opacity-50">
         {pending ? "Saving…" : "Save Facility Access"}
       </button>

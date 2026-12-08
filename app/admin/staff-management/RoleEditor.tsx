@@ -58,9 +58,10 @@ function EmployeePermissions({ entry, profile, templates }: {
   );
 }
 
-export function RoleEditor({ entries, profiles, templates, facilityAssignments }: {
+export function RoleEditor({ entries, profiles, templates, facilityAssignments, poulsboRating }: {
   entries: StaffDirectoryEntry[]; profiles: StaffRoleProfile[]; templates: StaffRoleTemplate[];
   facilityAssignments?: Record<string, StaffFacility[]>;
+  poulsboRating?: boolean;
 }) {
   const [target, setTarget] = useState("");
   const eligible = entries.filter((entry) => entry.role !== "Owner / Super Admin" && entry.status !== "Account unavailable");
@@ -79,7 +80,7 @@ export function RoleEditor({ entries, profiles, templates, facilityAssignments }
       {selected && <EmployeePermissions key={target} entry={selected}
         profile={profiles.find(({ user_id }) => user_id === target)} templates={templates} />}
       {selected && facilityAssignments && (
-        <FacilityAssignmentForm key={target} target={target} assigned={facilityAssignments[target] ?? []} />
+        <FacilityAssignmentForm key={target} target={target} assigned={facilityAssignments[target] ?? []} poulsboRating={poulsboRating} />
       )}
     </section>
   );

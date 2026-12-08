@@ -1,8 +1,7 @@
 
 import { NextResponse } from "next/server";
 
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 
@@ -44,7 +43,7 @@ export async function POST(
 ) {
   try {
     // Only authenticated staff may complete sessions.
-    await requireStaffUser();
+    const { db } = await requireClubRatingWorkspace("operate");
 
     const { id } = await context.params;
 
@@ -54,7 +53,7 @@ export async function POST(
 
     // Check session status before calling the RPC.
     const { data: session, error: sessionError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_sessions")
         .select("id, status")
         .eq("id", id)
@@ -86,7 +85,7 @@ export async function POST(
     // The database function independently validates
     // the scores and attendance within its transaction.
     const { data: games, error: gamesError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_games")
         .select("club_rating_player_id, video_id")
         .eq("session_id", id);
@@ -131,7 +130,7 @@ export async function POST(
     // - Queue player and staff notifications
     // - Create PodPlay update tasks
     const { data, error: rpcError } =
-      await supabaseAdmin.rpc(
+      await db.rpc(
         "complete_club_rating_session",
         {
           p_session_id: id,

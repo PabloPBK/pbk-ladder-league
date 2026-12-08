@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "@/lib/data/league-listings";
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -34,8 +33,9 @@ const formatRating = (rating: number | null) => rating == null ? "—" : Number(
 
 export default async function ClubRatingPlayerPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  let workspace;
   try {
-    await requireStaffUser();
+    workspace = await requireClubRatingWorkspace();
   } catch (error) {
     if (error instanceof Error && error.message === "AUTH_REQUIRED") {
       redirect("/login?next=" + encodeURIComponent(directory + "/" + id));
@@ -45,7 +45,7 @@ export default async function ClubRatingPlayerPage({ params }: { params: Promise
   }
   if (!isUuid(id)) notFound();
 
-  const { data, error } = await supabaseAdmin.rpc("get_club_rating_player_history", { p_player_id: id });
+  const { data, error } = await workspace.db.rpc("get_club_rating_player_history", { p_player_id: id });
   if (error) throw new Error("Unable to load Club Rating history.", { cause: error });
   if (!data) notFound();
   const { player, rolling_rating, sessions } = data as PlayerHistory;

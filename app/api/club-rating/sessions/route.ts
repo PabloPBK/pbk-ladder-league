@@ -1,8 +1,7 @@
 
 import { NextResponse } from "next/server";
 
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 
@@ -13,9 +12,9 @@ type CreateSessionRequest = {
 
 export async function GET() {
   try {
-    await requireStaffUser();
+    const { db } = await requireClubRatingWorkspace("view");
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await db
       .from("club_rating_sessions")
       .select(
         "id, session_date, session_name, status, created_at"
@@ -37,7 +36,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    await requireStaffUser();
+    const { db } = await requireClubRatingWorkspace("operate");
 
     const body =
       (await request.json()) as CreateSessionRequest;
@@ -69,7 +68,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await db
       .from("club_rating_sessions")
       .insert({
         session_name: sessionName,

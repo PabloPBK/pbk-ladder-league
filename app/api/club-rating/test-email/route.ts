@@ -1,6 +1,6 @@
 
 import { NextResponse } from "next/server";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 import { sendPB101Email } from "@/lib/server/pb101-gmail";
 
 export const runtime = "nodejs";
@@ -62,7 +62,8 @@ Pickleball Kingdom Lynnwood`,
 
 export async function POST() {
   try {
-    await requireStaffUser();
+    const { canSendExternalEmail } = await requireClubRatingWorkspace("manage");
+    if (!canSendExternalEmail) return NextResponse.json({ error: "External delivery is unavailable in this workspace." }, { status: 403 });
 
     const results = [];
 

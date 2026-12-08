@@ -2,8 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendPB101Email } from "@/lib/server/pb101-gmail";
 import { notifyPodPlayRemoval } from "@/lib/server/podplay-removal-email";
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -73,15 +72,17 @@ function overdue(
   );
 }
 
-async function getPlayerState(playerId: string) {
+type RatingDatabase = Awaited<ReturnType<typeof requireClubRatingWorkspace>>["db"];
+
+async function getPlayerState(db: RatingDatabase, playerId: string) {
   const [playerResult, progressResult] = await Promise.all([
-    supabaseAdmin
+    db
       .from("club_rating_players")
       .select("id, full_name, period_deadline")
       .eq("id", playerId)
       .maybeSingle(),
 
-    supabaseAdmin
+    db
       .from("club_rating_player_progress")
       .select(
         "player_id, rating_status, club_rating, games_remaining"
@@ -103,8 +104,8 @@ async function getPlayerState(playerId: string) {
   };
 }
 
-async function getActionHistory(playerId: string) {
-  const { data, error } = await supabaseAdmin
+async function getActionHistory(db: RatingDatabase, playerId: string) {
+  const { data, error } = await db
     .from("club_rating_podplay_updates")
     .select(
       "id, club_rating_player_id, action_type, status, created_at, completed_at"
@@ -184,9 +185,9 @@ function handleError(error: unknown) {
 // GET: Return removal, restoration, and rating-update tasks.
 export async function GET() {
   try {
-    await requireStaffUser();
+    const { db } = await requireClubRatingWorkspace("view");
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await db
       .from("club_rating_podplay_updates")
       .select(
         "id, club_rating_player_id, action_type, status, rating, created_at, completed_at, completed_by, staff_notes"
@@ -208,7 +209,7 @@ export async function GET() {
 // Rating-update tasks are created by the rating system.
 export async function POST(request: NextRequest) {
   try {
-    await requireStaffUser();
+    const { db, canSendExternalEmail } = await requireClubRatingWorkspace("operate");
 
     const body = await request.json();
     const playerId = body.player_id;
@@ -225,13 +226,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const state = await getPlayerState(playerId);
+    const state = await getPlayerState(db, playerId);
 
     if (!state) {
       return responseError("Player not found.", 404);
     }
 
-    const tasks = await getActionHistory(playerId);
+    const tasks = await getActionHistory(db, playerId);
 
     if (hasPending(tasks, actionType)) {
       return responseError(
@@ -279,7 +280,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await db
       .from("club_rating_podplay_updates")
       .insert({
         club_rating_player_id: playerId,
@@ -303,7 +304,7 @@ export async function POST(request: NextRequest) {
     }
     if (error) throw error;
 
-    if (actionType === "rating_removal") {
+    if (actionType === "rating_removal" && canSendExternalEmail) {
       const email = await notifyPodPlayRemoval(data.id, state.player.full_name, (message) =>
         sendPB101Email({ ...message, signal: AbortSignal.timeout(8_000) })
       );
@@ -319,7 +320,7 @@ export async function POST(request: NextRequest) {
 // PATCH: Confirm that staff completed the task in PodPlay.
 export async function PATCH(request: NextRequest) {
   try {
-    const staffUser = await requireStaffUser();
+    const { user: staffUser, db } = await requireClubRatingWorkspace("operate");
 
     const body = await request.json();
     const taskId = body.task_id;
@@ -332,7 +333,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     const { data: task, error: taskError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_podplay_updates")
         .select(
           "id, club_rating_player_id, action_type, status, rating"
@@ -366,7 +367,7 @@ export async function PATCH(request: NextRequest) {
         );
       }
 
-      const { data, error } = await supabaseAdmin
+      const { data, error } = await db
         .from("club_rating_podplay_updates")
         .update({
           status: "completed",
@@ -395,7 +396,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Existing removal/restoration workflow.
-    const state = await getPlayerState(
+    const state = await getPlayerState(db, 
       task.club_rating_player_id
     );
 
@@ -403,7 +404,7 @@ export async function PATCH(request: NextRequest) {
       return responseError("Player not found.", 404);
     }
 
-    const history = await getActionHistory(
+    const history = await getActionHistory(db, 
       task.club_rating_player_id
     );
 
@@ -438,7 +439,7 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await db
       .from("club_rating_podplay_updates")
       .update({
         status: "completed",

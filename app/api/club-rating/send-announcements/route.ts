@@ -1,7 +1,6 @@
 
 import { NextResponse } from "next/server";
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 import { sendPB101Email } from "@/lib/server/pb101-gmail";
 
 export const runtime = "nodejs";
@@ -12,10 +11,11 @@ const BATCH_SIZE = 10;
 
 export async function POST() {
   try {
-    await requireStaffUser();
+    const { db, canSendExternalEmail } = await requireClubRatingWorkspace("manage");
+    if (!canSendExternalEmail) return NextResponse.json({ error: "External delivery is unavailable in this workspace." }, { status: 403 });
 
     const { data: pending, error: fetchError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_announcement_emails")
         .select(
           "id, club_rating_player_id, recipient_email, subject, message_body"
@@ -37,7 +37,7 @@ export async function POST() {
       // Atomically claim this message so another request
       // cannot send the same pending row.
       const { data: claimed, error: claimError } =
-        await supabaseAdmin
+        await db
           .from("club_rating_announcement_emails")
           .update({ delivery_status: "sending" })
           .eq("id", email.id)
@@ -52,14 +52,14 @@ export async function POST() {
       if (!claimed) continue;
 
       const { data: player, error: playerError } =
-        await supabaseAdmin
+        await db
           .from("club_rating_players")
           .select("email_opted_out")
           .eq("id", email.club_rating_player_id)
           .single();
 
       if (playerError || !player) {
-        await supabaseAdmin
+        await db
           .from("club_rating_announcement_emails")
           .update({
             delivery_status: "failed",
@@ -72,7 +72,7 @@ export async function POST() {
       }
 
       if (player.email_opted_out === true) {
-        await supabaseAdmin
+        await db
           .from("club_rating_announcement_emails")
           .update({
             delivery_status: "cancelled",
@@ -91,7 +91,7 @@ export async function POST() {
           text: email.message_body,
         });
 
-        const { error: updateError } = await supabaseAdmin
+        const { error: updateError } = await db
           .from("club_rating_announcement_emails")
           .update({
             delivery_status: "sent",
@@ -108,7 +108,7 @@ export async function POST() {
         sent++;
       } catch (error) {
         // Do not automatically retry uncertain Gmail outcomes.
-        await supabaseAdmin
+        await db
           .from("club_rating_announcement_emails")
           .update({
             delivery_status: "failed",

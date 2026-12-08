@@ -1,7 +1,6 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,7 +44,7 @@ function isResetEligible(deadline: string | null): boolean {
 
 export async function POST(request: NextRequest) {
   try {
-    const staffUser = await requireStaffUser();
+    const { user: staffUser, db } = await requireClubRatingWorkspace("operate");
 
     let body: { player_id?: unknown };
 
@@ -65,7 +64,7 @@ export async function POST(request: NextRequest) {
     }
 
     const { data: player, error: playerError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_players")
         .select(
           "id, full_name, rating_status, period_deadline, club_rating"
@@ -95,7 +94,7 @@ export async function POST(request: NextRequest) {
 
     // Require confirmed removal from PodPlay.
     const { data: tasks, error: tasksError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_podplay_updates")
         .select("action_type, status, completed_at")
         .eq("club_rating_player_id", playerId)
@@ -119,7 +118,7 @@ export async function POST(request: NextRequest) {
 
     // Execute the secured database function.
     // The database rechecks status and eligibility.
-    const { error: resetError } = await supabaseAdmin.rpc(
+    const { error: resetError } = await db.rpc(
       "start_club_rating_requalification",
       {
         p_player_id: playerId,

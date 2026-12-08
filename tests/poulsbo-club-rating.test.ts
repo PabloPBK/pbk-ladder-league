@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { NextRequest } from "next/server";
+import { ratingClubForStaff } from "../lib/data/club-rating-workspace";
+import { proxy } from "../proxy";
+
+test("a staff member cannot select another club by changing the workspace preference", () => {
+  assert.equal(ratingClubForStaff({ facilities: ["poulsbo"] }, "lynnwood"), "poulsbo");
+  assert.equal(ratingClubForStaff({ facilities: ["lynnwood"] }, "poulsbo"), "lynnwood");
+  assert.equal(ratingClubForStaff({ owner: true }, "poulsbo"), "poulsbo");
+  assert.equal(ratingClubForStaff({ owner: true }, "invalid"), "lynnwood");
+});
+
+test("Poulsbo qualification and renewal cannot alter a matching Lynnwood player", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create table public.staff_users(user_id uuid primary key);
+    create table public.club_rating_players(id uuid primary key, email text, club_rating numeric, period_deadline date);
+  `);
+  await db.exec(await readFile(new URL("../supabase/migrations/20261208234820_poulsbo_club_rating.sql", import.meta.url), "utf8"));
+  const player = randomUUID();
+  const email = "two-clubs@example.invalid";
+  await db.query("insert into public.club_rating_players values ($1,$2,5.100,'2027-06-01')", [player,email]);
+  await db.query("insert into pbk_poulsbo_rating.club_rating_players(id,pbk_player_id,full_name,email) values ($1,$2,'Two Clubs',$3)",
+    [player,"preview-poulsbo",email]);
+  const teammates = [player, randomUUID(), randomUUID(), randomUUID()];
+  for (const id of teammates.slice(1)) {
+    await db.query("insert into pbk_poulsbo_rating.club_rating_players(id,pbk_player_id,full_name) values ($1::uuid,$1::uuid::text,'Fixture')", [id]);
+  }
+  for (const [date, score] of [["2027-01-03",4],["2027-01-10",4],["2027-01-31",3]] as const) {
+    const session = randomUUID();
+    await db.query("insert into pbk_poulsbo_rating.club_rating_sessions(id,session_date) values ($1,$2)",[session,date]);
+    for (const id of teammates) {
+      await db.query("insert into pbk_poulsbo_rating.club_rating_session_players(session_id,club_rating_player_id,attendance_status) values ($1,$2,'attended')",[session,id]);
+    }
+    for (let game=1; game<=6; game++) {
+      const video=randomUUID();
+      for (const id of teammates) {
+        await db.query(`insert into pbk_poulsbo_rating.club_rating_games(session_id,club_rating_player_id,video_id,game_number,session_date,rating_after,game_data)
+          values ($1,$2,$3,$4,$5,$6,'{"source":"pb_vision"}')`,[session,id,video,game,date,score]);
+      }
+    }
+    await db.query("select pbk_poulsbo_rating.complete_club_rating_session($1)",[session]);
+  }
+  const p = await db.query(`select club_rating::float8 as rating, qualification_date::text as qualified, period_deadline::text as deadline
+    from pbk_poulsbo_rating.club_rating_players where id=$1`,[player]);
+  assert.deepEqual(p.rows, [{ rating: 4, qualified: "2027-01-10", deadline: "2027-04-30" }]);
+  const l = await db.query("select club_rating::float8 as rating,period_deadline::text as deadline from public.club_rating_players where id=$1",[player]);
+  assert.deepEqual(l.rows, [{ rating: 5.1, deadline: "2027-06-01" }]);
+  await db.exec("set role authenticated");
+  await assert.rejects(db.query("select * from pbk_poulsbo_rating.club_rating_players"), /permission denied/);
+  await assert.rejects(db.query("select pbk_poulsbo_rating.complete_club_rating_session($1)",[randomUUID()]), /permission denied/);
+});
+
+test("Poulsbo staff land at Club Rating and cannot enter other staff tools", async (t) => {
+  const project = "qllhlomelmzucvdevmzp";
+  const env = { VERCEL_ENV: "production", PBK_STAFF_ACCESS_PRODUCTION_ENABLED: "true",
+    PBK_STAFF_FACILITY_ACCESS_ENABLED: "true", PBK_POULSBO_RATING_ENABLED: "true",
+    NEXT_PUBLIC_SUPABASE_URL: `https://${project}.supabase.co`, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-key" };
+  const originals = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  const fetch = globalThis.fetch;
+  Object.assign(process.env, env);
+  t.after(() => {
+    globalThis.fetch = fetch;
+    for (const [key, value] of Object.entries(originals)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const user = randomUUID();
+  const workspace = { staff: true, suspended: false, managed: true, owner: false, facilities: ["poulsbo"],
+    permissions: { club_rating: "operate", publishing: "manage", leagues: "manage", players: "manage" } };
+  globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (request.url.endsWith("/auth/v1/user")) {
+      return Response.json({ id: user, aud: "authenticated", app_metadata: {}, user_metadata: {} });
+    }
+    assert.ok(request.url.endsWith("/rest/v1/rpc/current_staff_access_context"));
+    return Response.json(workspace);
+  };
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const expiry = Math.floor(Date.now() / 1000) + 3600;
+  const access = [part({ alg: "HS256", typ: "JWT" }), part({ sub: user, aud: "authenticated", exp: expiry }), "ZXhhbXBsZQ"].join(".");
+  const session = part({ access_token: access, refresh_token: "fixture-refresh", expires_at: expiry });
+  const hit = (path: string, method = "GET") => proxy(new NextRequest("https://leagues.zz2pickleball.com" + path, {
+    method, headers: { cookie: `sb-${project}-auth-token=base64-${session}` },
+  }));
+  for (const path of ["/", "/login?next=%2Fadmin", "/admin", "/admin/staff-management", "/admin/events/tournaments"]) {
+    assert.match((await hit(path)).headers.get("location") ?? "", /\/admin\/club-rating$/, path);
+  }
+  assert.equal((await hit("/api/club-rating/sessions", "POST")).headers.get("x-middleware-next"), "1");
+  assert.equal((await hit("/api/club-rating/send-announcements", "POST")).status, 403);
+  for (const path of ["/api/tournaments", "/api/league-events", "/api/players", "/api/staff-management/session"]) {
+    assert.equal((await hit(path)).status, 403, path);
+  }
+  workspace.facilities = ["lynnwood"];
+  assert.equal((await hit("/")).headers.get("x-middleware-next"), "1");
+});

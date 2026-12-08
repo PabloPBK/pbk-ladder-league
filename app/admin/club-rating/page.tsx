@@ -1,6 +1,6 @@
 
 
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ProgramCard, ProgramCardGrid, ProgramOverview } from "@/components/layout/ProgramDashboard";
 
@@ -14,7 +14,8 @@ type Feature = {
 };
 
 export default async function ClubRatingPage() {
-  await requireStaffUser();
+  const { club, owner } = await requireClubRatingWorkspace();
+  const ratingOnly = club === "poulsbo" && !owner;
 
   const features: Feature[] = [
     {
@@ -52,8 +53,9 @@ export default async function ClubRatingPage() {
 
   return (
     <AppLayout
-      backLink={{ href: "/", label: "Operations Hub" }}
-      title="PBK Club Rating"
+      showNavigation={!ratingOnly}
+      backLink={ratingOnly ? undefined : { href: "/", label: "Operations Hub" }}
+      title={club === "poulsbo" ? "Poulsbo Club Rating" : "PBK Club Rating"}
       description="Manage player evaluations, rating sessions, and Club Rating reliability."
     >
       <div className="mx-auto max-w-6xl space-y-8">

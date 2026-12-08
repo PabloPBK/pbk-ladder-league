@@ -1,16 +1,15 @@
 
 import { NextResponse } from "next/server";
 
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 
 export async function GET() {
   try {
-    await requireStaffUser();
+    const { db } = await requireClubRatingWorkspace("view");
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await db
       .from("club_rating_player_progress")
       .select(
         "player_id, full_name, club_rating, rating_status, games_needed, games_completed, games_remaining"
@@ -30,7 +29,7 @@ export async function GET() {
     }
 
     const { data: deadlines, error: deadlineError } =
-      await supabaseAdmin
+      await db
         .from("club_rating_players")
         .select("id, period_deadline");
 

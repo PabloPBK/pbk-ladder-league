@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const runtime = "nodejs";
 
@@ -17,13 +16,13 @@ type GameRow = {
 
 export async function GET(_request: Request, context: RouteContext) {
   try {
-    await requireStaffUser();
+    const { db } = await requireClubRatingWorkspace("view");
     const { id } = await context.params;
     if (!UUID_PATTERN.test(id)) {
       return NextResponse.json({ error: "Invalid session ID." }, { status: 400 });
     }
 
-    const { data: session, error: sessionError } = await supabaseAdmin
+    const { data: session, error: sessionError } = await db
       .from("club_rating_sessions")
       .select("id")
       .eq("id", id)
@@ -33,7 +32,7 @@ export async function GET(_request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Session not found." }, { status: 404 });
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await db
       .from("club_rating_games")
       .select("video_id, game_number, club_rating_player_id, rating_after")
       .eq("session_id", id)
