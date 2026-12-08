@@ -1,13 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
+import { staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
 import { readMyStaffModulePermissions } from "@/lib/server/staff-module-access";
 import { ModuleChecks } from "./ModuleChecks";
 
 export const dynamic = "force-dynamic";
 
 export default async function StaffAccessCheckPage() {
-  if (!staffLifecycleEnabled()) notFound();
+  if (!staffSandboxEnabled()) notFound();
   let permissions;
   try {
     permissions = await readMyStaffModulePermissions();

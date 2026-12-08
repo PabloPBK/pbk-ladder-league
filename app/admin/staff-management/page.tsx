@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { listStaffDirectory } from "@/lib/server/staff-management";
-import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
+import { staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { AccountActions } from "./AccountActions";
 import Link from "next/link";
@@ -45,14 +45,16 @@ export default async function StaffManagementPage() {
       <div className="mx-auto max-w-7xl space-y-6">
         {accountActionsEnabled ? <AccountActions /> : (
           <p role="status" className="rounded-xl border border-pbk-line bg-pbk-panel p-4 text-sm text-pbk-muted">
-            Account changes require the isolated test database.
+            Staff account changes are unavailable.
           </p>
         )}
         {accountActionsEnabled && (
           <>
-            <Link href="/staff-access-check" className="text-sm font-semibold text-pbk-blue-light hover:underline">
-              Preview module access checks →
-            </Link>
+            {staffSandboxEnabled() && (
+              <Link href="/staff-access-check" className="text-sm font-semibold text-pbk-blue-light hover:underline">
+                Preview module access checks →
+              </Link>
+            )}
             <RoleEditor entries={entries} profiles={profiles} templates={templates} />
           </>
         )}

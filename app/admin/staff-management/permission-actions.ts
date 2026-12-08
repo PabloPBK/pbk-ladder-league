@@ -14,7 +14,7 @@ export async function saveStaffModulePermissions(_previous: StaffActionResult, f
   } catch {
     return { error: "Owner access is required." };
   }
-  if (!staffLifecycleEnabled()) return { error: "Permission changes require the isolated sandbox." };
+  if (!staffLifecycleEnabled()) return { error: "Permission changes are unavailable." };
   const target = form.get("target");
   const role = form.get("role");
   const revision = form.get("revision");

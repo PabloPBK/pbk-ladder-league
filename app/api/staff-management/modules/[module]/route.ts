@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
+import { staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
 import { isStaffModule, permitsStaffOperation } from "@/lib/data/staff-module-access";
 import { readMyStaffModulePermissions } from "@/lib/server/staff-module-access";
 
 type Context = { params: Promise<{ module: string }> };
 async function check({ params }: Context, required: "view" | "operate" | "manage") {
   const options = { headers: { "Cache-Control": "private, no-store" } };
-  if (!staffLifecycleEnabled()) return new NextResponse(null, { ...options, status: 404 });
+  if (!staffSandboxEnabled()) return new NextResponse(null, { ...options, status: 404 });
   const { module } = await params;
   if (!isStaffModule(module)) return new NextResponse(null, { ...options, status: 404 });
   try {
