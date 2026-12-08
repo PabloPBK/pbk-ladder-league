@@ -70,6 +70,7 @@ export async function manageStaffAccount(_previous: StaffActionResult, form: For
       await auditEmail(actor.id, account.email, account.id, "reset_requested");
       const reset = await emailClient.auth.resetPasswordForEmail(account.email, { redirectTo });
       await auditEmail(actor.id, account.email, account.id, reset.error ? "reset_failed" : "reset_sent");
+      revalidatePath("/admin/staff-management");
       return reset.error ? { error: "The password reset could not be sent." } : { message: "Password reset email requested." };
     }
 
