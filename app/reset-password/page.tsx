@@ -56,11 +56,11 @@ export default function ResetPasswordPage() {
           if (exchangeError) throw exchangeError;
 
           if (active) setRecoveryReady(true);
-        } else if (tokenHash && type === "recovery") {
+        } else if (tokenHash && (type === "recovery" || type === "invite")) {
           const { error: verifyError } =
             await supabase.auth.verifyOtp({
               token_hash: tokenHash,
-              type: "recovery",
+              type,
             });
 
           if (verifyError) throw verifyError;
@@ -68,7 +68,7 @@ export default function ResetPasswordPage() {
           if (active) setRecoveryReady(true);
         } else if (
           hashParams.has("access_token") &&
-          hashParams.get("type") === "recovery"
+          ["recovery", "invite"].includes(hashParams.get("type") ?? "")
         ) {
           const accessToken = hashParams.get("access_token")!;
           const refreshToken = hashParams.get("refresh_token");

@@ -29,6 +29,7 @@ export function buildStaffDirectory(
   revenueAdmins: ReadonlySet<string>,
   ownerId: string,
   now: number,
+  suspendedIds: ReadonlySet<string> = new Set(),
 ): StaffDirectoryEntry[] {
   const accountById = new Map(accounts.map((account) => [account.id, account]));
   return staff.map(({ user_id, created_at }): StaffDirectoryEntry => {
@@ -43,6 +44,7 @@ export function buildStaffDirectory(
       else if (account.email_confirmed_at || account.last_sign_in_at) status = "Active";
       else status = account.invited_at ? "Invited" : "Unconfirmed";
     }
+    if (suspendedIds.has(user_id)) status = "Suspended";
     const permissions = [frontDesk ? "League workspace" : "Staff workspace"];
     if (facilityAdmins.has(user_id)) permissions.push("Facility Operations admin grant");
     if (revenueAdmins.has(user_id)) permissions.push("League Revenue admin grant");

@@ -1,6 +1,7 @@
 
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function requireStaffUser() {
@@ -13,6 +14,11 @@ export async function requireStaffUser() {
 
   if (error || !user) {
     throw new Error("AUTH_REQUIRED");
+  }
+
+  if (staffLifecycleEnabled()) {
+    const { data: suspended, error: suspensionError } = await supabase.rpc("current_staff_account_suspended");
+    if (suspensionError || suspended !== false) throw new Error("STAFF_ACCESS_DENIED");
   }
 
   const { data: staff, error: staffError } =

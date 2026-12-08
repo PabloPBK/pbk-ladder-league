@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
+import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-login";
 
 export async function proxy(request: NextRequest) {
@@ -53,6 +54,17 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/walking") ||
     pathname.startsWith("/setup") ||
     pathname === "/leagues";
+
+  if (user && staffLifecycleEnabled() && (protectedRoute || pathname.startsWith("/api/") || pathname === "/login" || pathname === "/")) {
+    const { data: suspended, error } = await supabase.rpc("current_staff_account_suspended");
+    // A missing account-status check cannot be treated as an active account.
+    if (error || suspended !== false) {
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json({ error: "Staff access is unavailable." }, { status: 403 });
+      }
+      return NextResponse.redirect(new URL("/staff-access-unavailable", request.url));
+    }
+  }
 
   if (protectedRoute && !user) {
     const loginUrl =

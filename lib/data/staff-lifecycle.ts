@@ -1,0 +1,18 @@
+export const staffAccountActions = ["invite", "grant", "reset", "suspend", "reactivate"] as const;
+export type StaffAccountAction = typeof staffAccountActions[number];
+export type StaffActionResult = { error?: string; message?: string };
+
+export function staffLifecycleEnabled() {
+  const projectRef = process.env.PBK_STAFF_LIFECYCLE_SANDBOX_REF;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  return process.env.VERCEL_ENV === "preview" && projectRef === "ohogcplqxugofigqywku" &&
+    url === `https://${projectRef}.supabase.co`;
+}
+
+export function readStaffAction(form: FormData) {
+  const action = form.get("action");
+  const email = form.get("email");
+  if (typeof action !== "string" || !staffAccountActions.includes(action as StaffAccountAction)) return null;
+  if (typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return null;
+  return { action: action as StaffAccountAction, email: email.trim().toLowerCase() };
+}

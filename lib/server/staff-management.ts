@@ -1,5 +1,6 @@
 import "server-only";
 
+import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { buildStaffDirectory } from "@/lib/data/staff-directory";
 import { isFrontDesk } from "@/lib/data/operations-role";
 import { requireStaffUser } from "@/lib/server/require-auth";
@@ -23,6 +24,9 @@ export async function listStaffDirectory() {
   if (facilityAdmins.error) throw facilityAdmins.error;
   if (revenueAdmins.error) throw revenueAdmins.error;
   const members = staff.data ?? [];
+  const suspended = staffLifecycleEnabled() ? await supabaseAdmin.from("staff_account_suspensions").select("user_id") : null;
+  if (suspended?.error) throw suspended.error;
+  const suspendedIds = new Set((suspended?.data ?? []).map(({ user_id }) => user_id));
   const matchedAccounts = await Promise.all(members.map(async ({ user_id }) => {
     const { data, error } = await supabaseAdmin.auth.admin.getUserById(user_id);
     if (error && error.status !== 404 && error.code !== "user_not_found") throw error;
@@ -32,6 +36,6 @@ export async function listStaffDirectory() {
     matchedAccounts.filter((account) => account !== null), members,
     new Set((facilityAdmins.data ?? []).map(({ user_id }) => user_id)),
     new Set((revenueAdmins.data ?? []).map(({ user_id }) => user_id)),
-    owner.id, Date.now(),
+    owner.id, Date.now(), suspendedIds,
   );
 }
