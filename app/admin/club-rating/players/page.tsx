@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { countOverdueClubRatings, isClubRatingOverdue, type PodPlayRenewalTask } from "@/lib/data/club-rating-overdue";
 
 type Player = {
   player_id: string;
@@ -15,33 +16,13 @@ type Player = {
   period_deadline: string | null;
 };
 
-function isPastDeadline(deadline: string | null): boolean {
-  if (!deadline) return false;
-
-  const today = new Date();
-  const localToday = [
-    today.getFullYear(),
-    String(today.getMonth() + 1).padStart(2, "0"),
-    String(today.getDate()).padStart(2, "0"),
-  ].join("-");
-
-  return deadline.slice(0, 10) < localToday;
-}
-
 function isQualified(player: Player): boolean {
   return player.rating_status?.toLowerCase() === "qualified";
 }
 
-function isOverdue(player: Player): boolean {
-  return (
-    isQualified(player) &&
-    (player.games_remaining ?? 0) > 0 &&
-    isPastDeadline(player.period_deadline)
-  );
-}
-
 export default function ClubRatingPlayersPage() {
   const [players, setPlayers] = useState<Player[]>([]);
+  const [tasks, setTasks] = useState<PodPlayRenewalTask[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -70,7 +51,16 @@ export default function ClubRatingPlayersPage() {
       }
     }
 
+    const controller = new AbortController();
+    void fetch("/api/club-rating/podplay-tasks", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((result) => {
+        if (!controller.signal.aborted && Array.isArray(result?.tasks)) setTasks(result.tasks);
+      })
+      .catch(() => {});
+
     void loadPlayers();
+    return () => controller.abort();
   }, []);
 
   const stats = useMemo(() => {
@@ -78,9 +68,9 @@ export default function ClubRatingPlayersPage() {
       total: players.length,
       qualified: players.filter(isQualified).length,
       provisional: players.filter((p) => !isQualified(p)).length,
-      overdue: players.filter(isOverdue).length,
+      overdue: tasks ? countOverdueClubRatings(players, tasks) : null,
     };
-  }, [players]);
+  }, [players, tasks]);
 
   const filteredPlayers = useMemo(() => {
     return players.filter((player) =>
@@ -174,15 +164,17 @@ export default function ClubRatingPlayersPage() {
                 className="block rounded-2xl border border-red-900 bg-zinc-900 p-5 transition hover:border-red-500 hover:bg-zinc-800"
               >
                 <p className="text-sm text-zinc-400">
-                  Overdue Renewals
+                  Awaiting PodPlay Removal
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-red-400">
-                  {stats.overdue}
+                  {stats.overdue?.awaitingRemoval ?? "—"}
                 </p>
 
                 <p className="mt-2 text-xs text-red-300">
-                  View overdue players →
+                  {stats.overdue
+                    ? `${stats.overdue.removed} overdue and already removed · View renewals →`
+                    : "View renewals →"}
                 </p>
               </Link>
             </div>
@@ -210,7 +202,7 @@ export default function ClubRatingPlayersPage() {
                 <div className="grid gap-4 md:grid-cols-2">
                   {filteredPlayers.map((player) => {
                     const qualified = isQualified(player);
-                    const overdue = isOverdue(player);
+                    const overdue = isClubRatingOverdue(player);
                     const required = qualified ? 6 : 12;
                     const remaining = Math.max(
                       0,

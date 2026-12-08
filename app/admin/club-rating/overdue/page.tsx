@@ -3,6 +3,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import {
+  isClubRatingOverdue as isOverdue,
+  localCalendarDate as todayLocal,
+  playersWithPodPlayRatingsRemoved,
+  type PodPlayRenewalTask,
+} from "@/lib/data/club-rating-overdue";
 
 type Player = {
   player_id: string;
@@ -13,33 +19,7 @@ type Player = {
   period_deadline: string | null;
 };
 
-type PodPlayTask = {
-  id: string;
-  club_rating_player_id: string;
-  action_type: string;
-  status: string;
-  created_at: string;
-  completed_at: string | null;
-};
-
-function todayLocal(): string {
-  const now = new Date();
-
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-    String(now.getDate()).padStart(2, "0"),
-  ].join("-");
-}
-
-function isOverdue(player: Player): boolean {
-  return (
-    player.rating_status?.toLowerCase() === "qualified" &&
-    (player.games_remaining ?? 0) > 0 &&
-    !!player.period_deadline &&
-    player.period_deadline.slice(0, 10) < todayLocal()
-  );
-}
+type PodPlayTask = PodPlayRenewalTask & { id: string; created_at: string };
 
 function daysOverdue(deadline: string): number {
   const start = Date.parse(`${deadline.slice(0, 10)}T00:00:00Z`);
@@ -80,12 +60,6 @@ function isRequalificationEligible(player: Player): boolean {
 }
 
 function getTaskState(tasks: PodPlayTask[]) {
-  const completed = tasks
-    .filter((task) => task.status === "completed")
-    .sort((a, b) =>
-      (b.completed_at ?? "").localeCompare(a.completed_at ?? "")
-    );
-
   const removalPending = tasks.find(
     (task) =>
       task.action_type === "rating_removal" &&
@@ -98,7 +72,7 @@ function getTaskState(tasks: PodPlayTask[]) {
       task.status === "pending"
   );
 
-  const removed = completed[0]?.action_type === "rating_removal";
+  const removed = playersWithPodPlayRatingsRemoved(tasks).size > 0;
 
   return {
     removalPending,
@@ -161,7 +135,7 @@ export default function ClubRatingOverduePage() {
   }, [loadData]);
 
   const overduePlayers = useMemo(() => {
-    return players.filter(isOverdue).map((player) => ({
+    return players.filter((player) => isOverdue(player)).map((player) => ({
       player,
       state: getTaskState(
         tasks.filter((task) => task.club_rating_player_id === player.player_id)
