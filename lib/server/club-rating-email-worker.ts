@@ -29,24 +29,28 @@ const STAFF_NOTIFICATION_TYPES = new Set([
   "podplay_update",
 ]);
 
-export async function processClubRatingEmailQueue():
+export async function processClubRatingEmailQueue(scope: "all" | "renewals" = "all"):
   Promise<WorkerResult> {
+  const renewalOnly = scope === "renewals";
   const result: WorkerResult = {
-    enabled: SENDING_ENABLED,
+    enabled: renewalOnly || SENDING_ENABLED,
     checked: 0,
     sent: 0,
     failed: 0,
     skipped: 0,
   };
 
-  if (!SENDING_ENABLED) {
+  if (!result.enabled) {
     return result;
   }
 
-  const { data: pending, error } = await supabaseAdmin
+  const queue = supabaseAdmin
     .from("club_rating_notifications")
     .select("id")
-    .eq("delivery_status", "pending")
+    .eq("delivery_status", "pending");
+  if (renewalOnly) queue.eq("automatic_renewal_delivery", true);
+
+  const { data: pending, error } = await queue
     .order("created_at", { ascending: true })
     .limit(MAX_PER_RUN);
 
@@ -90,7 +94,7 @@ export async function processClubRatingEmailQueue():
         await supabaseAdmin
           .from("club_rating_notifications")
           .select(
-            "notification_type, club_rating_player_id, delivery_status"
+            "notification_type, club_rating_player_id, delivery_status, message_body, automatic_renewal_delivery"
           )
           .eq("id", notification.id)
           .single();
@@ -102,11 +106,12 @@ export async function processClubRatingEmailQueue():
         );
       }
 
-      if (details.delivery_status !== "sending") {
+      if (details.delivery_status !== "sending" || (renewalOnly && !details.automatic_renewal_delivery)) {
         result.skipped++;
         continue;
       }
 
+      let messageBody = details.message_body;
       const isStaffNotification =
         STAFF_NOTIFICATION_TYPES.has(
           details.notification_type
@@ -123,7 +128,7 @@ export async function processClubRatingEmailQueue():
         const { data: player, error: playerError } =
           await supabaseAdmin
             .from("club_rating_players")
-            .select("email_opted_out, email")
+            .select("email_opted_out, email, period_deadline")
             .eq("id", details.club_rating_player_id)
             .single();
 
@@ -143,7 +148,8 @@ export async function processClubRatingEmailQueue():
               .trim()
               .toLowerCase();
 
-        if (player.email_opted_out || !emailMatches) {
+        const missingDeadline = renewalOnly && !player.period_deadline;
+        if (player.email_opted_out || !emailMatches || missingDeadline) {
           const { data: cancelled, error: cancelError } =
             await supabaseAdmin
               .from("club_rating_notifications")
@@ -151,7 +157,9 @@ export async function processClubRatingEmailQueue():
                 delivery_status: "cancelled",
                 last_error: player.email_opted_out
                   ? "Player opted out of email notifications."
-                  : "Player email address changed.",
+                  : !emailMatches
+                    ? "Player email address changed."
+                    : "Player renewal deadline is unavailable.",
               })
               .eq("id", notification.id)
               .eq("delivery_status", "sending")
@@ -168,12 +176,19 @@ export async function processClubRatingEmailQueue():
           result.skipped++;
           continue;
         }
+
+        if (renewalOnly && player.period_deadline) {
+          messageBody = messageBody.replace(
+            /(next (?:mandatory renewal|renewal deadline): |next renewal deadline is )\d{4}-\d{2}-\d{2}/gi,
+            (_match: string, label: string) => label + player.period_deadline,
+          );
+        }
       }
 
       const messageId = await sendPB101Email({
         to: notification.recipient_email,
         subject: notification.subject,
-        text: notification.message_body,
+        text: messageBody,
       });
 
       const { data: updated, error: sentError } =
@@ -181,6 +196,7 @@ export async function processClubRatingEmailQueue():
           .from("club_rating_notifications")
           .update({
             delivery_status: "sent",
+            message_body: messageBody,
             gmail_message_id: messageId,
             sent_at: new Date().toISOString(),
             last_error: null,

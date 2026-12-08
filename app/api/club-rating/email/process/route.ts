@@ -36,7 +36,9 @@ export async function GET(request: NextRequest) {
 
   try {
     const result =
-      await processClubRatingEmailQueue();
+      await processClubRatingEmailQueue(
+        request.nextUrl.searchParams.get("scope") === "renewals" ? "renewals" : "all"
+      );
 
     return NextResponse.json({
       success: true,
