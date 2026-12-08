@@ -1,13 +1,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaffUser } from "@/lib/server/require-auth";
-import { supabaseAdmin } from "@/lib/supabase-admin";
+import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 
 export async function GET() {
   try {
-    await requireStaffUser();
+    const tournamentDb = await staffTournamentClient();
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await tournamentDb
       .from("tournament_facilities")
       .select("id, name, address, city, state, website_url, court_count")
       .order("name");
@@ -28,7 +27,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    await requireStaffUser();
+    const tournamentDb = await staffTournamentClient("manage");
 
     const body = await request.json();
 
@@ -76,7 +75,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await tournamentDb
       .from("tournament_facilities")
       .insert({
         name,
@@ -89,6 +88,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
+      if (error.code === "42501") return NextResponse.json({ error: "Only the owner can add a tournament venue." }, { status: 403 });
       if (error.code === "23505") {
         return NextResponse.json(
           { error: "A facility with this name already exists." },

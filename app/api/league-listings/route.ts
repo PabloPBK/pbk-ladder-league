@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { readLeagueListing } from "@/lib/data/league-listings";
 import { requireStaffUser } from "@/lib/server/require-auth";
+import { staffListingFacilityIds } from "@/lib/server/league-listings";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function POST(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffUser({ modules: ["publishing"], level: "manage" }, "lynnwood");
   } catch (error) {
     if (error instanceof Error && error.message === "AUTH_REQUIRED") {
       return NextResponse.json({ error: "Sign in as staff to save a league." }, { status: 401 });
@@ -24,6 +25,10 @@ export async function POST(request: Request) {
   }
   const { id, version, listing } = input;
   try {
+    const facilityIds = await staffListingFacilityIds(true);
+    if (facilityIds && !facilityIds.includes(listing.facility_id)) {
+      return NextResponse.json({ error: "You cannot save a league listing for that facility." }, { status: 403 });
+    }
     if (listing.season_id) {
       const { data: season, error } = await supabaseAdmin.from("seasons").select("league_id")
         .eq("id", listing.season_id).maybeSingle();
@@ -35,9 +40,10 @@ export async function POST(request: Request) {
     }
 
     const query = supabaseAdmin.from("league_listings");
-    const write = id
+    let write = id
       ? query.update({ ...listing, updated_at: new Date().toISOString() }).eq("id", id).eq("updated_at", version)
       : query.insert(listing);
+    if (id && facilityIds) write = write.in("facility_id", facilityIds);
     const { data, error } = await write.select("id, status, facility_id").maybeSingle();
     if (error) {
       if (error.code === "23503") {

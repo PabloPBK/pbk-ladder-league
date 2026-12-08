@@ -63,6 +63,9 @@ export function staffRouteRule(path: string, method: string): StaffRouteRule | n
   if (/^\/admin\/revenue(?:\/|$)|^\/api\/league-revenue(?:\/|$)|^\/api\/(?:events|seasons)\/[^/]+\/revenue$/.test(path)) {
     return { modules: ["revenue"], level: ordinary };
   }
+  if (path === "/admin/events/tournaments/new" || /^\/admin\/events\/tournaments\/[^/]+\/edit$/.test(path)) {
+    return { modules: ["publishing"], level: "manage" };
+  }
   if (/^\/admin\/events(?:\/|$)|^\/api\/(?:tournaments|tournament-facilities|league-listings)(?:\/|$)/.test(path)) {
     return { modules: ["publishing"], level: management };
   }

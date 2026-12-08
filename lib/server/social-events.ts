@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 const publicFields = "id,title,event_date,start_time,location,description,registration_url,image_path,image_alt";
 
 export async function requireSocialEventsStaff(level: "view" | "manage" = "view") {
-  const user = await requireStaffUser({ modules: ["publishing"], level });
+  const user = await requireStaffUser({ modules: ["publishing"], level }, "lynnwood");
   if (isFrontDesk(user)) throw new Error("STAFF_ACCESS_DENIED");
 }
 

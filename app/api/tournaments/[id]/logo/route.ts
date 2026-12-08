@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await requireStaffUser();
+    const tournamentDb = await staffTournamentClient("manage");
     const { id } = await params;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
       return NextResponse.json({ error: "Invalid tournament ID." }, { status: 400 });
     }
-    const { data: tournament, error: lookupError } = await supabaseAdmin
+    const { data: tournament, error: lookupError } = await tournamentDb
       .from("tournaments").select("id").eq("id", id).maybeSingle();
     if (lookupError) throw lookupError;
     if (!tournament) return NextResponse.json({ error: "Tournament not found." }, { status: 404 });
@@ -33,11 +33,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .upload(path, bytes, { contentType: file.type, upsert: false, cacheControl: "3600" });
     if (uploadError) throw uploadError;
     const { data: urlData } = supabaseAdmin.storage.from("tournament-logos").getPublicUrl(path);
-    const { error: updateError } = await supabaseAdmin.from("tournaments")
-      .update({ logo_url: urlData.publicUrl, updated_at: new Date().toISOString() }).eq("id", id);
-    if (updateError) {
+    const { data: updated, error: updateError } = await tournamentDb.from("tournaments")
+      .update({ logo_url: urlData.publicUrl, updated_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle();
+    if (updateError || !updated) {
       await supabaseAdmin.storage.from("tournament-logos").remove([path]);
-      throw updateError;
+      if (updateError) throw updateError;
+      return NextResponse.json({ error: "Tournament not found." }, { status: 404 });
     }
     return NextResponse.json({ success: true, logo_url: urlData.publicUrl }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {

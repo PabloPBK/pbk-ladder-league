@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { listStaffDirectory } from "@/lib/server/staff-management";
 import { staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
+import { staffFacilities, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { AccountActions } from "./AccountActions";
 import Link from "next/link";
@@ -24,6 +25,23 @@ export default async function StaffManagementPage() {
   }
 
   const accountActionsEnabled = staffLifecycleEnabled();
+  const locations = staffFacilitiesEnabled()
+    ? await supabaseAdmin.from("staff_facility_assignments").select("user_id,facility_code")
+      .overrideTypes<Array<{ user_id: string; facility_code: StaffFacility }>, { merge: false }>()
+    : null;
+  if (locations?.error) throw locations.error;
+  const facilityAssignments = locations ? {} as Record<string, StaffFacility[]> : undefined;
+  if (facilityAssignments) {
+    for (const assignment of locations?.data ?? []) {
+      (facilityAssignments[assignment.user_id] ??= []).push(assignment.facility_code);
+    }
+    entries = entries.map((entry) => ({
+      ...entry,
+      facilityAccess: entry.role === "Owner / Super Admin" ? "All facilities"
+        : staffFacilities.filter(({ code }) => facilityAssignments[entry.id]?.includes(code))
+          .map(({ label }) => label).join(" · ") || "Unassigned",
+    }));
+  }
   const audit = accountActionsEnabled ? await supabaseAdmin.from("staff_account_audit")
     .select("id,target_email,action,created_at").order("id", { ascending: false }).limit(20) : null;
   if (audit?.error) throw audit.error;
@@ -55,7 +73,7 @@ export default async function StaffManagementPage() {
                 Preview module access checks →
               </Link>
             )}
-            <RoleEditor entries={entries} profiles={profiles} templates={templates} />
+            <RoleEditor entries={entries} profiles={profiles} templates={templates} facilityAssignments={facilityAssignments} />
           </>
         )}
         <StaffDirectory entries={entries} roleLabels={accountActionsEnabled ? roleLabels : undefined} />

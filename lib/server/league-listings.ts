@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { LeagueListing, ListingFacility } from "@/lib/data/league-listings";
+import { staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
+import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 const fields = "id, name, facility_id, league_id, season_id, description, format, skill_level, dupr_rated, start_date, end_date, registration_url, registration_sessions, logo_url, pricing, status, registration_status, show_daily_standings, show_season_standings, show_player_stats, show_history, updated_at";
@@ -12,7 +14,17 @@ export async function getListingFacilities(): Promise<ListingFacility[]> {
   return data;
 }
 
-export async function getLeagueListings({ published, facilityId }: { published: boolean; facilityId?: string }) {
+export async function staffListingFacilityIds(manage = false): Promise<string[] | undefined> {
+  if (!staffFacilitiesEnabled()) return undefined;
+  const db = await staffTournamentClient(manage ? "manage" : "view");
+  const { data, error } = await db.from("tournament_facilities").select("id");
+  if (error) throw error;
+  return data.map(({ id }) => id);
+}
+
+export async function getLeagueListings({ published, facilityId, facilityIds }:
+  { published: boolean; facilityId?: string; facilityIds?: string[] }) {
+  if (facilityIds?.length === 0) return [];
   const rows: LeagueListing[] = [];
   const pageSize = 200;
   for (let offset = 0; ; offset += pageSize) {
@@ -20,6 +32,7 @@ export async function getLeagueListings({ published, facilityId }: { published: 
       .order("start_date").order("id").range(offset, offset + pageSize - 1);
     if (published) query = query.eq("status", "published");
     if (facilityId) query = query.eq("facility_id", facilityId);
+    if (facilityIds) query = query.in("facility_id", facilityIds);
     const { data, error } = await query;
     if (error) throw error;
     rows.push(...data as LeagueListing[]);

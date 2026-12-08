@@ -6,6 +6,8 @@ import {
   type StaffRoleProfile, type StaffRoleTemplate,
 } from "@/lib/data/staff-module-access";
 import type { StaffDirectoryEntry } from "@/lib/data/staff-directory";
+import type { StaffFacility } from "@/lib/data/staff-facilities";
+import { FacilityAssignmentForm } from "./FacilityAssignmentForm";
 import { saveStaffModulePermissions } from "./permission-actions";
 
 const selectClass = "min-h-11 w-full rounded-lg border border-pbk-line bg-pbk-background px-3 text-white";
@@ -56,8 +58,9 @@ function EmployeePermissions({ entry, profile, templates }: {
   );
 }
 
-export function RoleEditor({ entries, profiles, templates }: {
+export function RoleEditor({ entries, profiles, templates, facilityAssignments }: {
   entries: StaffDirectoryEntry[]; profiles: StaffRoleProfile[]; templates: StaffRoleTemplate[];
+  facilityAssignments?: Record<string, StaffFacility[]>;
 }) {
   const [target, setTarget] = useState("");
   const eligible = entries.filter((entry) => entry.role !== "Owner / Super Admin" && entry.status !== "Account unavailable");
@@ -75,6 +78,9 @@ export function RoleEditor({ entries, profiles, templates }: {
       </label>
       {selected && <EmployeePermissions key={target} entry={selected}
         profile={profiles.find(({ user_id }) => user_id === target)} templates={templates} />}
+      {selected && facilityAssignments && (
+        <FacilityAssignmentForm key={target} target={target} assigned={facilityAssignments[target] ?? []} />
+      )}
     </section>
   );
 }

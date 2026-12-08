@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { leagueDate } from "@/lib/data/league-listings";
-import { getLeagueListings, getListingFacilities, getListingSeasonOptions } from "@/lib/server/league-listings";
+import { getLeagueListings, getListingFacilities, getListingSeasonOptions, staffListingFacilityIds } from "@/lib/server/league-listings";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import LeagueListingForm from "./LeagueListingForm";
 
@@ -12,16 +12,18 @@ const publicLeagues = "https://zz2-pickleball.vercel.app/leagues";
 
 export default async function LeagueEditor({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   try {
-    await requireStaffUser();
+    await requireStaffUser({ modules: ["publishing"], level: "view" }, "lynnwood");
   } catch (error) {
     if (error instanceof Error && error.message === "AUTH_REQUIRED") redirect("/login?next=" + here);
     if (error instanceof Error && error.message === "STAFF_ACCESS_DENIED") notFound();
     throw error;
   }
   const { edit } = await searchParams;
-  const [listings, facilities, { leagues, seasons }] = await Promise.all([
-    getLeagueListings({ published: false }), getListingFacilities(), getListingSeasonOptions(),
+  const facilityIds = await staffListingFacilityIds();
+  const [listings, allFacilities, { leagues, seasons }] = await Promise.all([
+    getLeagueListings({ published: false, facilityIds }), getListingFacilities(), getListingSeasonOptions(),
   ]);
+  const facilities = facilityIds ? allFacilities.filter(({ id }) => facilityIds.includes(id)) : allFacilities;
   const selected = listings.find((listing) => listing.id === edit);
   if (edit && !selected) notFound();
   const names = new Map(facilities.map((facility) => [facility.id, facility.name]));

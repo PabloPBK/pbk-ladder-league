@@ -2,11 +2,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
+import { staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
 import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
 import type { StaffRouteRule } from "@/lib/data/staff-route-access";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-export async function requireStaffUser(rule?: StaffRouteRule) {
+export async function requireStaffUser(rule?: StaffRouteRule, facility?: StaffFacility) {
   const supabase = await createClient();
 
   const {
@@ -21,7 +22,9 @@ export async function requireStaffUser(rule?: StaffRouteRule) {
   if (staffLifecycleEnabled()) {
     const { data, error } = await supabase.rpc("current_staff_access_context");
     const context = data as StaffAccessContext | null;
-    if (error || !context?.staff || context.suspended || (rule && !canUseStaffRoute(context, rule))) {
+    const requiredFacility = facility ?? (rule?.modules.includes("publishing") ? undefined : rule ? "lynnwood" : undefined);
+    if (error || !context?.staff || context.suspended || (rule && !canUseStaffRoute(context, rule)) ||
+        (staffFacilitiesEnabled() && requiredFacility && !context.owner && !context.facilities?.includes(requiredFacility))) {
       throw new Error("STAFF_ACCESS_DENIED");
     }
     return user;

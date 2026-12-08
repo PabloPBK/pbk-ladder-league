@@ -2,6 +2,8 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
 import { NavIcon } from "@/components/navigation/programs";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
@@ -75,6 +77,32 @@ const dailyTasks = [
 
 export default function Home() {
   const frontDesk = useFrontDesk();
+  const [facilityScope, setFacilityScope] = useState<StaffAccessContext | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/staff-management/session", { cache: "no-store", signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((session) => {
+        if (session?.facilityAccessEnabled && !controller.signal.aborted) setFacilityScope(session.context);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  const limited = facilityScope && !facilityScope.owner && !facilityScope.facilities?.includes("lynnwood");
+  const forPoulsbo = limited && facilityScope.facilities?.includes("poulsbo");
+  const hasTournaments = forPoulsbo && frontDesk !== true &&
+    canUseStaffRoute(facilityScope, { modules: ["publishing"], level: "view" });
+  const visibleDepartments = limited
+    ? hasTournaments ? [{
+        title: "Poulsbo Tournaments",
+        description: "Find and manage tournaments at Pickleball Kingdom Poulsbo.",
+        icon: "trophy",
+        href: "/admin/events/tournaments",
+        color: "border-yellow-500/40",
+      }] : []
+    : frontDesk === false ? departments : departments.slice(0, 1);
   return (
     <AppLayout
       title="PBK Northwest"
@@ -91,11 +119,13 @@ export default function Home() {
           </h2>
 
           <p className="mt-2 text-sm text-zinc-400">
-            {frontDesk ? "Open Leagues to run a session." : "Select a department to access your tools."}
+            {limited && !visibleDepartments.length
+              ? "Ask the Operations Hub owner to verify your facility and module access."
+              : frontDesk ? "Open Leagues to run a session." : "Select a department to access your tools."}
           </p>
         </section>
 
-        {frontDesk === false && (
+        {frontDesk === false && !limited && (
           <section aria-labelledby="daily-tasks" className="space-y-3">
             <h2 id="daily-tasks" className="text-lg font-bold">Common tasks</h2>
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -112,10 +142,10 @@ export default function Home() {
           </section>
         )}
 
-        <section aria-labelledby="departments" className="space-y-3">
+        {visibleDepartments.length > 0 && <section aria-labelledby="departments" className="space-y-3">
           <h2 id="departments" className="text-lg font-bold">Departments</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {(frontDesk === false ? departments : departments.slice(0, 1)).map((department) => (
+            {visibleDepartments.map((department) => (
               <Link key={department.href} href={department.href} prefetch={false}
                 className={`group flex min-h-[130px] flex-col rounded-xl border ${department.color} bg-zinc-900/70 p-4 transition hover:bg-zinc-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold`}>
                 <span className="text-pbk-muted"><NavIcon name={department.icon} /></span>
@@ -124,7 +154,7 @@ export default function Home() {
               </Link>
             ))}
           </div>
-        </section>
+        </section>}
       </div>
     </AppLayout>
   );

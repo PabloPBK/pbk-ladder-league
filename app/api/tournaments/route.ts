@@ -1,12 +1,13 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { readStaffAccessContext } from "@/lib/server/require-auth";
+import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function POST(request: NextRequest) {
   try {
     // Verify the signed-in user is authorized staff.
-    await requireStaffUser();
+    const tournamentDb = await staffTournamentClient("manage");
 
     const body = await request.json();
 
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { data, error } = await supabaseAdmin
+    const { data, error } = await tournamentDb
       .from("tournaments")
       .insert({
         name,
@@ -101,6 +102,10 @@ export async function POST(request: NextRequest) {
       })
       .select("id, name, status")
       .single();
+
+    if (error?.code === "42501") {
+      return NextResponse.json({ error: "You cannot create tournaments for that facility." }, { status: 403 });
+    }
 
     if (error) {
       console.error("Tournament creation failed:", error);
@@ -147,8 +152,8 @@ export async function POST(request: NextRequest) {
 
 export async function GET() {
   try {
-    await requireStaffUser();
-    const { data, error } = await supabaseAdmin
+    const tournamentDb = await staffTournamentClient();
+    const { data, error } = await tournamentDb
       .from("tournaments")
       .select("id, name, status, start_date, end_date, facility_id, tournament_facilities(name, city, state)")
       .order("start_date", { ascending: true });
@@ -172,7 +177,9 @@ export async function GET() {
         })),
       };
     });
-    return NextResponse.json({ tournaments }, { headers: { "Cache-Control": "no-store" } });
+    const access = await readStaffAccessContext();
+    const canManage = !access?.managed || access.permissions?.publishing === "manage";
+    return NextResponse.json({ tournaments, canManage }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "AUTH_REQUIRED") return NextResponse.json({ error: "Please sign in to continue." }, { status: 401 });

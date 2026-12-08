@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
 import { isStaffSandboxModuleProbe, isStaffSandboxPath, staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
+import { canUseFacilityWorkspace, isTournamentWorkspace, staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
 import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
 import { isPublicOrWorkerApi, isStaffAccessUtility, isStaffWorkspace, staffRouteRule } from "@/lib/data/staff-route-access";
 import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-login";
@@ -9,6 +10,7 @@ import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-
 export async function proxy(request: NextRequest) {
   const sandbox = staffSandboxEnabled();
   const enforceModules = staffLifecycleEnabled();
+  const enforceFacilities = enforceModules && staffFacilitiesEnabled();
   const pathname = request.nextUrl.pathname;
   if (sandbox && ["/pbk-logo.png", "/zz2-leagues-qr.png", "/file.svg", "/globe.svg", "/next.svg", "/vercel.svg", "/window.svg"].includes(pathname)) {
     return NextResponse.next();
@@ -93,10 +95,14 @@ export async function proxy(request: NextRequest) {
       const isAdministration = pathname === "/admin/programs/administration" || pathname === "/admin/staff-management";
       if (!isLanding && !canUseStaffRoute(context, staffRouteRule(pathname, request.method)) &&
           !(context.staff && (probe || utility || isAdministration))) return deny(403);
+      if (enforceFacilities && !isLanding && !probe && !isAdministration &&
+          pathname !== "/api/staff-management/session" && pathname !== "/api/staff-management/access" &&
+          !canUseFacilityWorkspace(context, pathname)) return deny(403);
     }
   }
 
-  if (sandbox && !isStaffSandboxPath(pathname, request.method) && !(protectedRoute && !user)) {
+  if (sandbox && !isStaffSandboxPath(pathname, request.method) &&
+      !(enforceFacilities && isTournamentWorkspace(pathname)) && !(protectedRoute && !user)) {
     return new NextResponse("This route is unavailable in the staff sandbox.", { status: 404 });
   }
 
