@@ -38,6 +38,7 @@ const descriptions: Record<string, string> = {
 export default function ProgramPage() {
   const { program } = useParams<{ program: string }>();
   const frontDesk = useFrontDesk();
+  const [showStaffManagement, setShowStaffManagement] = useState(false);
   const [access, setAccess] = useState<{ program: string; allowed: boolean } | null>(null);
 
   useEffect(() => {
@@ -49,6 +50,13 @@ export default function ProgramPage() {
         if (!controller.signal.aborted) setAccess({ program, allowed: response.ok });
       })
       .catch(() => {});
+    if (program === "administration") {
+      fetch("/api/staff-management/access", { cache: "no-store", signal: controller.signal })
+        .then((response) => {
+          if (!controller.signal.aborted) setShowStaffManagement(response.ok);
+        })
+        .catch(() => {});
+    }
     return () => controller.abort();
   }, [frontDesk, program]);
 
@@ -76,6 +84,10 @@ export default function ProgramPage() {
             {links.map(({ href, label, icon }) => (
               <ProgramCard key={href} href={href} title={label} icon={icon} description={descriptions[href]} />
             ))}
+            {program === "administration" && showStaffManagement && (
+              <ProgramCard href="/admin/staff-management" title="Staff & Access Management" icon="users"
+                description="Review staff accounts and their existing access." />
+            )}
             {showRevenue && (
               <ProgramCard href="/admin/revenue" title="Revenue Details" icon="chart" description={descriptions["/admin/revenue"]} />
             )}
