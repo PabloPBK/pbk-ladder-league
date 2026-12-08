@@ -82,7 +82,7 @@ function validDate(value: string): boolean {
 export async function savePB101MembershipDecision(
   request: SaveDecisionRequest
 ): Promise<ActionResult> {
-  await requireStaffUser();
+  await requireStaffUser({ modules: ["pb101"], level: "operate" });
 
   if (!validUUID(request.guestId)) {
     return {
@@ -278,7 +278,7 @@ type CompleteFollowUpRequest = {
 export async function completePB101FollowUp(
   request: CompleteFollowUpRequest
 ): Promise<ActionResult> {
-  await requireStaffUser();
+  await requireStaffUser({ modules: ["pb101"], level: "operate" });
 
   if (!validUUID(request.guestId)) {
     return {

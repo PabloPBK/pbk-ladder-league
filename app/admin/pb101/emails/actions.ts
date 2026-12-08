@@ -16,7 +16,7 @@ function done(notice: string, anchor = ""): never {
 }
 
 export async function checkGmailAction() {
-  await requireStaffUser();
+  await requireStaffUser({ modules: ["pb101"], level: "manage" });
   try {
     await checkPB101Gmail(process.env.VERCEL_ENV === "production");
   } catch {
@@ -26,7 +26,7 @@ export async function checkGmailAction() {
 }
 
 export async function changeAutomationAction(form: FormData) {
-  const user = await requireStaffUser();
+  const user = await requireStaffUser({ modules: ["pb101"], level: "manage" });
   if (process.env.VERCEL_ENV !== "production") done("production-only");
   const mode = form.get("mode");
   if (mode !== "enable" && mode !== "disable") done("action-error");
@@ -41,7 +41,7 @@ export async function changeAutomationAction(form: FormData) {
 }
 
 export async function changeQueueAction(form: FormData) {
-  await requireStaffUser();
+  await requireStaffUser({ modules: ["pb101"], level: "manage" });
   const id = String(form.get("id") ?? "");
   const mode = form.get("mode");
   if (!/^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)) done("action-error", "#queue");
@@ -61,7 +61,7 @@ export async function changeQueueAction(form: FormData) {
 }
 
 export async function saveTemplateAction(_: string | null, form: FormData) {
-  const user = await requireStaffUser();
+  const user = await requireStaffUser({ modules: ["pb101"], level: "manage" });
   const type = String(form.get("type") ?? "");
   if (!isEmailType(type)) return "Choose a PB101+ email template.";
   const copy = { subject: String(form.get("subject") ?? ""), body: String(form.get("body") ?? "") };

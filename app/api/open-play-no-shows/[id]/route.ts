@@ -16,7 +16,7 @@ function validTimestamp(value: unknown): value is string {
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let user;
   try {
-    user = await requireFacilityAdmin();
+    user = await requireFacilityAdmin("open_play", "operate");
   } catch (error) {
     return facilityAdminApiDenial(error);
   }

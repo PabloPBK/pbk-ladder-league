@@ -14,7 +14,7 @@ export async function editPB101Guest(
   formData: FormData
 ): Promise<string> {
   try {
-    await requireStaffUser();
+    await requireStaffUser({ modules: ["pb101"], level: "operate" });
   } catch {
     return "Staff access is required. Sign in again to save changes.";
   }

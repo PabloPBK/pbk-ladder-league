@@ -15,7 +15,7 @@ export async function POST(
 ) {
   try {
     // Only authorized staff can launch TV displays.
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "operate");
 
     const { id } = await context.params;
 

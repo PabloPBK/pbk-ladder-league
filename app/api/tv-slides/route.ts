@@ -83,7 +83,7 @@ async function getNextSortOrder(
 
 export async function POST(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "manage");
 
     const db = getTVDatabase();
     const contentType =
@@ -281,7 +281,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "view");
 
     const presentationId =
       request.nextUrl.searchParams.get("presentation_id");
@@ -349,7 +349,7 @@ export async function GET(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "manage");
 
     const slideId =
       request.nextUrl.searchParams.get("id");

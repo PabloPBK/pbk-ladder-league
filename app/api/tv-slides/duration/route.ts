@@ -34,7 +34,7 @@ function isUUID(value: unknown): value is string {
 
 export async function PATCH(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "manage");
 
     const body = await request.json().catch(() => null);
 

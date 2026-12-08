@@ -27,7 +27,7 @@ function validUUID(value: string): boolean {
 export async function updatePB101Payment(
   request: UpdatePaymentRequest
 ): Promise<ActionResult> {
-  await requireStaffUser();
+  await requireStaffUser({ modules: ["pb101"], level: "operate" });
 
   if (!validUUID(request.attendanceId)) {
     return {

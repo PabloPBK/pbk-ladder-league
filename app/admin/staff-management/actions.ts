@@ -2,12 +2,14 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
-import { readStaffAction, staffLifecycleEnabled, type StaffActionResult } from "@/lib/data/staff-lifecycle";
+import { readStaffAction, staffLifecycleEnabled, staffSandboxEnabled, type StaffActionResult } from "@/lib/data/staff-lifecycle";
+import { OPERATIONS_HUB_ORIGIN } from "@/lib/data/staff-login";
 import { requireStaffManagementOwner } from "@/lib/server/staff-management";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 type Account = { id: string; email: string; staff: boolean };
 function authLink() {
+  if (!staffSandboxEnabled()) return new URL("/reset-password", OPERATIONS_HUB_ORIGIN).href;
   const origin = process.env.PBK_STAFF_LIFECYCLE_LINK_ORIGIN ?? (process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : undefined);
   if (!origin) throw new Error("Preview email links are not configured.");
   const url = new URL(origin);
@@ -31,7 +33,7 @@ export async function manageStaffAccount(_previous: StaffActionResult, form: For
   } catch {
     return { error: "Owner access is required." };
   }
-  if (!staffLifecycleEnabled()) return { error: "Account changes require the isolated test database." };
+  if (!staffLifecycleEnabled()) return { error: "Staff account changes are unavailable." };
   const input = readStaffAction(form);
   if (!input) return { error: "Choose an action and enter a valid email address." };
 

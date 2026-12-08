@@ -86,7 +86,7 @@ async function verifyGuests(
 export async function savePB101Attendance(
   request: AttendanceRequest
 ): Promise<ActionResult> {
-  const user = await requireStaffUser();
+  const user = await requireStaffUser({ modules: ["pb101"], level: "operate" });
 
   if (!validDate(request.date)) {
     return {
@@ -224,7 +224,7 @@ const { data, error } = await supabaseAdmin
 export async function savePB101IndividualActivity(
   request: IndividualActivityRequest
 ): Promise<ActionResult> {
-  const user = await requireStaffUser();
+  const user = await requireStaffUser({ modules: ["pb101"], level: "operate" });
 
   if (!validUUID(request.guestId)) {
     return {

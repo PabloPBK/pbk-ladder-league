@@ -59,7 +59,7 @@ function handleError(error: unknown) {
 // GET: Retrieve all TVs and available presentations.
 export async function GET() {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "view");
 
     const db = getTVDatabase();
 
@@ -98,7 +98,7 @@ export async function GET() {
 // PATCH: Assign a presentation to an existing TV.
 export async function PATCH(request: NextRequest) {
   try {
-    await requireFacilityAdmin();
+    await requireFacilityAdmin("tv", "manage");
 
     const body = await request.json().catch(() => null);
 

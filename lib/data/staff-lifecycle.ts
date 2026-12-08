@@ -2,11 +2,19 @@ export const staffAccountActions = ["invite", "grant", "reset", "suspend", "reac
 export type StaffAccountAction = typeof staffAccountActions[number];
 export type StaffActionResult = { error?: string; message?: string };
 
-export function staffLifecycleEnabled() {
+export function staffSandboxEnabled() {
   const projectRef = process.env.PBK_STAFF_LIFECYCLE_SANDBOX_REF;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   return process.env.VERCEL_ENV === "preview" && projectRef === "ohogcplqxugofigqywku" &&
     url === `https://${projectRef}.supabase.co`;
+}
+
+export function staffLifecycleEnabled() {
+  return staffSandboxEnabled() || (
+    process.env.VERCEL_ENV === "production" &&
+    process.env.PBK_STAFF_ACCESS_PRODUCTION_ENABLED === "true" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "https://qllhlomelmzucvdevmzp.supabase.co"
+  );
 }
 
 export function readStaffAction(form: FormData) {
@@ -17,7 +25,11 @@ export function readStaffAction(form: FormData) {
   return { action: action as StaffAccountAction, email: email.trim().toLowerCase() };
 }
 
-export function isStaffSandboxPath(pathname: string) {
+export function isStaffSandboxPath(pathname: string, method: string) {
+  if (method === "GET" || method === "HEAD") {
+    if (/^\/admin\/(?:programs\/(?:facility|players)|facility-schedule(?:\/colors)?|events|club-rating|pb101|player-directory|revenue|open-play-no-shows)$/.test(pathname)) return true;
+    if (/^\/api\/(?:open-play-no-shows\/report|club-rating\/players|facility-wristband-colors|players|league-directory|tournaments|facility-operations\/access|league-revenue\/access)$/.test(pathname)) return true;
+  }
   return [
     "/", "/welcome", "/welcome/guest", "/login", "/reset-password", "/staff-access-unavailable", "/staff-access-check",
     "/admin/programs/administration", "/admin/staff-management", "/api/staff-management/access", "/api/staff-management/session",
