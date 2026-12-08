@@ -8,7 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 
 type Account = { id: string; email: string; staff: boolean };
 function authLink() {
-  const origin = process.env.PBK_STAFF_LIFECYCLE_LINK_ORIGIN;
+  const origin = process.env.PBK_STAFF_LIFECYCLE_LINK_ORIGIN ?? (process.env.VERCEL_BRANCH_URL ? `https://${process.env.VERCEL_BRANCH_URL}` : undefined);
   if (!origin) throw new Error("Preview email links are not configured.");
   const url = new URL(origin);
   if (url.protocol !== "https:" || url.origin !== origin || !url.hostname.endsWith(".vercel.app")) {

@@ -1,10 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
-import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
+import { isStaffSandboxPath, staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-login";
 
 export async function proxy(request: NextRequest) {
+  const sandbox = staffLifecycleEnabled();
+  if (sandbox && !isStaffSandboxPath(request.nextUrl.pathname)) {
+    return new NextResponse("This route is unavailable in the staff sandbox.", { status: 404 });
+  }
   let response = NextResponse.next({
     request,
   });
@@ -55,7 +59,7 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/setup") ||
     pathname === "/leagues";
 
-  if (user && staffLifecycleEnabled() && (protectedRoute || pathname.startsWith("/api/") || pathname === "/login" || pathname === "/")) {
+  if (user && sandbox && (protectedRoute || pathname.startsWith("/api/") || pathname === "/login" || pathname === "/")) {
     const { data: suspended, error } = await supabase.rpc("current_staff_account_suspended");
     // A missing account-status check cannot be treated as an active account.
     if (error || suspended !== false) {

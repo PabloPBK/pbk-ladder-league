@@ -16,3 +16,10 @@ export function readStaffAction(form: FormData) {
   if (typeof email !== "string" || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return null;
   return { action: action as StaffAccountAction, email: email.trim().toLowerCase() };
 }
+
+export function isStaffSandboxPath(pathname: string) {
+  return [
+    "/", "/welcome", "/welcome/guest", "/login", "/reset-password", "/staff-access-unavailable",
+    "/admin/programs/administration", "/admin/staff-management", "/api/staff-management/access", "/api/staff-management/session",
+  ].includes(pathname);
+}
