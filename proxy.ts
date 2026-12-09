@@ -85,6 +85,8 @@ export async function proxy(request: NextRequest) {
   const probe = sandbox && isStaffSandboxModuleProbe(pathname);
   const utility = isStaffAccessUtility(pathname, request.method);
   const hub = pathname === "/" && request.nextUrl.hostname !== "pbknw.com";
+  const unavailable = new URL("/staff-access-unavailable", request.url);
+  if (loginLocation) unavailable.searchParams.set("location", loginLocation);
 
   if (enforceModules && hub && !user) return NextResponse.redirect(new URL("/login", request.url));
 
@@ -92,7 +94,7 @@ export async function proxy(request: NextRequest) {
     const deny = (status: number) => {
       const result = apiRoute
         ? NextResponse.json({ error: status === 401 ? "Sign in to continue." : "Access to this staff tool is restricted." }, { status })
-        : NextResponse.redirect(new URL("/staff-access-unavailable", request.url));
+        : NextResponse.redirect(unavailable);
       result.headers.set("Cache-Control", "private, no-store");
       response.cookies.getAll().forEach((cookie) => result.cookies.set(cookie));
       return result;
@@ -184,8 +186,8 @@ export async function proxy(request: NextRequest) {
     }
 
     if (user) {
-      const destination = loginLocation === "poulsbo" ? "/staff-access-unavailable" : nextPath;
-      const redirect = NextResponse.redirect(new URL(destination, request.url));
+      const destination = loginLocation === "poulsbo" ? unavailable : new URL(nextPath, request.url);
+      const redirect = NextResponse.redirect(destination);
       response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
       return redirect;
     }

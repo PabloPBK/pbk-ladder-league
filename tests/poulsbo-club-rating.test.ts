@@ -103,11 +103,13 @@ test("Poulsbo staff land at Club Rating and cannot enter other staff tools", asy
   const poulsboLogin = await hit("/login?location=poulsbo");
   assert.equal(new URL(poulsboLogin.headers.get("location")!).pathname, "/admin/club-rating");
   assert.match(poulsboLogin.headers.get("set-cookie") ?? "", /pbk-rating-club=poulsbo/);
-  assert.match((await hit("/login?location=lynnwood")).headers.get("location") ?? "", /\/staff-access-unavailable$/);
+  assert.equal(new URL((await hit("/login?location=lynnwood")).headers.get("location")!).searchParams.get("location"), "lynnwood");
 
   workspace.facilities = ["lynnwood"];
   assert.equal((await hit("/")).headers.get("x-middleware-next"), "1");
-  assert.match((await hit("/login?location=poulsbo")).headers.get("location") ?? "", /\/staff-access-unavailable$/);
+  const denied = new URL((await hit("/login?location=poulsbo")).headers.get("location")!);
+  assert.equal(denied.pathname, "/staff-access-unavailable");
+  assert.equal(denied.searchParams.get("location"), "poulsbo");
   const lynnwoodLogin = await hit("/login?location=lynnwood");
   assert.equal(new URL(lynnwoodLogin.headers.get("location")!).pathname, "/");
   assert.match(lynnwoodLogin.headers.get("set-cookie") ?? "", /pbk-rating-club=lynnwood/);
@@ -115,5 +117,5 @@ test("Poulsbo staff land at Club Rating and cannot enter other staff tools", asy
   workspace.facilities.push("poulsbo");
   assert.match((await hit("/login?location=poulsbo")).headers.get("location") ?? "", /\/admin\/club-rating$/);
   workspace.permissions.club_rating = "none";
-  assert.match((await hit("/login?location=poulsbo")).headers.get("location") ?? "", /\/staff-access-unavailable$/);
+  assert.equal(new URL((await hit("/login?location=poulsbo")).headers.get("location")!).pathname, "/staff-access-unavailable");
 });
