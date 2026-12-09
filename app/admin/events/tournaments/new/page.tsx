@@ -6,6 +6,7 @@ import type { FormEvent } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { tournamentDefaultTimeZone, type TournamentRegistrationStatus } from "@/zz2-site/lib/tournament-contract";
+import { TournamentMiLPField } from "../TournamentMiLPField";
 import { TournamentRegistrationStatusField } from "../TournamentRegistrationStatusField";
 
 type Facility = {
@@ -39,6 +40,7 @@ export default function CreateTournamentPage() {
   const [addingFacility, setAddingFacility] = useState(false);
   const [addFacilityError, setAddFacilityError] = useState("");
 
+  const [isMiLP, setIsMiLP] = useState(false);
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -182,6 +184,7 @@ export default function CreateTournamentPage() {
         credentials: "same-origin",
         body: JSON.stringify({
           name: name.trim(),
+          is_milp: isMiLP,
           facility_id: facilityId,
           start_date: startDate,
           end_date: endDate,
@@ -548,6 +551,8 @@ export default function CreateTournamentPage() {
                     placeholder="Example: ZZ2 Winter Classic"
                   />
                 </div>
+
+                <TournamentMiLPField checked={isMiLP} onChange={setIsMiLP} />
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>

@@ -80,12 +80,17 @@ export function readTournamentForm(body: unknown, previousRegistrationStatus: un
   }
   if (url && !registration_url) return { error: "Enter a valid registration URL or leave it empty." } as const;
 
+  if (values.is_milp !== undefined && typeof values.is_milp !== "boolean") {
+    return { error: "Choose a valid MiLP selection." } as const;
+  }
+
   const image = text("logo_url");
   const logo_url = publicWebUrl(image);
   if (image && !logo_url) return { error: "Enter a valid logo image URL." } as const;
 
   return { values: {
     name, facility_id, start_date, end_date, registration_status, registration_url, logo_url,
+    ...(values.is_milp === undefined ? {} : { is_milp: values.is_milp }),
     description: text("description"), registration_platform: text("registration_platform"),
   } } as const;
 }

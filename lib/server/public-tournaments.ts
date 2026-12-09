@@ -3,7 +3,7 @@ import { tournamentHasEnded } from "@/lib/data/tournaments";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { tournamentRegistration, type PublicTournament } from "@/zz2-site/lib/tournament-contract";
 
-const fields = "id,name,start_date,end_date,description,registration_url,registration_status,registration_platform,logo_url,tournament_facilities(name,city,state,address,time_zone)";
+const fields = "id,name,start_date,end_date,is_milp,description,registration_url,registration_status,registration_platform,logo_url,tournament_facilities(name,city,state,address,time_zone)";
 
 export async function publicTournaments(id?: string) {
   const query = supabaseAdmin.from("tournaments").select(fields).eq("status", "published").eq("publish_zz2", true);

@@ -31,6 +31,7 @@ export type PublicTournament = {
   name: string;
   start_date: string;
   end_date: string;
+  is_milp: boolean;
   description: string | null;
   logo_url: string | null;
   registration_url: string | null;

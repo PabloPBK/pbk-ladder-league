@@ -12,6 +12,7 @@ type Tournament = {
   facility_id: string | null;
   status: string;
   registration_status: TournamentRegistrationStatus;
+  is_milp: boolean;
   start_date: string;
   end_date: string;
   publish_zz2: boolean;
@@ -143,7 +144,10 @@ export default function TournamentManagementPage() {
                   {groups[section.key].map(tournament => (
                     <li key={tournament.id} className="rounded-lg border border-zinc-700 bg-zinc-950 p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h3 className="font-bold text-white">{tournament.name}</h3>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-bold text-white">{tournament.name}</h3>
+                          {tournament.is_milp && <span className="text-xs font-semibold text-yellow-400">MiLP</span>}
+                        </div>
                         <span className="text-xs font-semibold uppercase text-zinc-300">{tournament.status} · {tournament.registration_status === "open" ? "Registration Open" : tournamentRegistrationLabels[tournament.registration_status]}</span>
                       </div>
                       <p className="mt-2 text-sm text-zinc-400">{tournament.tournament_facilities?.name ?? "Facility not assigned"} · {tournament.start_date}{tournament.end_date !== tournament.start_date ? " – " + tournament.end_date : ""}</p>
