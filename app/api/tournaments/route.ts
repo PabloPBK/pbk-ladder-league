@@ -26,7 +26,7 @@ export async function GET() {
     const db = await staffTournamentClient();
     const [events, facilities, sites, mappings, access] = await Promise.all([
       db.from("tournaments")
-        .select("id,name,status,registration_status,is_milp,start_date,end_date,facility_id,publish_zz2,tournament_facilities(name,city,state,time_zone)")
+        .select("id,name,status,registration_status,is_milp,start_date,end_date,facility_id,publish_zz2,archived_at,public_registration_seen,tournament_facilities(name,city,state,time_zone)")
         .order("start_date"),
       db.from("tournament_facilities").select("id,name").order("name"),
       supabaseAdmin.from("tournament_websites").select("id,name,is_connected"),

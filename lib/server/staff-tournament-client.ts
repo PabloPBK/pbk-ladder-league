@@ -13,10 +13,13 @@ export function tournamentPublicationTarget() {
   return null;
 }
 
-export async function staffTournamentClient(level: Exclude<StaffPermission, "none"> = "view") {
+export async function staffTournamentClient(
+  level: Exclude<StaffPermission, "none"> = "view",
+  { requireStaffSession = false } = {},
+) {
   await requireStaffUser({ modules: ["publishing"], level });
   if (level === "manage" && process.env.VERCEL_ENV === "preview" && !staffSandboxEnabled()) {
     throw new Error("STAFF_ACCESS_DENIED");
   }
-  return staffFacilitiesEnabled() ? await createClient() : supabaseAdmin;
+  return (requireStaffSession || staffFacilitiesEnabled()) ? await createClient() : supabaseAdmin;
 }

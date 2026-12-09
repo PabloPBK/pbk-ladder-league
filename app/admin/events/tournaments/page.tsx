@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { tournamentGroups } from "@/lib/data/tournaments";
+import { tournamentGroups, tournamentHasEnded } from "@/lib/data/tournaments";
 import { tournamentRegistrationLabels, type TournamentRegistrationStatus } from "@/zz2-site/lib/tournament-contract";
 
 type Tournament = {
@@ -13,6 +13,8 @@ type Tournament = {
   status: string;
   registration_status: TournamentRegistrationStatus;
   is_milp: boolean;
+  archived_at: string | null;
+  public_registration_seen: boolean;
   start_date: string;
   end_date: string;
   publish_zz2: boolean;
@@ -31,7 +33,20 @@ const sections = [
   { key: "upcoming", label: "Upcoming Tournaments", empty: "No upcoming tournaments for this facility." },
   { key: "published", label: "Published Tournaments", empty: "No published tournaments for this facility." },
   { key: "past", label: "Past Tournaments", empty: "No past tournaments for this facility." },
+  { key: "archived", label: "Archived Tournaments", empty: "No archived tournaments for this facility." },
 ] as const;
+
+type TournamentAction = "publish" | "unpublish" | "delete" | "archive" | "restore" | "complete" | "cancel";
+
+const actionOutcomes = {
+  publish: "published",
+  unpublish: "unpublished",
+  delete: "deleted",
+  archive: "archived",
+  restore: "restored",
+  complete: "marked completed",
+  cancel: "cancelled",
+} satisfies Record<TournamentAction, string>;
 
 const actionStyle = "rounded-lg border border-zinc-600 px-4 py-2 text-sm font-semibold hover:bg-zinc-800 disabled:opacity-50";
 
@@ -65,25 +80,33 @@ export default function TournamentManagementPage() {
     return () => controller.abort();
   }, []);
 
-  async function changeTournament(tournament: Tournament, action: "publish" | "unpublish" | "delete") {
+  async function changeTournament(tournament: Tournament, action: TournamentAction) {
     if (busyId) return;
-    const prompt = action === "delete"
-      ? `Permanently delete ${tournament.name} and remove it from public listings?`
-      : action === "publish" ? `Publish ${tournament.name} to ${destination}?` : null;
-    if (prompt && !window.confirm(prompt)) return;
+    if (action === "delete") {
+      const publicNotice = tournament.status === "published"
+        ? " This will also remove the event from connected public websites."
+        : "";
+      if (!window.confirm(`Permanently delete “${tournament.name}”?${publicNotice}`)) return;
+    }
+    if (action === "publish" && !window.confirm(`Publish ${tournament.name} to ${destination}?`)) return;
+    if (action === "cancel" && !window.confirm(`Mark “${tournament.name}” as cancelled? This removes it from public listings.`)) return;
 
     setBusyId(tournament.id);
     setNotice("");
     setActionError("");
     try {
       const url = `/api/tournaments/${tournament.id}`;
-      const response = await (action === "delete"
-        ? fetch(url, { method: "DELETE" })
-        : fetch(`${url}/publish`, {
+      let response: Response;
+      if (action === "delete") {
+        response = await fetch(`${url}?expectedStatus=${tournament.status}`, { method: "DELETE" });
+      } else {
+        const publication = action === "publish" || action === "unpublish";
+        response = await fetch(`${url}/${publication ? "publish" : "lifecycle"}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ publish: action === "publish" }),
-        }));
+          body: JSON.stringify(publication ? { publish: action === "publish" } : { action }),
+        });
+      }
       const result = response.status === 204 ? null : await response.json();
       if (!response.ok) throw new Error(result?.error || "Unable to save the tournament change.");
       setDashboard(previous => previous && {
@@ -92,7 +115,7 @@ export default function TournamentManagementPage() {
           ? previous.tournaments.filter(row => row.id !== tournament.id)
           : previous.tournaments.map(row => row.id === tournament.id ? { ...row, ...result.tournament } : row),
       });
-      const outcome = action === "publish" ? `published to ${destination}` : action === "delete" ? "deleted" : "unpublished";
+      const outcome = action === "publish" ? `published to ${destination}` : actionOutcomes[action];
       setNotice(`${tournament.name} ${outcome}.`);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Unable to save the tournament change.");
@@ -126,7 +149,7 @@ export default function TournamentManagementPage() {
           <>
             {!target && <p className="text-sm text-pbk-muted">This deployment is a preview. Production publishing is unavailable here.</p>}
             {target === "sandbox" && <p className="text-sm text-pbk-muted">Publishing in this sandbox affects only its test listings.</p>}
-            <section aria-label="Tournament counts" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <section aria-label="Tournament counts" className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
               {sections.map(({ key, label }) => (
                 <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(group === key ? null : key)}
                   className="rounded-xl border border-zinc-700 bg-zinc-900/70 p-4 text-left hover:border-yellow-400 aria-pressed:border-yellow-400 sm:p-5">
@@ -141,46 +164,78 @@ export default function TournamentManagementPage() {
                 <h2 className="text-lg font-bold text-white">{section.label}</h2>
                 {!groups[section.key].length && <p className="mt-2 text-sm text-zinc-400">{section.empty}</p>}
                 <ul className="mt-4 space-y-3">
-                  {groups[section.key].map(tournament => (
-                    <li key={tournament.id} className="rounded-lg border border-zinc-700 bg-zinc-950 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-bold text-white">{tournament.name}</h3>
-                          {tournament.is_milp && <span className="text-xs font-semibold text-yellow-400">MiLP</span>}
+                  {groups[section.key].map(tournament => {
+                    const archived = !!tournament.archived_at;
+                    const terminal = tournament.status === "completed" || tournament.status === "cancelled";
+                    const active = !archived && !terminal;
+                    return (
+                      <li key={tournament.id} className="rounded-lg border border-zinc-700 bg-zinc-950 p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-bold text-white">{tournament.name}</h3>
+                            {tournament.is_milp && <span className="text-xs font-semibold text-yellow-400">MiLP</span>}
+                          </div>
+                          <span className="text-xs font-semibold uppercase text-zinc-300">{tournament.status} · {tournament.registration_status === "open" ? "Registration Open" : tournamentRegistrationLabels[tournament.registration_status]}</span>
                         </div>
-                        <span className="text-xs font-semibold uppercase text-zinc-300">{tournament.status} · {tournament.registration_status === "open" ? "Registration Open" : tournamentRegistrationLabels[tournament.registration_status]}</span>
-                      </div>
-                      <p className="mt-2 text-sm text-zinc-400">{tournament.tournament_facilities?.name ?? "Facility not assigned"} · {tournament.start_date}{tournament.end_date !== tournament.start_date ? " – " + tournament.end_date : ""}</p>
-                      <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                        {tournament.destinations.map(site => (
-                          <span key={site.id} className="rounded-md border border-zinc-700 px-2 py-1 text-zinc-300">
-                            {site.name} · {site.id === "zz2"
-                              ? target === "production"
-                                ? tournament.publish_zz2 && tournament.status === "published" ? "Live" : "Production connected"
-                                : target === "sandbox" ? "Sandbox" : "Production destination"
-                              : "Not connected"}
-                          </span>
-                        ))}
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-3">
-                        {dashboard.canManage && <Link href={`/admin/events/tournaments/${tournament.id}/edit`} className={actionStyle}>Edit</Link>}
-                        <Link href={`/admin/events/tournaments/${tournament.id}/preview`} target="_blank" className={actionStyle}>Staff Preview</Link>
-                        {dashboard.canManage && target && (
-                          <button type="button" disabled={!!busyId} className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-zinc-950 disabled:opacity-50"
-                            onClick={() => changeTournament(tournament, tournament.status === "published" ? "unpublish" : "publish")}>
-                            {tournament.status === "published" ? "Unpublish" : `Publish to ${destination}`}
-                          </button>
+                        <p className="mt-2 text-sm text-zinc-400">{tournament.tournament_facilities?.name ?? "Facility not assigned"} · {tournament.start_date}{tournament.end_date !== tournament.start_date ? " – " + tournament.end_date : ""}</p>
+                        {tournament.archived_at && <p className="mt-2 text-sm text-zinc-400">
+                          Archived {new Intl.DateTimeFormat("en-US", {
+                            dateStyle: "medium", timeZone: tournament.tournament_facilities?.time_zone ?? "America/Los_Angeles",
+                          }).format(new Date(tournament.archived_at))}
+                        </p>}
+                        <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                          {tournament.destinations.map(site => (
+                            <span key={site.id} className="rounded-md border border-zinc-700 px-2 py-1 text-zinc-300">
+                              {site.name} · {site.id === "zz2"
+                                ? target === "production"
+                                  ? tournament.publish_zz2 && tournament.status === "published" ? "Live" : "Production connected"
+                                  : target === "sandbox" ? "Sandbox" : "Production destination"
+                                : "Not connected"}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="mt-3 flex flex-wrap gap-3">
+                          {dashboard.canManage && !archived && <Link href={`/admin/events/tournaments/${tournament.id}/edit`} className={actionStyle}>Edit</Link>}
+                          <Link href={`/admin/events/tournaments/${tournament.id}/preview`} target="_blank" className={actionStyle}>Staff Preview</Link>
+                          {dashboard.canManage && target && active && (
+                            <button type="button" disabled={!!busyId} className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-zinc-950 disabled:opacity-50"
+                              onClick={() => changeTournament(tournament, tournament.status === "published" ? "unpublish" : "publish")}>
+                              {tournament.status === "published" ? "Unpublish" : `Publish to ${destination}`}
+                            </button>
+                          )}
+                          {active && tournament.status === "published" && tournament.publish_zz2 && target && (
+                            <Link href={target === "production" ? `https://zz2pickleball.com/tournaments/${tournament.id}` : `/zz2/tournaments/${tournament.id}`} target="_blank" className={actionStyle}>
+                              {target === "production" ? "View on ZZ2" : "View Sandbox Listing"}
+                            </Link>
+                          )}
+                          {dashboard.canManage && active && tournament.status === "published" && tournamentHasEnded(tournament) && (
+                            <button type="button" disabled={!!busyId} className={actionStyle} onClick={() => changeTournament(tournament, "complete")}>Mark Completed</button>
+                          )}
+                          {dashboard.canManage && active && (
+                            <>
+                              <button type="button" disabled={!!busyId} className={actionStyle} onClick={() => changeTournament(tournament, "cancel")}>Mark Cancelled</button>
+                              <button type="button" disabled={!!busyId || tournament.public_registration_seen}
+                                aria-describedby={tournament.public_registration_seen ? `delete-protection-${tournament.id}` : undefined}
+                                className={`${actionStyle} border-red-500/60 text-red-300 hover:bg-red-950/40`}
+                                onClick={() => changeTournament(tournament, "delete")}>Delete Tournament</button>
+                            </>
+                          )}
+                          {dashboard.canManage && terminal && (
+                            <button type="button" disabled={!!busyId} className={actionStyle}
+                              onClick={() => changeTournament(tournament, archived ? "restore" : "archive")}>
+                              {archived ? "Restore Tournament" : "Archive"}
+                            </button>
+                          )}
+                          {busyId === tournament.id && <span role="status" className="self-center text-sm text-zinc-400">Saving…</span>}
+                        </div>
+                        {dashboard.canManage && active && tournament.public_registration_seen && (
+                          <p id={`delete-protection-${tournament.id}`} className="mt-2 text-sm text-zinc-400">
+                            External registration history may exist. Mark the tournament completed or cancelled to archive it.
+                          </p>
                         )}
-                        {tournament.status === "published" && tournament.publish_zz2 && target && (
-                          <Link href={target === "production" ? `https://zz2pickleball.com/tournaments/${tournament.id}` : `/zz2/tournaments/${tournament.id}`} target="_blank" className={actionStyle}>
-                            {target === "production" ? "View on ZZ2" : "View Sandbox Listing"}
-                          </Link>
-                        )}
-                        {dashboard.canManage && <button type="button" disabled={!!busyId} className={`${actionStyle} text-red-300`} onClick={() => changeTournament(tournament, "delete")}>Delete</button>}
-                        {busyId === tournament.id && <span role="status" className="self-center text-sm text-zinc-400">Saving…</span>}
-                      </div>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ul>
               </section>
             ))}

@@ -8,6 +8,7 @@ import { isUuid, publicWebUrl } from "@/zz2-site/lib/league-contract";
 type DatedTournament = {
   status: string;
   facility_id?: string | null;
+  archived_at?: string | null;
   end_date: string;
   tournament_facilities: { time_zone?: string | null } | null;
 };
@@ -39,14 +40,19 @@ export function tournamentHasEnded(
 
 export function tournamentGroups<T extends DatedTournament>(rows: T[], facilityId: string, now = new Date()) {
   const visible = facilityId ? rows.filter((row) => row.facility_id === facilityId) : rows;
-  const groups = { drafts: [] as T[], upcoming: [] as T[], published: [] as T[], past: [] as T[] };
+  const groups = { drafts: [] as T[], upcoming: [] as T[], published: [] as T[], past: [] as T[], archived: [] as T[] };
   for (const row of visible) {
+    if (row.archived_at) {
+      groups.archived.push(row);
+      continue;
+    }
     if (row.status === "draft") {
       groups.drafts.push(row);
       continue;
     }
     if (row.status === "published") groups.published.push(row);
-    groups[tournamentHasEnded(row, now) ? "past" : "upcoming"].push(row);
+    const isHistorical = row.status === "completed" || row.status === "cancelled" || tournamentHasEnded(row, now);
+    groups[isHistorical ? "past" : "upcoming"].push(row);
   }
   return groups;
 }

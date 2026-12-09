@@ -45,10 +45,10 @@ test("dashboard counts use the same venue-filtered rows and respect local midnig
   const draft = row("west", "America/Los_Angeles", "draft");
   const now = new Date("2026-12-10T06:00:00Z");
   const all = tournamentGroups([west, east, draft], "", now);
-  assert.deepEqual(all, { drafts: [draft], upcoming: [west], published: [west, east], past: [east] });
-  assert.deepEqual(tournamentGroups([west, east, draft], "west", now), { drafts: [draft], upcoming: [west], published: [west], past: [] });
-  assert.deepEqual(tournamentGroups([west, east, draft], "east", now), { drafts: [], upcoming: [], published: [east], past: [east] });
-  assert.deepEqual(tournamentGroups([west, east, draft], "empty", now), { drafts: [], upcoming: [], published: [], past: [] });
+  assert.deepEqual(all, { drafts: [draft], upcoming: [west], published: [west, east], past: [east], archived: [] });
+  assert.deepEqual(tournamentGroups([west, east, draft], "west", now), { drafts: [draft], upcoming: [west], published: [west], past: [], archived: [] });
+  assert.deepEqual(tournamentGroups([west, east, draft], "east", now), { drafts: [], upcoming: [], published: [east], past: [east], archived: [] });
+  assert.deepEqual(tournamentGroups([west, east, draft], "empty", now), { drafts: [], upcoming: [], published: [], past: [], archived: [] });
 });
 
 test("registration migration preserves existing publication and supports a full publication lifecycle", async (t) => {

@@ -6,7 +6,7 @@ import { tournamentRegistration, type PublicTournament } from "@/zz2-site/lib/to
 const fields = "id,name,start_date,end_date,is_milp,description,registration_url,registration_status,registration_platform,logo_url,tournament_facilities(name,city,state,address,time_zone)";
 
 export async function publicTournaments(id?: string) {
-  const query = supabaseAdmin.from("tournaments").select(fields).eq("status", "published").eq("publish_zz2", true);
+  const query = supabaseAdmin.from("tournaments").select(fields).eq("status", "published").eq("publish_zz2", true).is("archived_at", null);
   const { data, error } = await (id ? query.eq("id", id) : query.order("start_date"));
   if (error) throw error;
 

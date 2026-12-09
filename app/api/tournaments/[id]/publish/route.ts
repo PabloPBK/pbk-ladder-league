@@ -17,14 +17,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     const publish = body.publish;
-    if (publish) {
-      const { data, error } = await db.from("tournaments")
-        .select("registration_status,registration_url").eq("id", id).maybeSingle();
-      if (error) throw error;
-      if (!data) return NextResponse.json({ error: "Tournament not found." }, { status: 404 });
-      if (data.registration_status === "open" && !tournamentRegistrationUrl(data.registration_url)) {
-        return NextResponse.json({ error: "Add a valid registration URL or select a different registration status." }, { status: 400 });
-      }
+    const { data: tournament, error: lookupError } = await db.from("tournaments")
+      .select("status,archived_at,registration_status,registration_url").eq("id", id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!tournament) return NextResponse.json({ error: "Tournament not found." }, { status: 404 });
+    if (tournament.archived_at || !["draft", "published"].includes(tournament.status)) {
+      return NextResponse.json({ error: "Only active drafts and published tournaments can change publication." }, { status: 409 });
+    }
+    if (publish && tournament.registration_status === "open" && !tournamentRegistrationUrl(tournament.registration_url)) {
+      return NextResponse.json({ error: "Add a valid registration URL or select a different registration status." }, { status: 400 });
     }
 
     const { data, error } = await db.from("tournaments").update({
@@ -32,9 +33,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       publish_zz2: publish,
       ...(publish ? {} : { publish_pbk_northwest: false }),
       updated_at: new Date().toISOString(),
-    }).eq("id", id).select("id,name,status,publish_zz2,registration_status").maybeSingle();
+    }).eq("id", id).eq("status", tournament.status).is("archived_at", null)
+      .select("id,name,status,publish_zz2,registration_status,public_registration_seen").maybeSingle();
     if (error) throw error;
-    if (!data) return NextResponse.json({ error: "Tournament not found." }, { status: 404 });
+    if (!data) return NextResponse.json({ error: "Tournament status changed. Refresh the list before publishing." }, { status: 409 });
 
     return NextResponse.json({
       success: true,

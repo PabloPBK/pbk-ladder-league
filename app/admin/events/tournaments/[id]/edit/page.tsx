@@ -7,7 +7,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import type { TournamentRegistrationStatus } from "@/zz2-site/lib/tournament-contract";
 import { TournamentMiLPField } from "../../TournamentMiLPField";
 import { TournamentRegistrationStatusField } from "../../TournamentRegistrationStatusField";
-type Tournament = { id:string; name:string; facility_id:string; start_date:string; end_date:string; description:string|null; registration_platform:string|null; registration_url:string|null; registration_status:TournamentRegistrationStatus; is_milp:boolean; logo_url:string|null; status:string };
+type Tournament = { id:string; name:string; facility_id:string; start_date:string; end_date:string; description:string|null; registration_platform:string|null; registration_url:string|null; registration_status:TournamentRegistrationStatus; is_milp:boolean; archived_at:string|null; logo_url:string|null; status:string };
 type Facility = { id:string; name:string };
 const field = "w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-white";
 export default function EditTournament() {
@@ -58,7 +58,7 @@ export default function EditTournament() {
    <Link href="/admin/events/tournaments" prefetch={false} className="text-yellow-400">← Tournament Management</Link>
    {error&&<p role="alert" className="rounded-lg border border-red-500/40 p-3 text-red-400">{error}</p>}
    {notice&&<p role="status" className="rounded-lg border border-green-500/40 p-3 text-green-400">{notice}</p>}
-   {!t?(!error && <p role="status" className="text-zinc-300">Loading tournament…</p>):<form onSubmit={save} className="space-y-5 rounded-xl border border-zinc-700 bg-zinc-900 p-6">
+   {!t?(!error && <p role="status" className="text-zinc-300">Loading tournament…</p>):t.archived_at?<p className="text-zinc-300">Restore this archived tournament from Tournament Management before editing it.</p>:<form onSubmit={save} className="space-y-5 rounded-xl border border-zinc-700 bg-zinc-900 p-6">
     {([["name","Tournament Name"],["start_date","Start Date"],["end_date","End Date"],["registration_platform","Registration Platform"],["registration_url","Registration URL"]] as const).map(([key,label])=>
      <label key={key} className="block space-y-2 text-sm font-bold text-zinc-300"><span>{label}</span><input className={field} type={key.includes("date")?"date":key.includes("url")?"url":"text"} required={["name","start_date","end_date"].includes(key) || (key === "registration_url" && t.registration_status === "open")} value={t[key]??""} onChange={e=>update(key,e.target.value)}/></label>
     )}
