@@ -1,5 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
+import { isTournamentTimeZone } from "@/lib/data/tournaments";
+import { tournamentDefaultTimeZone } from "@/zz2-site/lib/tournament-contract";
 import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 
 export async function GET() {
@@ -8,7 +10,7 @@ export async function GET() {
 
     const { data, error } = await tournamentDb
       .from("tournament_facilities")
-      .select("id, name, address, city, state, website_url, court_count")
+      .select("id, name, address, city, state, website_url, court_count, time_zone")
       .order("name");
 
     if (error) {
@@ -46,6 +48,11 @@ export async function POST(request: NextRequest) {
         ? body.website_url.trim()
         : "";
 
+    const timeZone = body.time_zone ?? tournamentDefaultTimeZone;
+    if (!isTournamentTimeZone(timeZone)) {
+      return NextResponse.json({ error: "Choose a valid facility time zone." }, { status: 400 });
+    }
+
     if (!name || !city || !state) {
       return NextResponse.json(
         { error: "Facility name, city, and state are required." },
@@ -82,9 +89,10 @@ export async function POST(request: NextRequest) {
         address: address || null,
         city,
         state,
+        time_zone: timeZone,
         website_url: websiteUrl || null,
       })
-      .select("id, name, city, state")
+      .select("id, name, city, state, time_zone")
       .single();
 
     if (error) {

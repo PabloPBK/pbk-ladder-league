@@ -1,12 +1,7 @@
 import Link from "next/link";
+import { TournamentRegistration } from "../../components/TournamentRegistration";
+import type { PublicTournament } from "../../lib/tournament-contract";
 export const dynamic = "force-dynamic";
-
-type Facility = { name: string; city: string | null; state: string | null };
-type Event = {
-  id: string; name: string; start_date: string; end_date: string;
-  description: string | null; logo_url: string | null;
-  registration_url: string | null; tournament_facilities: Facility | null;
-};
 
 function dateParts(iso: string) {
   const [year, month, day] = iso.split("-").map(Number);
@@ -22,11 +17,11 @@ function formatDateRange(start: string, end: string) {
   if (sameYear) return `${month.format(a)} ${a.getUTCDate()} – ${month.format(b)} ${b.getUTCDate()}, ${a.getUTCFullYear()}`;
   return `${month.format(a)} ${a.getUTCDate()}, ${a.getUTCFullYear()} – ${month.format(b)} ${b.getUTCDate()}, ${b.getUTCFullYear()}`;
 }
-async function getEvents(): Promise<{ events: Event[]; error: boolean }> {
+async function getEvents(): Promise<{ events: PublicTournament[]; error: boolean }> {
   const base = process.env.TOURNAMENT_FEED_URL;
   if (!base) return { events: [], error: true };
   try {
-    const response = await fetch(base, { next: { revalidate: 60 } });
+    const response = await fetch(base, { cache: "no-store" });
     if (!response.ok) throw new Error("Tournament feed unavailable");
     const json = await response.json();
     return { events: Array.isArray(json.tournaments) ? json.tournaments : [], error: false };
@@ -64,7 +59,11 @@ export default async function Tournaments() {
                 {e.description && <p className="mt-3 line-clamp-2 whitespace-pre-line text-sm leading-relaxed text-slate-600">{e.description}</p>}
                 <div className="mt-auto flex flex-wrap gap-2 pt-6">
                   <Link href={`/tournaments/${e.id}`} className="rounded-md border-2 border-[#1350b6] px-4 py-2.5 text-sm font-black text-[#1350b6] transition hover:bg-[#edf3ff]">Event Details</Link>
-                  {e.registration_url && <a href={e.registration_url} target="_blank" rel="noopener noreferrer" className="rounded-md bg-[#ffd22e] px-4 py-2.5 text-sm font-black text-[#071b3a] transition hover:bg-[#ffe36f]">Register Now ↗</a>}
+                  <TournamentRegistration
+                    event={e}
+                    linkClassName="rounded-md bg-[#ffd22e] px-4 py-2.5 text-sm font-black text-[#071b3a] transition hover:bg-[#ffe36f]"
+                    labelClassName="rounded-md bg-slate-100 px-4 py-2.5 text-sm font-bold text-slate-700"
+                  />
                 </div>
               </div>
             </article>;

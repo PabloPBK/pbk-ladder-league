@@ -4,7 +4,9 @@ import type { ChangeEvent, FormEvent } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
-type Tournament = { id:string; name:string; facility_id:string; start_date:string; end_date:string; description:string|null; registration_platform:string|null; registration_url:string|null; logo_url:string|null; status:string };
+import type { TournamentRegistrationStatus } from "@/zz2-site/lib/tournament-contract";
+import { TournamentRegistrationStatusField } from "../../TournamentRegistrationStatusField";
+type Tournament = { id:string; name:string; facility_id:string; start_date:string; end_date:string; description:string|null; registration_platform:string|null; registration_url:string|null; registration_status:TournamentRegistrationStatus; logo_url:string|null; status:string };
 type Facility = { id:string; name:string };
 const field = "w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-white";
 export default function EditTournament() {
@@ -45,19 +47,21 @@ export default function EditTournament() {
    const response=await fetch(`/api/tournaments/${id}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(t)});
    const result=await response.json();
    if(!response.ok)throw Error(result.error||"Save failed.");
+   setT(result.tournament);
    setNotice("Tournament changes saved successfully.");
   }catch(e){setError(e instanceof Error?e.message:"Save failed.");}
   finally{setSaving(false);}
  }
  return <AppLayout title="Edit Tournament" description="Update tournament details before or after publishing.">
   <div className="mx-auto max-w-3xl space-y-5">
-   <Link href="/admin/events/tournaments" className="text-yellow-400">← Tournament Management</Link>
+   <Link href="/admin/events/tournaments" prefetch={false} className="text-yellow-400">← Tournament Management</Link>
    {error&&<p role="alert" className="rounded-lg border border-red-500/40 p-3 text-red-400">{error}</p>}
    {notice&&<p role="status" className="rounded-lg border border-green-500/40 p-3 text-green-400">{notice}</p>}
-   {!t?<p className="text-zinc-300">Loading tournament…</p>:<form onSubmit={save} className="space-y-5 rounded-xl border border-zinc-700 bg-zinc-900 p-6">
+   {!t?(!error && <p role="status" className="text-zinc-300">Loading tournament…</p>):<form onSubmit={save} className="space-y-5 rounded-xl border border-zinc-700 bg-zinc-900 p-6">
     {([["name","Tournament Name"],["start_date","Start Date"],["end_date","End Date"],["registration_platform","Registration Platform"],["registration_url","Registration URL"]] as const).map(([key,label])=>
-     <label key={key} className="block space-y-2 text-sm font-bold text-zinc-300"><span>{label}</span><input className={field} type={key.includes("date")?"date":key.includes("url")?"url":"text"} required={["name","start_date","end_date"].includes(key)} value={t[key]??""} onChange={e=>update(key,e.target.value)}/></label>
+     <label key={key} className="block space-y-2 text-sm font-bold text-zinc-300"><span>{label}</span><input className={field} type={key.includes("date")?"date":key.includes("url")?"url":"text"} required={["name","start_date","end_date"].includes(key) || (key === "registration_url" && t.registration_status === "open")} value={t[key]??""} onChange={e=>update(key,e.target.value)}/></label>
     )}
+    <TournamentRegistrationStatusField value={t.registration_status} onChange={value => update("registration_status", value)} className={field} />
     <label className="block space-y-2 text-sm font-bold text-zinc-300"><span>Host Facility</span><select required className={field} value={t.facility_id} onChange={e=>update("facility_id",e.target.value)}>{facilities.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
     <label className="block space-y-2 text-sm font-bold text-zinc-300"><span>Description</span><textarea rows={7} className={field} value={t.description??""} onChange={e=>update("description",e.target.value)}/></label>
     <div className="space-y-3 rounded-xl border border-zinc-700 bg-zinc-950 p-4">
@@ -71,7 +75,7 @@ export default function EditTournament() {
      <label className="block space-y-2 text-sm text-zinc-400"><span>Or use a logo image URL</span><input type="url" className={field} value={t.logo_url??""} onChange={e=>update("logo_url",e.target.value)} placeholder="https://..."/></label>
     </div>
     <div className="flex flex-wrap gap-3"><button type="submit" disabled={saving||uploading} className="rounded-lg bg-yellow-400 px-6 py-3 font-bold text-black disabled:opacity-50">{saving?"Saving…":"Save Changes"}</button><Link href={`/admin/events/tournaments/${id}/preview`} className="rounded-lg border border-zinc-600 px-6 py-3 font-bold">Preview Tournament</Link></div>
-    <p className="text-xs text-zinc-400">Saving changes does not publish the tournament. Changes to already published events appear on the ZZ2 preview site.</p>
+    <p className="text-xs text-zinc-400">{t.status === "published" ? "Saved changes appear on the public tournament listing." : "This draft stays private until published."}</p>
    </form>}
   </div>
  </AppLayout>;

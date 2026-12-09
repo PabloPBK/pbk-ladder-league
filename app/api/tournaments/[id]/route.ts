@@ -1,7 +1,62 @@
-import { NextRequest,NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { readTournamentForm } from "@/lib/data/tournaments";
 import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
-type Context={params:Promise<{id:string}>};
-const validId=(id:string)=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-function failure(e:unknown){const m=e instanceof Error?e.message:"";if(m==="AUTH_REQUIRED")return NextResponse.json({error:"Sign in required"},{status:401});if(m==="STAFF_ACCESS_DENIED")return NextResponse.json({error:"Staff access required"},{status:403});console.error("Tournament detail error",e);return NextResponse.json({error:"Unable to process tournament"},{status:500});}
-export async function GET(_request:NextRequest,{params}:Context){try{const tournamentDb = await staffTournamentClient();const {id}=await params;if(!validId(id))return NextResponse.json({error:"Invalid ID"},{status:400});const {data,error}=await tournamentDb.from("tournaments").select("id,name,facility_id,start_date,end_date,description,registration_platform,registration_url,logo_url,status,tournament_facilities(name,city,state)").eq("id",id).maybeSingle();if(error)throw error;if(!data)return NextResponse.json({error:"Not found"},{status:404});return NextResponse.json({tournament:data},{headers:{"Cache-Control":"no-store"}});}catch(e){return failure(e);}}
-export async function PATCH(request:NextRequest,{params}:Context){try{const tournamentDb = await staffTournamentClient("manage");const {id}=await params;if(!validId(id))return NextResponse.json({error:"Invalid ID"},{status:400});const b=await request.json();const name=typeof b.name==="string"?b.name.trim():"";const facility_id=typeof b.facility_id==="string"?b.facility_id:"";const start_date=b.start_date,end_date=b.end_date;const date=/^\d{4}-\d{2}-\d{2}$/;if(!name||!validId(facility_id)||typeof start_date!=="string"||typeof end_date!=="string"||!date.test(start_date)||!date.test(end_date)||!Number.isFinite(Date.parse(start_date))||!Number.isFinite(Date.parse(end_date))||end_date<start_date)return NextResponse.json({error:"Complete the required fields with valid dates"},{status:400});const registration_url=typeof b.registration_url==="string"?b.registration_url.trim():"";const logo_url=typeof b.logo_url==="string"?b.logo_url.trim():"";for(const u of [registration_url,logo_url]){if(u){try{const parsed=new URL(u);if(!["https:","http:"].includes(parsed.protocol))throw Error();}catch{return NextResponse.json({error:"Enter valid web URLs"},{status:400});}}}const {data:facility}=await tournamentDb.from("tournament_facilities").select("id").eq("id",facility_id).maybeSingle();if(!facility)return NextResponse.json({error:"Facility not found"},{status:400});const {data,error}=await tournamentDb.from("tournaments").update({name,facility_id,start_date,end_date,description:typeof b.description==="string"?b.description.trim():"",registration_platform:typeof b.registration_platform==="string"?b.registration_platform.trim():"",registration_url,logo_url,updated_at:new Date().toISOString()}).eq("id",id).select("id,name,status").maybeSingle();if(error)throw error;if(!data)return NextResponse.json({error:"Tournament not found"},{status:404});return NextResponse.json({tournament:data});}catch(e){return failure(e);}}
+import { tournamentFailure } from "@/lib/server/tournament-responses";
+import { isUuid } from "@/zz2-site/lib/league-contract";
+
+type Context = { params: Promise<{ id: string }> };
+const notFound = () => NextResponse.json({ error: "Tournament not found." }, { status: 404 });
+const invalidId = () => NextResponse.json({ error: "Invalid tournament." }, { status: 400 });
+const fields = "id,name,facility_id,start_date,end_date,description,registration_platform,registration_url,registration_status,logo_url,status,tournament_facilities(name,city,state)";
+
+export async function GET(_request: NextRequest, { params }: Context) {
+  try {
+    const db = await staffTournamentClient();
+    const { id } = await params;
+    if (!isUuid(id)) return invalidId();
+    const { data, error } = await db.from("tournaments").select(fields).eq("id", id).maybeSingle();
+    if (error) throw error;
+    if (!data) return notFound();
+    return NextResponse.json({ tournament: data }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return tournamentFailure(error, "load");
+  }
+}
+
+export async function PATCH(request: NextRequest, { params }: Context) {
+  try {
+    const db = await staffTournamentClient("manage");
+    const { id } = await params;
+    if (!isUuid(id)) return invalidId();
+    const { data: existing, error: lookupError } = await db.from("tournaments")
+      .select("registration_status").eq("id", id).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (!existing) return notFound();
+
+    const form = readTournamentForm(await request.json().catch(() => null), existing.registration_status);
+    if ("error" in form) return NextResponse.json({ error: form.error }, { status: 400 });
+
+    const { data, error } = await db.from("tournaments")
+      .update({ ...form.values, updated_at: new Date().toISOString() })
+      .eq("id", id).select(fields).maybeSingle();
+    if (error) throw error;
+    if (!data) return notFound();
+    return NextResponse.json({ tournament: data });
+  } catch (error) {
+    return tournamentFailure(error, "update");
+  }
+}
+
+export async function DELETE(_request: NextRequest, { params }: Context) {
+  try {
+    const db = await staffTournamentClient("manage");
+    const { id } = await params;
+    if (!isUuid(id)) return invalidId();
+    const { data, error } = await db.from("tournaments").delete().eq("id", id).select("id").maybeSingle();
+    if (error) throw error;
+    if (!data) return notFound();
+    return new NextResponse(null, { status: 204 });
+  } catch (error) {
+    return tournamentFailure(error, "delete");
+  }
+}

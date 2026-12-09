@@ -27,6 +27,7 @@ export function readStaffAction(form: FormData) {
 
 export function isStaffSandboxPath(pathname: string, method: string) {
   if (method === "GET" || method === "HEAD") {
+    if (/^\/zz2\/tournaments(?:\/[^/]+)?$/.test(pathname) || pathname === "/api/public/zz2/tournaments") return true;
     if (/^\/admin\/(?:programs\/(?:facility|players)|facility-schedule(?:\/colors)?|events|club-rating|pb101|player-directory|revenue|open-play-no-shows)$/.test(pathname)) return true;
     if (/^\/api\/(?:open-play-no-shows\/report|club-rating\/players|facility-wristband-colors|players|league-directory|tournaments|facility-operations\/access|league-revenue\/access)$/.test(pathname)) return true;
   }

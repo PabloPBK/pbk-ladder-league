@@ -5,17 +5,14 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { tournamentDefaultTimeZone, type TournamentRegistrationStatus } from "@/zz2-site/lib/tournament-contract";
+import { TournamentRegistrationStatusField } from "../TournamentRegistrationStatusField";
 
 type Facility = {
   id: string;
   name: string;
   city: string | null;
   state: string | null;
-};
-
-type Organizer = {
-  id: string;
-  name: string;
 };
 
 const inputClass =
@@ -36,6 +33,7 @@ export default function CreateTournamentPage() {
   const [newFacilityAddress, setNewFacilityAddress] = useState("");
   const [newFacilityCity, setNewFacilityCity] = useState("");
   const [newFacilityState, setNewFacilityState] = useState("WA");
+  const [newFacilityTimeZone, setNewFacilityTimeZone] = useState(tournamentDefaultTimeZone);
   const [newFacilityWebsite, setNewFacilityWebsite] = useState("");
 
   const [addingFacility, setAddingFacility] = useState(false);
@@ -47,6 +45,7 @@ export default function CreateTournamentPage() {
   const [description, setDescription] = useState("");
   const [registrationPlatform, setRegistrationPlatform] =
     useState("PodPlay");
+  const [registrationStatus, setRegistrationStatus] = useState<TournamentRegistrationStatus>("coming_soon");
   const [registrationUrl, setRegistrationUrl] = useState("");
 
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -122,6 +121,7 @@ export default function CreateTournamentPage() {
             address: newFacilityAddress.trim(),
             city: newFacilityCity.trim(),
             state: newFacilityState.trim(),
+            time_zone: newFacilityTimeZone.trim(),
             website_url: newFacilityWebsite.trim(),
           }),
         }
@@ -150,6 +150,7 @@ export default function CreateTournamentPage() {
       setNewFacilityAddress("");
       setNewFacilityCity("");
       setNewFacilityState("WA");
+      setNewFacilityTimeZone(tournamentDefaultTimeZone);
       setNewFacilityWebsite("");
     } catch (error) {
       setAddFacilityError(
@@ -186,6 +187,7 @@ export default function CreateTournamentPage() {
           end_date: endDate,
           description: description.trim(),
           registration_platform: registrationPlatform,
+          registration_status: registrationStatus,
           registration_url: registrationUrl.trim(),
         }),
       });
@@ -239,9 +241,9 @@ export default function CreateTournamentPage() {
 
   const destination =
     facilityName === "Pickleball Kingdom Lynnwood"
-      ? "ZZ2 Pickleball + PBK Lynnwood"
+      ? "ZZ2 Pickleball · PBK Lynnwood (not connected)"
       : facilityName === "Pickleball Kingdom Poulsbo"
-      ? "ZZ2 Pickleball + PBK Poulsbo"
+      ? "ZZ2 Pickleball · PBK Poulsbo (not connected)"
       : "ZZ2 Pickleball";
 
   return (
@@ -452,6 +454,13 @@ export default function CreateTournamentPage() {
                     </div>
                   </div>
 
+                  <label className="block space-y-2 text-sm font-semibold text-zinc-300">
+                    <span>Facility Time Zone</span>
+                    <input required className={inputClass} value={newFacilityTimeZone}
+                      onChange={event => setNewFacilityTimeZone(event.target.value)}
+                      placeholder="America/Los_Angeles" />
+                  </label>
+
                   <div>
                     <label
                       htmlFor="new-facility-website"
@@ -496,7 +505,7 @@ export default function CreateTournamentPage() {
               {facilityId && (
                 <div className="rounded-xl border border-zinc-700 bg-zinc-950 p-4">
                   <p className="text-xs font-bold uppercase tracking-wider text-zinc-500">
-                    Automatic Website Destinations
+                    Website Destinations
                   </p>
 
                   <p className="mt-2 text-sm font-semibold text-yellow-400">
@@ -504,8 +513,7 @@ export default function CreateTournamentPage() {
                   </p>
 
                   <p className="mt-2 text-xs text-zinc-500">
-                    Destinations are assigned automatically.
-                    Your tournament will remain private until published.
+                    Your tournament will remain private until published to ZZ2.
                   </p>
                 </div>
               )}
@@ -663,6 +671,8 @@ export default function CreateTournamentPage() {
                   </select>
                 </div>
 
+                <TournamentRegistrationStatusField value={registrationStatus} onChange={setRegistrationStatus} className={inputClass} />
+
                 <div>
                   <label
                     htmlFor="registration-url"
@@ -674,6 +684,7 @@ export default function CreateTournamentPage() {
                   <input
                     id="registration-url"
                     type="url"
+                    required={registrationStatus === "open"}
                     value={registrationUrl}
                     onChange={(event) =>
                       setRegistrationUrl(event.target.value)
