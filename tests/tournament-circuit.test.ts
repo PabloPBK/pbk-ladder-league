@@ -6,6 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { circuitScheduleByYear, matchesTournamentClassification, readTournamentForm } from "../lib/data/tournaments";
 import Tournaments from "../zz2-site/app/tournaments/page";
 import CircuitTournaments from "../zz2-site/app/tournaments/circuit/page";
+import CircuitRulesPage from "../zz2-site/app/tournaments/circuit/rules/page";
 
 test("Circuit can be set or cleared independently of MiLP and registration", () => {
   const values = { name: "Fixture", facility_id: "45f7bd2a-e74e-4fbb-82db-09ddb75655de", start_date: "2027-02-01", end_date: "2027-02-01", is_milp: true };
@@ -76,11 +77,33 @@ test("a marked published event appears on the Circuit and general pages with bot
     assert.match(page, /ZZ2%20Pura%20Vida%20Pickleball%20Logo\.png/);
     assert.match(page, /individual-test-logo\.png/);
     assert.match(page, /border-\[#b78113\]/);
-    assert.match(page, /\$\$\$/);
+    assert.match(page, /<a[^>]+aria-label="ZZ2 Tournament Circuit rules"[^>]*>(?:(?!<\/a>).)*ZZ2 Tournament Circuit(?:(?!<\/a>).)*\$\$\$<\/span><\/a>/);
+    assert.match(page, /href="\/tournaments\/circuit\/rules"/);
     assert.match(page, /Prize Money Event/);
     assert.match(page, /Registration Coming Soon/);
     assert.doesNotMatch(page, /\$[0-9]|annual prize pool/i);
   }
   assert.match(general, /Regular Club Tournament/);
   assert.doesNotMatch(circuit, /Regular Club Tournament/);
+});
+
+
+test("the rules page shows a placeholder until a safe destination is configured", t => {
+  const previous = process.env.ZZ2_CIRCUIT_RULES_URL;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ZZ2_CIRCUIT_RULES_URL;
+    else process.env.ZZ2_CIRCUIT_RULES_URL = previous;
+  });
+  delete process.env.ZZ2_CIRCUIT_RULES_URL;
+  assert.match(renderToStaticMarkup(CircuitRulesPage()), /Rules coming soon\./);
+  for (const invalid of ["javascript:alert(1)", "https://zz2pickleball.com/tournaments/circuit/rules?return=1"]) {
+    process.env.ZZ2_CIRCUIT_RULES_URL = invalid;
+    assert.match(renderToStaticMarkup(CircuitRulesPage()), /Rules coming soon\./);
+  }
+  const expected = "https://rules.example.com/zz2/circuit";
+  process.env.ZZ2_CIRCUIT_RULES_URL = expected;
+  assert.throws(() => CircuitRulesPage(), (error: unknown) => {
+    const digest = (error as { digest?: string }).digest;
+    return Boolean(digest?.startsWith("NEXT_REDIRECT;") && digest.includes(expected));
+  });
 });

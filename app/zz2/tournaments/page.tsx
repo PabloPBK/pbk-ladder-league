@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { publicTournaments } from "@/lib/server/public-tournaments";
-import { CircuitTournamentBadges, CircuitTournamentLogos, zz2OfficialLogoPath } from "@/zz2-site/components/CircuitTournamentBrand";
+import { CircuitTournamentBadges, CircuitTournamentLogos, zz2CircuitRulesPath, zz2OfficialLogoPath } from "@/zz2-site/components/CircuitTournamentBrand";
 import { TournamentRegistration } from "@/zz2-site/components/TournamentRegistration";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +46,7 @@ export default async function ZZ2TournamentsPage() {
                     </div>
                   )}
                   <div className="p-7">
-                    {circuit && <CircuitTournamentBadges />}
+                    {circuit && <CircuitTournamentBadges rulesHref={`https://zz2pickleball.com${zz2CircuitRulesPath}`} />}
                     <p className="text-sm font-bold uppercase tracking-wider text-yellow-400">{event.start_date}{event.end_date !== event.start_date ? " – " + event.end_date : ""}</p>
                     <h2 className="mt-3 text-2xl font-black">{event.name}</h2>
                     <p className="mt-2 text-zinc-300">{location}</p>
