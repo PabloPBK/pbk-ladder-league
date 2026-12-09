@@ -10,6 +10,7 @@ import { proxy } from "../proxy";
 test("a staff member cannot select another club by changing the workspace preference", () => {
   assert.equal(ratingClubForStaff({ facilities: ["poulsbo"] }, "lynnwood"), "poulsbo");
   assert.equal(ratingClubForStaff({ facilities: ["lynnwood"] }, "poulsbo"), "lynnwood");
+  assert.equal(ratingClubForStaff({ facilities: ["lynnwood", "poulsbo"] }, "poulsbo"), "poulsbo");
   assert.equal(ratingClubForStaff({ owner: true }, "poulsbo"), "poulsbo");
   assert.equal(ratingClubForStaff({ owner: true }, "invalid"), "lynnwood");
 });
@@ -98,6 +99,21 @@ test("Poulsbo staff land at Club Rating and cannot enter other staff tools", asy
   for (const path of ["/api/tournaments", "/api/league-events", "/api/players", "/api/staff-management/session"]) {
     assert.equal((await hit(path)).status, 403, path);
   }
+
+  const poulsboLogin = await hit("/login?location=poulsbo");
+  assert.equal(new URL(poulsboLogin.headers.get("location")!).pathname, "/admin/club-rating");
+  assert.match(poulsboLogin.headers.get("set-cookie") ?? "", /pbk-rating-club=poulsbo/);
+  assert.match((await hit("/login?location=lynnwood")).headers.get("location") ?? "", /\/staff-access-unavailable$/);
+
   workspace.facilities = ["lynnwood"];
   assert.equal((await hit("/")).headers.get("x-middleware-next"), "1");
+  assert.match((await hit("/login?location=poulsbo")).headers.get("location") ?? "", /\/staff-access-unavailable$/);
+  const lynnwoodLogin = await hit("/login?location=lynnwood");
+  assert.equal(new URL(lynnwoodLogin.headers.get("location")!).pathname, "/");
+  assert.match(lynnwoodLogin.headers.get("set-cookie") ?? "", /pbk-rating-club=lynnwood/);
+
+  workspace.facilities.push("poulsbo");
+  assert.match((await hit("/login?location=poulsbo")).headers.get("location") ?? "", /\/admin\/club-rating$/);
+  workspace.permissions.club_rating = "none";
+  assert.match((await hit("/login?location=poulsbo")).headers.get("location") ?? "", /\/staff-access-unavailable$/);
 });

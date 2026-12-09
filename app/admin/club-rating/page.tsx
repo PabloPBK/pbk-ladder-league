@@ -14,8 +14,8 @@ type Feature = {
 };
 
 export default async function ClubRatingPage() {
-  const { club, owner } = await requireClubRatingWorkspace();
-  const ratingOnly = club === "poulsbo" && !owner;
+  const { club } = await requireClubRatingWorkspace();
+  const ratingOnly = club === "poulsbo";
 
   const features: Feature[] = [
     {

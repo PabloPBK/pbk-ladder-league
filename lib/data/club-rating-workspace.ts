@@ -2,6 +2,13 @@ import { staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-fac
 
 export const clubRatingWorkspacePath = "/admin/club-rating";
 export const ratingClubCookie = "pbk-rating-club";
+export const ratingClubCookieOptions = {
+  httpOnly: true,
+  secure: true,
+  sameSite: "lax",
+  path: "/",
+  maxAge: 12 * 60 * 60,
+} as const;
 
 type FacilityAccess = { owner?: boolean; facilities?: StaffFacility[] };
 
@@ -15,7 +22,8 @@ export function isPoulsboRatingStaff(access: FacilityAccess) {
 }
 
 export function ratingClubForStaff(access: FacilityAccess, selectedClub?: string): StaffFacility {
-  if (isPoulsboRatingStaff(access) || (access.owner && selectedClub === "poulsbo")) return "poulsbo";
+  if (isPoulsboRatingStaff(access)) return "poulsbo";
+  if (selectedClub === "poulsbo" && (access.owner || access.facilities?.includes("poulsbo"))) return "poulsbo";
   return "lynnwood";
 }
 

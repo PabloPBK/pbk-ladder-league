@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
-import { AppLayout } from "@/components/layout/AppLayout";
+import { ClubRatingAppLayout } from "../ClubRatingLayoutScope";
 
 type RatingSession = {
   id: string;
@@ -131,7 +131,7 @@ export default function ClubRatingSessionsPage() {
   }
 
   return (
-    <AppLayout
+    <ClubRatingAppLayout
       title="Club Rating Sessions"
       description="Create rating sessions and prepare PodPlay roster imports."
     >
@@ -304,6 +304,6 @@ export default function ClubRatingSessionsPage() {
           )}
         </section>
       </div>
-    </AppLayout>
+    </ClubRatingAppLayout>
   );
 }

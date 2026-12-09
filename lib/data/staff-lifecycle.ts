@@ -31,7 +31,8 @@ export function isStaffSandboxPath(pathname: string, method: string) {
     if (/^\/api\/(?:open-play-no-shows\/report|club-rating\/players|facility-wristband-colors|players|league-directory|tournaments|facility-operations\/access|league-revenue\/access)$/.test(pathname)) return true;
   }
   return [
-    "/", "/welcome", "/welcome/guest", "/login", "/reset-password", "/staff-access-unavailable", "/staff-access-check",
+    "/", "/welcome", "/welcome/lynnwood", "/welcome/poulsbo", "/welcome/guest", "/welcome/poulsbo/guest",
+    "/login", "/reset-password", "/staff-access-unavailable", "/staff-access-check",
     "/admin/programs/administration", "/admin/staff-management", "/api/staff-management/access", "/api/staff-management/session",
   ].includes(pathname) || isStaffSandboxModuleProbe(pathname);
 }

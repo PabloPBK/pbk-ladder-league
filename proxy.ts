@@ -4,11 +4,14 @@ import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/op
 import { isStaffSandboxModuleProbe, isStaffSandboxPath, staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
 import {
   clubRatingWorkspacePath, isClubRatingWorkspace, isPoulsboRatingStaff, poulsboRatingEnabled,
+  ratingClubCookie, ratingClubCookieOptions,
 } from "@/lib/data/club-rating-workspace";
 import { canUseFacilityWorkspace, isTournamentWorkspace, staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
 import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
 import { isPublicOrWorkerApi, isStaffAccessUtility, isStaffWorkspace, staffRouteRule } from "@/lib/data/staff-route-access";
-import { OPERATIONS_HUB_ORIGIN, staffLoginRedirectPath } from "@/lib/data/staff-login";
+import {
+  OPERATIONS_HUB_ORIGIN, staffLoginLocation, staffLoginRedirectPath, staffLocationLoginPath,
+} from "@/lib/data/staff-login";
 
 export async function proxy(request: NextRequest) {
   const sandbox = staffSandboxEnabled();
@@ -16,6 +19,12 @@ export async function proxy(request: NextRequest) {
   const enforceFacilities = enforceModules && staffFacilitiesEnabled();
   const enablePoulsboRating = enforceFacilities && poulsboRatingEnabled();
   const pathname = request.nextUrl.pathname;
+  const loginLocation = pathname === "/login"
+    ? staffLoginLocation(request.nextUrl.searchParams.get("location"))?.code
+    : undefined;
+  if (loginLocation && request.nextUrl.hostname === "pbknw.com") {
+    return NextResponse.redirect(new URL(staffLocationLoginPath(loginLocation), OPERATIONS_HUB_ORIGIN));
+  }
   if (sandbox && ["/pbk-logo.png", "/zz2-leagues-qr.png", "/file.svg", "/globe.svg", "/next.svg", "/vercel.svg", "/window.svg"].includes(pathname)) {
     return NextResponse.next();
   }
@@ -95,6 +104,21 @@ export async function proxy(request: NextRequest) {
       const context = data as StaffAccessContext | null;
       if (error || !context) return deny(403);
       if (context.suspended || (hub && !context.staff)) return deny(403);
+      if (loginLocation) {
+        if (!context.staff || (enforceFacilities && !context.owner && !context.facilities?.includes(loginLocation))) {
+          return deny(403);
+        }
+        if (loginLocation === "poulsbo" &&
+            (!enablePoulsboRating || !canUseStaffRoute(context, { modules: ["club_rating"], level: "view" }))) {
+          return deny(403);
+        }
+        const destination = loginLocation === "poulsbo" ? clubRatingWorkspacePath : "/";
+        const next = NextResponse.redirect(new URL(destination, request.url));
+        next.headers.set("Cache-Control", "private, no-store");
+        response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
+        if (enablePoulsboRating) next.cookies.set(ratingClubCookie, loginLocation, ratingClubCookieOptions);
+        return next;
+      }
       const isLanding = hub || pathname === "/login" || pathname === "/staff-access-check";
       const ratingOnly = enablePoulsboRating && isPoulsboRatingStaff(context);
       const ratingPath = isClubRatingWorkspace(pathname);
@@ -160,7 +184,8 @@ export async function proxy(request: NextRequest) {
     }
 
     if (user) {
-      const redirect = NextResponse.redirect(new URL(nextPath, request.url));
+      const destination = loginLocation === "poulsbo" ? "/staff-access-unavailable" : nextPath;
+      const redirect = NextResponse.redirect(new URL(destination, request.url));
       response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
       return redirect;
     }

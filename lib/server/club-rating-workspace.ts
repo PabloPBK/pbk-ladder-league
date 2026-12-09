@@ -19,10 +19,10 @@ export async function requireClubRatingWorkspace(level: Exclude<StaffPermission,
     };
   }
 
-  // Request parameters never select a club. Only the protected owner can switch.
+  // The workspace must match a facility the signed-in user can access.
   const access = await readStaffAccessContext();
   if (!access?.staff || access.suspended) throw new Error("STAFF_ACCESS_DENIED");
-  const selected = access.owner ? (await cookies()).get(ratingClubCookie)?.value : undefined;
+  const selected = (await cookies()).get(ratingClubCookie)?.value;
   const club = ratingClubForStaff(access, selected);
   const user = await requireStaffUser(rule, club);
   return {

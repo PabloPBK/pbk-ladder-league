@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 
-import { AppLayout } from "@/components/layout/AppLayout";
+import { ClubRatingAppLayout } from "../../ClubRatingLayoutScope";
 
 type Attendance =
   | "registered"
@@ -700,7 +700,7 @@ export default function ClubRatingRosterPage({
   }
 
   return (
-    <AppLayout
+    <ClubRatingAppLayout
       title="Club Rating Session"
       description="Manage PodPlay registration, PB Vision scores, and rating classifications."
     >
@@ -1414,6 +1414,6 @@ export default function ClubRatingRosterPage({
           </p>
         )}
       </div>
-    </AppLayout>
+    </ClubRatingAppLayout>
   );
 }

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { poulsboRatingEnabled } from "@/lib/data/club-rating-workspace";
 import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
+import { ClubRatingLayoutScope } from "./ClubRatingLayoutScope";
 import { switchClubRatingWorkspace } from "./workspace-actions";
 
 export default async function ClubRatingLayout({ children }: { children: ReactNode }) {
@@ -10,11 +11,13 @@ export default async function ClubRatingLayout({ children }: { children: ReactNo
 
   const workspace = await requireClubRatingWorkspace().catch(() => null);
   if (!workspace) redirect("/staff-access-unavailable");
+  const isPoulsbo = workspace.club === "poulsbo";
+
   return (
-    <>
+    <ClubRatingLayoutScope isPoulsbo={isPoulsbo}>
       <header className="border-b border-pbk-line bg-pbk-panel px-5 py-3 text-sm text-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-          <span className="font-semibold">{workspace.club === "poulsbo" ? "Poulsbo" : "Lynnwood"} Club Rating</span>
+          <span className="font-semibold">{isPoulsbo ? "Poulsbo" : "Lynnwood"} Club Rating</span>
           {workspace.owner ? (
             <form action={switchClubRatingWorkspace} className="flex items-center gap-2">
               <label htmlFor="rating-club" className="sr-only">Club Rating workspace</label>
@@ -25,10 +28,11 @@ export default async function ClubRatingLayout({ children }: { children: ReactNo
               </select>
               <button type="submit" className="rounded-lg bg-pbk-gold px-3 py-2 font-semibold text-pbk-ink">Switch club</button>
             </form>
-          ) : workspace.club === "poulsbo" ? <SignOutButton /> : null}
+          ) : null}
+          {isPoulsbo && <div><SignOutButton /></div>}
         </div>
       </header>
       {children}
-    </>
+    </ClubRatingLayoutScope>
   );
 }
