@@ -35,8 +35,8 @@ test("tournament lifecycle guards dependencies, staff access, historical records
     GRANT USAGE ON SCHEMA auth TO authenticated;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
       $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    CREATE FUNCTION pbk_staff.is_tournament_staff() RETURNS boolean LANGUAGE sql STABLE AS
-      $$ SELECT auth.uid() = '${ids.staff}' $$;
+    CREATE TABLE public.staff_users(user_id uuid PRIMARY KEY);
+    INSERT INTO public.staff_users VALUES ('${ids.staff}');
     CREATE FUNCTION public.staff_publishing_database_access(boolean) RETURNS boolean LANGUAGE sql STABLE AS
       $$ SELECT NOT $1 OR current_setting('test.publishing_permission', true) = 'manage' $$;
     CREATE FUNCTION public.current_staff_account_suspended() RETURNS boolean LANGUAGE sql STABLE AS

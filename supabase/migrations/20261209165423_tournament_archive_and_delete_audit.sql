@@ -86,7 +86,7 @@ BEGIN
 
   IF operation IS NOT NULL AND (
     actor IS NULL
-    OR pbk_staff.is_tournament_staff() IS NOT TRUE
+    OR NOT EXISTS (SELECT 1 FROM public.staff_users WHERE user_id = actor)
     OR public.staff_publishing_database_access(true) IS NOT TRUE
     OR public.current_staff_account_suspended() IS NOT FALSE
     OR public.can_access_staff_tournament_facility(OLD.facility_id) IS NOT TRUE
