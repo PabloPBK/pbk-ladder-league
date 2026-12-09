@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircuitTournamentBadges, CircuitTournamentLogos } from "./CircuitTournamentBrand";
+import { CircuitTournamentBadge } from "./CircuitTournamentBrand";
 import { TournamentRegistration } from "./TournamentRegistration";
 import type { PublicTournament } from "../lib/tournament-contract";
 
@@ -29,13 +29,15 @@ export function TournamentGrid({ events }: { events: PublicTournament[] }) {
           <article key={event.id} className={`flex flex-col overflow-hidden rounded-2xl bg-white transition-shadow hover:shadow-lg sm:flex-row ${
             circuit ? "border-2 border-[#b78113] shadow-[0_3px_15px_#c5912f36]" : "border border-[#dce4ee] shadow-sm"
           }`}>
-            <Link href={detailPath} aria-label={`View ${event.name} details`} className={`flex h-48 shrink-0 items-center justify-center p-4 sm:h-auto sm:w-[38%] ${circuit ? "bg-[#fbf1d6]" : "bg-[#e9eef6]"}`}>
-              {circuit ? <CircuitTournamentLogos logo={event.logo_url} name={event.name} /> : event.logo_url
-                ? <img src={event.logo_url} alt={`${event.name} event logo`} loading="lazy" className="max-h-40 w-full object-contain" />
-                : <span className="text-center text-2xl font-black uppercase tracking-widest text-[#143e83]">ZZ2<br />Pickleball</span>}
-            </Link>
+            {(event.logo_url || !circuit) && (
+              <Link href={detailPath} aria-label={`View ${event.name} details`} className={`flex h-48 shrink-0 items-center justify-center p-4 sm:h-auto sm:w-[38%] ${circuit ? "bg-[#fbf1d6]" : "bg-[#e9eef6]"}`}>
+                {event.logo_url
+                  ? <img src={event.logo_url} alt={`${event.name} event logo`} loading="lazy" className="max-h-40 w-full object-contain" />
+                  : <span className="text-center text-2xl font-black uppercase tracking-widest text-[#143e83]">ZZ2<br />Pickleball</span>}
+              </Link>
+            )}
             <div className="flex min-w-0 flex-1 flex-col p-6">
-              {circuit && <CircuitTournamentBadges />}
+              {circuit && <CircuitTournamentBadge />}
               <p className="text-sm font-extrabold text-[#1451b2]">{formatDateRange(event.start_date, event.end_date)}</p>
               <h2 className="mt-2 text-2xl font-black leading-tight">{event.name}</h2>
               <p className="mt-3 text-sm font-semibold text-slate-600">{location}</p>

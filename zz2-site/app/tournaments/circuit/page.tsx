@@ -14,7 +14,7 @@ export default async function CircuitTournaments() {
       <div className="mx-auto max-w-7xl">
         <Link href="/tournaments" className="text-sm font-bold text-[#1350b6] hover:underline">← All tournaments</Link>
         <h1 className="mt-4 text-4xl font-black uppercase tracking-tight sm:text-5xl">ZZ2 Tournament Circuit</h1>
-        <p className="mt-4 max-w-2xl text-slate-600">Browse upcoming ZZ2 Circuit prize money events.</p>
+        <p className="mt-4 max-w-2xl text-slate-600">Browse upcoming ZZ2 Circuit tournaments.</p>
         {error ? <p role="status" className="mt-12 text-slate-600">Tournament listings are temporarily unavailable. Please check back shortly.</p>
           : circuitEvents.length === 0 ? <p className="mt-12 text-slate-600">No upcoming Circuit tournaments published yet.</p>
           : <TournamentGrid events={circuitEvents} />}

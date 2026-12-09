@@ -58,7 +58,7 @@ test("existing tournament records default to unclassified and retain their publi
   assert.equal((await db.query<{ is_zz2_circuit: boolean }>("SELECT is_zz2_circuit FROM public.tournaments WHERE name='New draft'")).rows[0].is_zz2_circuit, false);
 });
 
-test("a marked published event appears on the Circuit and general pages with both logos, gold treatment and no prize amount", async t => {
+test("a marked published event appears on the Circuit and general pages with its individual logo, gold border and linked Circuit badge", async t => {
   const originalFeed = process.env.TOURNAMENT_FEED_URL;
   process.env.TOURNAMENT_FEED_URL = "https://tournaments.example.invalid/feed";
   t.after(() => {
@@ -74,12 +74,12 @@ test("a marked published event appears on the Circuit and general pages with bot
   const circuit = renderToStaticMarkup(await CircuitTournaments());
   for (const page of [general, circuit]) {
     assert.match(page, /Gold Court Classic/);
-    assert.match(page, /ZZ2%20Pura%20Vida%20Pickleball%20Logo\.png/);
+    assert.doesNotMatch(page, /ZZ2%20Pura%20Vida%20Pickleball%20Logo\.png/);
     assert.match(page, /individual-test-logo\.png/);
     assert.match(page, /border-\[#b78113\]/);
     assert.match(page, /<a[^>]+aria-label="ZZ2 Tournament Circuit rules"[^>]*>(?:(?!<\/a>).)*ZZ2 Tournament Circuit(?:(?!<\/a>).)*\$\$\$<\/span><\/a>/);
     assert.match(page, /href="\/tournaments\/circuit\/rules"/);
-    assert.match(page, /Prize Money Event/);
+    assert.doesNotMatch(page, /Prize Money Event/i);
     assert.match(page, /Registration Coming Soon/);
     assert.doesNotMatch(page, /\$[0-9]|annual prize pool/i);
   }

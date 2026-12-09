@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { publicTournaments } from "@/lib/server/public-tournaments";
-import { CircuitTournamentBadges, CircuitTournamentLogos, zz2CircuitRulesPath, zz2OfficialLogoPath } from "@/zz2-site/components/CircuitTournamentBrand";
+import { CircuitTournamentBadge, zz2CircuitRulesPath } from "@/zz2-site/components/CircuitTournamentBrand";
 import { TournamentRegistration } from "@/zz2-site/components/TournamentRegistration";
 
 export const dynamic = "force-dynamic";
@@ -36,17 +36,13 @@ export default async function ZZ2TournamentsPage() {
               const circuit = event.is_zz2_circuit === true;
               return (
                 <article key={event.id} className={`overflow-hidden rounded-2xl bg-white/5 ${circuit ? "border-2 border-[#b78113]" : "border border-white/15"}`}>
-                  {circuit ? (
-                    <div className="flex h-48 items-center bg-[#fbf1d6] p-5">
-                      <CircuitTournamentLogos logo={event.logo_url} name={event.name} brandSrc={`https://zz2pickleball.com${zz2OfficialLogoPath}`} />
-                    </div>
-                  ) : event.logo_url && (
-                    <div className="flex h-48 items-center justify-center bg-white/10 p-5">
-                      <img src={event.logo_url} alt="" className="max-h-full max-w-full object-contain" />
+                  {event.logo_url && (
+                    <div className={`flex h-48 items-center justify-center p-5 ${circuit ? "bg-[#fbf1d6]" : "bg-white/10"}`}>
+                      <img src={event.logo_url} alt={`${event.name} event logo`} className="max-h-full max-w-full object-contain" />
                     </div>
                   )}
                   <div className="p-7">
-                    {circuit && <CircuitTournamentBadges rulesHref={`https://zz2pickleball.com${zz2CircuitRulesPath}`} />}
+                    {circuit && <CircuitTournamentBadge rulesHref={`https://zz2pickleball.com${zz2CircuitRulesPath}`} />}
                     <p className="text-sm font-bold uppercase tracking-wider text-yellow-400">{event.start_date}{event.end_date !== event.start_date ? " – " + event.end_date : ""}</p>
                     <h2 className="mt-3 text-2xl font-black">{event.name}</h2>
                     <p className="mt-2 text-zinc-300">{location}</p>
