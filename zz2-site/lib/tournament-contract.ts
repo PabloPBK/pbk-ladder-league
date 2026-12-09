@@ -32,6 +32,7 @@ export type PublicTournament = {
   start_date: string;
   end_date: string;
   is_milp: boolean;
+  is_zz2_circuit: boolean;
   description: string | null;
   logo_url: string | null;
   registration_url: string | null;

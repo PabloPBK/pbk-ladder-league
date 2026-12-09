@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { tournamentGroups, tournamentHasEnded } from "@/lib/data/tournaments";
+import {
+  circuitScheduleByYear, matchesTournamentClassification, tournamentClassifications, tournamentGroups, tournamentHasEnded,
+  type TournamentClassification,
+} from "@/lib/data/tournaments";
 import { tournamentRegistrationLabels, type TournamentRegistrationStatus } from "@/zz2-site/lib/tournament-contract";
 
 type Tournament = {
@@ -13,6 +16,7 @@ type Tournament = {
   status: string;
   registration_status: TournamentRegistrationStatus;
   is_milp: boolean;
+  is_zz2_circuit: boolean;
   archived_at: string | null;
   public_registration_seen: boolean;
   start_date: string;
@@ -53,12 +57,15 @@ const actionStyle = "rounded-lg border border-zinc-600 px-4 py-2 text-sm font-se
 export default function TournamentManagementPage() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [facility, setFacility] = useState("");
+  const [classification, setClassification] = useState<TournamentClassification>("all");
   const [group, setGroup] = useState<typeof sections[number]["key"] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const groups = tournamentGroups(dashboard?.tournaments ?? [], facility);
+  const tournaments = dashboard?.tournaments ?? [];
+  const groups = tournamentGroups(tournaments.filter(event => matchesTournamentClassification(event, classification)), facility);
+  const circuitYears = circuitScheduleByYear(tournaments, facility);
   const displayedSections = sections.filter(section => group ? section.key === group : section.key !== "published");
   const target = dashboard?.target;
   const destination = target === "sandbox" ? "ZZ2 Sandbox" : "ZZ2 Pickleball";
@@ -131,14 +138,25 @@ export default function TournamentManagementPage() {
           <Link href="/admin/events" className="text-sm font-semibold text-yellow-400 hover:underline">← Back to Event Types</Link>
           {dashboard?.canManage && <Link href="/admin/events/tournaments/new" className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-zinc-950 hover:bg-yellow-300">+ Create Tournament</Link>}
         </div>
-        {!!dashboard?.facilities.length && (
-          <label className="grid max-w-xs gap-2 text-sm font-semibold">
-            Host facility
-            <select value={facility} onChange={event => setFacility(event.target.value)} className="rounded-lg border border-pbk-line bg-pbk-panel p-2">
-              <option value="">All available facilities</option>
-              {dashboard.facilities.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>
+        {dashboard && (
+          <div className="flex flex-wrap gap-4">
+            {!!dashboard.facilities.length && (
+              <label className="grid max-w-xs gap-2 text-sm font-semibold">
+                Host facility
+                <select value={facility} onChange={event => setFacility(event.target.value)} className="rounded-lg border border-pbk-line bg-pbk-panel p-2">
+                  <option value="">All available facilities</option>
+                  {dashboard.facilities.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="grid w-full max-w-xs gap-2 text-sm font-semibold">
+              Classification
+              <select value={classification} onChange={event => setClassification(event.target.value as TournamentClassification)}
+                className="rounded-lg border border-pbk-line bg-pbk-panel p-2">
+                {Object.entries(tournamentClassifications).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          </div>
         )}
         {notice && <p role="status" className="rounded-xl border border-green-500/40 p-4 text-green-300">{notice}</p>}
         {actionError && <p role="alert" className="rounded-xl border border-red-500/40 p-4 text-red-300">{actionError}</p>}
@@ -149,6 +167,19 @@ export default function TournamentManagementPage() {
           <>
             {!target && <p className="text-sm text-pbk-muted">This deployment is a preview. Production publishing is unavailable here.</p>}
             {target === "sandbox" && <p className="text-sm text-pbk-muted">Publishing in this sandbox affects only its test listings.</p>}
+            <section aria-labelledby="circuit-schedule-heading" className="rounded-xl border border-yellow-600/50 bg-zinc-900/70 p-4">
+              <h2 id="circuit-schedule-heading" className="text-sm font-bold text-yellow-300">ZZ2 Circuit tournaments scheduled by year</h2>
+              {circuitYears.length ? (
+                <dl className="mt-3 flex flex-wrap gap-4">
+                  {circuitYears.map(([year, count]) => (
+                    <div key={year} className="flex min-w-20 items-baseline gap-3">
+                      <dt className="text-sm text-zinc-400">{year}</dt>
+                      <dd className="text-lg font-bold text-white">{count}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : <p className="mt-2 text-sm text-zinc-400">No Circuit tournaments scheduled.</p>}
+            </section>
             <section aria-label="Tournament counts" className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
               {sections.map(({ key, label }) => (
                 <button key={key} type="button" aria-pressed={group === key} onClick={() => setGroup(group === key ? null : key)}
@@ -175,6 +206,7 @@ export default function TournamentManagementPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-bold text-white">{tournament.name}</h3>
                             {tournament.is_milp && <span className="text-xs font-semibold text-yellow-400">MiLP</span>}
+                          {tournament.is_zz2_circuit && <span className="rounded border border-yellow-600/60 px-2 py-0.5 text-xs font-semibold text-yellow-300">ZZ2 Circuit</span>}
                           </div>
                           <span className="text-xs font-semibold uppercase text-zinc-300">{tournament.status} · {tournament.registration_status === "open" ? "Registration Open" : tournamentRegistrationLabels[tournament.registration_status]}</span>
                         </div>

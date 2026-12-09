@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
 
     const { data, error } = await db.from("tournaments")
       .insert({ ...form.values, status: "draft", publish_zz2: false, publish_pbk_northwest: false })
-      .select("id, name, status, registration_status, is_milp").single();
+      .select("id, name, status, registration_status, is_milp, is_zz2_circuit").single();
     if (error) throw error;
     return NextResponse.json({ success: true, tournament: data }, { status: 201 });
   } catch (error) {
@@ -26,7 +26,7 @@ export async function GET() {
     const db = await staffTournamentClient();
     const [events, facilities, sites, mappings, access] = await Promise.all([
       db.from("tournaments")
-        .select("id,name,status,registration_status,is_milp,start_date,end_date,facility_id,publish_zz2,archived_at,public_registration_seen,tournament_facilities(name,city,state,time_zone)")
+        .select("id,name,status,registration_status,is_milp,is_zz2_circuit,start_date,end_date,facility_id,publish_zz2,archived_at,public_registration_seen,tournament_facilities(name,city,state,time_zone)")
         .order("start_date"),
       db.from("tournament_facilities").select("id,name").order("name"),
       supabaseAdmin.from("tournament_websites").select("id,name,is_connected"),

@@ -7,7 +7,7 @@ import { isUuid } from "@/zz2-site/lib/league-contract";
 type Context = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: "Tournament not found." }, { status: 404 });
 const invalidId = () => NextResponse.json({ error: "Invalid tournament." }, { status: 400 });
-const fields = "id,name,facility_id,start_date,end_date,description,registration_platform,registration_url,registration_status,is_milp,logo_url,status,archived_at,tournament_facilities(name,city,state)";
+const fields = "id,name,facility_id,start_date,end_date,description,registration_platform,registration_url,registration_status,is_milp,is_zz2_circuit,logo_url,status,archived_at,tournament_facilities(name,city,state)";
 
 export async function GET(_request: NextRequest, { params }: Context) {
   try {

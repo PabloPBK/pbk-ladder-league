@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import type { TournamentRegistrationStatus } from "@/zz2-site/lib/tournament-contract";
+import { TournamentCircuitField } from "../../TournamentCircuitField";
 import { TournamentMiLPField } from "../../TournamentMiLPField";
 import { TournamentRegistrationStatusField } from "../../TournamentRegistrationStatusField";
-type Tournament = { id:string; name:string; facility_id:string; start_date:string; end_date:string; description:string|null; registration_platform:string|null; registration_url:string|null; registration_status:TournamentRegistrationStatus; is_milp:boolean; archived_at:string|null; logo_url:string|null; status:string };
+type Tournament = { id:string; name:string; facility_id:string; start_date:string; end_date:string; description:string|null; registration_platform:string|null; registration_url:string|null; registration_status:TournamentRegistrationStatus; is_milp:boolean; is_zz2_circuit:boolean; archived_at:string|null; logo_url:string|null; status:string };
 type Facility = { id:string; name:string };
 const field = "w-full rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-3 text-white";
 export default function EditTournament() {
@@ -63,6 +64,7 @@ export default function EditTournament() {
      <label key={key} className="block space-y-2 text-sm font-bold text-zinc-300"><span>{label}</span><input className={field} type={key.includes("date")?"date":key.includes("url")?"url":"text"} required={["name","start_date","end_date"].includes(key) || (key === "registration_url" && t.registration_status === "open")} value={t[key]??""} onChange={e=>update(key,e.target.value)}/></label>
     )}
     <TournamentMiLPField checked={t.is_milp} onChange={value => update("is_milp", value)} />
+    <TournamentCircuitField checked={t.is_zz2_circuit} onChange={value => update("is_zz2_circuit", value)} />
     <TournamentRegistrationStatusField value={t.registration_status} onChange={value => update("registration_status", value)} className={field} />
     <label className="block space-y-2 text-sm font-bold text-zinc-300"><span>Host Facility</span><select required className={field} value={t.facility_id} onChange={e=>update("facility_id",e.target.value)}>{facilities.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
     <label className="block space-y-2 text-sm font-bold text-zinc-300"><span>Description</span><textarea rows={7} className={field} value={t.description??""} onChange={e=>update("description",e.target.value)}/></label>

@@ -38,6 +38,46 @@ export function tournamentHasEnded(
   return event.end_date < localDate(now, zone);
 }
 
+export const tournamentClassifications = {
+  all: "All",
+  regular: "Regular",
+  circuit: "ZZ2 Circuit",
+  milp: "MiLP",
+} as const;
+export type TournamentClassification = keyof typeof tournamentClassifications;
+
+export function matchesTournamentClassification(
+  event: { is_zz2_circuit: boolean; is_milp: boolean },
+  classification: TournamentClassification,
+) {
+  switch (classification) {
+    case "circuit": return event.is_zz2_circuit;
+    case "milp": return event.is_milp;
+    case "regular": return !event.is_zz2_circuit && !event.is_milp;
+    default: return true;
+  }
+}
+
+export function circuitScheduleByYear(
+  rows: {
+    is_zz2_circuit: boolean;
+    start_date: string;
+    facility_id: string | null;
+    status: string;
+    archived_at: string | null;
+  }[],
+  facilityId: string,
+) {
+  const totals = new Map<string, number>();
+  for (const row of rows) {
+    if (row.archived_at || (facilityId && row.facility_id !== facilityId)) continue;
+    if (row.status !== "draft" && row.status !== "published") continue;
+    const year = row.start_date.slice(0, 4);
+    totals.set(year, (totals.get(year) ?? 0) + Number(row.is_zz2_circuit === true));
+  }
+  return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
 export function tournamentGroups<T extends DatedTournament>(rows: T[], facilityId: string, now = new Date()) {
   const visible = facilityId ? rows.filter((row) => row.facility_id === facilityId) : rows;
   const groups = { drafts: [] as T[], upcoming: [] as T[], published: [] as T[], past: [] as T[], archived: [] as T[] };
@@ -90,6 +130,10 @@ export function readTournamentForm(body: unknown, previousRegistrationStatus: un
     return { error: "Choose a valid MiLP selection." } as const;
   }
 
+  if (values.is_zz2_circuit !== undefined && typeof values.is_zz2_circuit !== "boolean") {
+    return { error: "Choose a valid ZZ2 Tournament Circuit selection." } as const;
+  }
+
   const image = text("logo_url");
   const logo_url = publicWebUrl(image);
   if (image && !logo_url) return { error: "Enter a valid logo image URL." } as const;
@@ -97,6 +141,7 @@ export function readTournamentForm(body: unknown, previousRegistrationStatus: un
   return { values: {
     name, facility_id, start_date, end_date, registration_status, registration_url, logo_url,
     ...(values.is_milp === undefined ? {} : { is_milp: values.is_milp }),
+    ...(values.is_zz2_circuit === undefined ? {} : { is_zz2_circuit: values.is_zz2_circuit }),
     description: text("description"), registration_platform: text("registration_platform"),
   } } as const;
 }
