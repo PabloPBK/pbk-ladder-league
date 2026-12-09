@@ -168,6 +168,7 @@ export default function TournamentManagementPage() {
                     const archived = !!tournament.archived_at;
                     const terminal = tournament.status === "completed" || tournament.status === "cancelled";
                     const active = !archived && !terminal;
+                    const canArchiveOrRestore = archived || terminal || tournament.status === "draft";
                     return (
                       <li key={tournament.id} className="rounded-lg border border-zinc-700 bg-zinc-950 p-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -220,7 +221,7 @@ export default function TournamentManagementPage() {
                                 onClick={() => changeTournament(tournament, "delete")}>Delete Tournament</button>
                             </>
                           )}
-                          {dashboard.canManage && terminal && (
+                          {dashboard.canManage && canArchiveOrRestore && (
                             <button type="button" disabled={!!busyId} className={actionStyle}
                               onClick={() => changeTournament(tournament, archived ? "restore" : "archive")}>
                               {archived ? "Restore Tournament" : "Archive"}
@@ -230,7 +231,9 @@ export default function TournamentManagementPage() {
                         </div>
                         {dashboard.canManage && active && tournament.public_registration_seen && (
                           <p id={`delete-protection-${tournament.id}`} className="mt-2 text-sm text-zinc-400">
-                            External registration history may exist. Mark the tournament completed or cancelled to archive it.
+                            {tournament.status === "draft"
+                              ? "Archive this draft to remove it from the list and keep its registration history."
+                              : "External registration history may exist. Mark the tournament completed or cancelled to archive it."}
                           </p>
                         )}
                       </li>

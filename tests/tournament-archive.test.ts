@@ -17,7 +17,7 @@ const ids = {
 };
 
 test("archived events only count in the archive and remain scoped to their facility", () => {
-  const archived = { status: "published", archived_at: "2026-12-09T12:00:00Z", end_date: "2027-01-09", facility_id: "lynnwood", tournament_facilities: null };
+  const archived = { status: "draft", archived_at: "2026-12-09T12:00:00Z", end_date: "2027-01-09", facility_id: "lynnwood", tournament_facilities: null };
   const cancelled = { status: "cancelled", end_date: "2027-01-09", facility_id: "poulsbo", tournament_facilities: null };
   const now = new Date("2026-12-09T12:00:00Z");
   assert.deepEqual(tournamentGroups([archived, cancelled], "", now), {
@@ -72,6 +72,8 @@ test("tournament lifecycle guards dependencies, staff access, historical records
   `);
   const sql = await readFile(new URL("../supabase/migrations/20261209165423_tournament_archive_and_delete_audit.sql", import.meta.url), "utf8");
   await db.exec(sql);
+  const draftMigration = await readFile(new URL("../supabase/migrations/20261209190140_allow_draft_tournament_archives.sql", import.meta.url), "utf8");
+  await db.exec(draftMigration);
   await db.exec(`
     CREATE TABLE public.fixture_payments (
       id integer PRIMARY KEY, tournament_id uuid REFERENCES public.tournaments(id) ON DELETE CASCADE, amount integer
@@ -88,11 +90,18 @@ test("tournament lifecycle guards dependencies, staff access, historical records
   await db.exec("SELECT set_config('test.publishing_permission','manage',false)");
   assert.deepEqual((await remove(ids.other)).rows, []);
   assert.deepEqual((await lifecycle(ids.other, "archive")).rows, [{ status: null }]);
-  await assert.rejects(lifecycle(ids.draft, "archive"), /Only completed or cancelled/);
+  await assert.rejects(lifecycle(ids.published, "archive"), /Only draft, completed, or cancelled/);
   await assert.rejects(lifecycle(ids.published, "complete"), /has ended/);
   await assert.rejects(remove(ids.linked), /linked records/);
   await assert.rejects(remove(ids.external), /external registration or payment/);
   await db.query("UPDATE public.tournaments SET status='draft', publish_zz2=false, registration_status='closed', registration_url=NULL WHERE id=$1", [ids.external]);
+  await assert.rejects(remove(ids.external), /external registration or payment/);
+  assert.deepEqual((await lifecycle(ids.external, "archive")).rows, [{ status: "draft" }]);
+  assert.ok((await db.query<{ archived_at: Date | null }>("SELECT archived_at FROM public.tournaments WHERE id=$1", [ids.external])).rows[0].archived_at);
+  assert.deepEqual((await lifecycle(ids.external, "restore")).rows, [{ status: "draft" }]);
+  assert.deepEqual((await db.query("SELECT archived_at, public_registration_seen FROM public.tournaments WHERE id=$1", [ids.external])).rows, [
+    { archived_at: null, public_registration_seen: true },
+  ]);
   await assert.rejects(remove(ids.external), /external registration or payment/);
 
   assert.deepEqual((await remove(ids.draft)).rows, [{ id: ids.draft }]);
@@ -113,6 +122,8 @@ test("tournament lifecycle guards dependencies, staff access, historical records
     { status: "completed", archived_at: null, publish_zz2: true },
   ]);
   assert.deepEqual((await db.query("SELECT action,tournament_id,actor_id,tournament_name FROM public.tournament_action_audit ORDER BY id")).rows, [
+    { action: "archived", tournament_id: ids.external, actor_id: ids.staff, tournament_name: "External fixture" },
+    { action: "restored", tournament_id: ids.external, actor_id: ids.staff, tournament_name: "External fixture" },
     { action: "deleted", tournament_id: ids.draft, actor_id: ids.staff, tournament_name: "Draft fixture" },
     { action: "deleted", tournament_id: ids.published, actor_id: ids.staff, tournament_name: "Published fixture" },
     { action: "completed", tournament_id: ids.historical, actor_id: ids.staff, tournament_name: "Completed fixture" },
