@@ -4,10 +4,15 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
-import { ratingClubForStaff } from "../lib/data/club-rating-workspace";
+import { ratingClubForStaff, ratingClubsForStaff } from "../lib/data/club-rating-workspace";
 import { proxy } from "../proxy";
 
-test("a staff member cannot select another club by changing the workspace preference", () => {
+test("Club Rating choices follow assigned facilities even when the staff member is not the owner", () => {
+  assert.deepEqual(ratingClubsForStaff({ facilities: ["lynnwood"] }), ["lynnwood"]);
+  assert.deepEqual(ratingClubsForStaff({ facilities: ["poulsbo"] }), ["poulsbo"]);
+  assert.deepEqual(ratingClubsForStaff({ owner: false, facilities: ["poulsbo", "lynnwood"] }), ["lynnwood", "poulsbo"]);
+  assert.deepEqual(ratingClubsForStaff({ owner: true, facilities: [] }), ["lynnwood", "poulsbo"]);
+  assert.deepEqual(ratingClubsForStaff({ facilities: [] }), []);
   assert.equal(ratingClubForStaff({ facilities: ["poulsbo"] }, "lynnwood"), "poulsbo");
   assert.equal(ratingClubForStaff({ facilities: ["lynnwood"] }, "poulsbo"), "lynnwood");
   assert.equal(ratingClubForStaff({ facilities: ["lynnwood", "poulsbo"] }, "poulsbo"), "poulsbo");

@@ -1,4 +1,4 @@
-import { staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
+import { staffFacilities, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
 
 export const clubRatingWorkspacePath = "/admin/club-rating";
 export const ratingClubCookie = "pbk-rating-club";
@@ -21,10 +21,13 @@ export function isPoulsboRatingStaff(access: FacilityAccess) {
     !access.facilities.includes("lynnwood");
 }
 
+export function ratingClubsForStaff(access: FacilityAccess): StaffFacility[] {
+  return staffFacilities.flatMap(({ code }) => access.owner || access.facilities?.includes(code) ? [code] : []);
+}
+
 export function ratingClubForStaff(access: FacilityAccess, selectedClub?: string): StaffFacility {
-  if (isPoulsboRatingStaff(access)) return "poulsbo";
-  if (selectedClub === "poulsbo" && (access.owner || access.facilities?.includes("poulsbo"))) return "poulsbo";
-  return "lynnwood";
+  const clubs = ratingClubsForStaff(access);
+  return clubs.find((club) => club === selectedClub) ?? clubs[0] ?? "lynnwood";
 }
 
 export function isClubRatingWorkspace(path: string) {

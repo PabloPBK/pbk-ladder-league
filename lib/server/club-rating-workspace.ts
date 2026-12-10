@@ -1,7 +1,8 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { poulsboRatingEnabled, ratingClubCookie, ratingClubForStaff } from "@/lib/data/club-rating-workspace";
+import { poulsboRatingEnabled, ratingClubCookie, ratingClubForStaff, ratingClubsForStaff } from "@/lib/data/club-rating-workspace";
+import type { StaffFacility } from "@/lib/data/staff-facilities";
 import { staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
 import type { StaffPermission } from "@/lib/data/staff-module-access";
 import { readStaffAccessContext, requireStaffUser } from "@/lib/server/require-auth";
@@ -14,7 +15,7 @@ export async function requireClubRatingWorkspace(level: Exclude<StaffPermission,
       user: await requireStaffUser(rule, "lynnwood"),
       db: supabaseAdmin.schema("public"),
       club: "lynnwood" as const,
-      owner: false,
+      availableClubs: ["lynnwood"] as StaffFacility[],
       canSendExternalEmail: !staffSandboxEnabled(),
     };
   }
@@ -29,7 +30,7 @@ export async function requireClubRatingWorkspace(level: Exclude<StaffPermission,
     user,
     db: supabaseAdmin.schema(club === "poulsbo" ? "pbk_poulsbo_rating" : "public"),
     club,
-    owner: access.owner === true,
+    availableClubs: ratingClubsForStaff(access),
     canSendExternalEmail: club === "lynnwood" && !staffSandboxEnabled(),
   };
 }
