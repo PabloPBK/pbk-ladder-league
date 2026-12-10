@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { PGlite } from "@electric-sql/pglite";
 import { circuitScheduleByYear, matchesTournamentClassification, readTournamentForm } from "../lib/data/tournaments";
 import Tournaments from "../zz2-site/app/tournaments/page";
-import CircuitTournaments from "../zz2-site/app/tournaments/circuit/page";
+import CircuitTournaments from "../zz2-site/app/tournaments/circuit/events/page";
+import CircuitHub from "../zz2-site/app/tournaments/circuit/page";
 import CircuitRulesPage from "../zz2-site/app/tournaments/circuit/rules/page";
 
 test("Circuit can be set or cleared independently of MiLP and registration", () => {
@@ -88,22 +89,12 @@ test("a marked published event appears on the Circuit and general pages with its
 });
 
 
-test("the rules page shows a placeholder until a safe destination is configured", t => {
-  const previous = process.env.ZZ2_CIRCUIT_RULES_URL;
-  t.after(() => {
-    if (previous === undefined) delete process.env.ZZ2_CIRCUIT_RULES_URL;
-    else process.env.ZZ2_CIRCUIT_RULES_URL = previous;
-  });
-  delete process.env.ZZ2_CIRCUIT_RULES_URL;
-  assert.match(renderToStaticMarkup(CircuitRulesPage()), /Rules coming soon\./);
-  for (const invalid of ["javascript:alert(1)", "https://zz2pickleball.com/tournaments/circuit/rules?return=1"]) {
-    process.env.ZZ2_CIRCUIT_RULES_URL = invalid;
-    assert.match(renderToStaticMarkup(CircuitRulesPage()), /Rules coming soon\./);
-  }
-  const expected = "https://rules.example.com/zz2/circuit";
-  process.env.ZZ2_CIRCUIT_RULES_URL = expected;
-  assert.throws(() => CircuitRulesPage(), (error: unknown) => {
-    const digest = (error as { digest?: string }).digest;
-    return Boolean(digest?.startsWith("NEXT_REDIRECT;") && digest.includes(expected));
-  });
+test("the Circuit hub links to the published rules and upcoming events", () => {
+  const hub = renderToStaticMarkup(CircuitHub());
+  const rules = renderToStaticMarkup(CircuitRulesPage());
+  assert.match(hub, /href="\/tournaments\/circuit\/rules"/);
+  assert.match(hub, /href="\/tournaments\/circuit\/events"/);
+  assert.match(rules, /Official 2027 season rules/);
+  assert.match(rules, /<h2[^>]*>Best Result Rule<\/h2>/);
+  assert.match(rules, /href="\/tournaments\/circuit\/events"/);
 });
