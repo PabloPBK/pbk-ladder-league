@@ -17,6 +17,7 @@ type VideoScoreInput = {
 type SaveVideoRequest = {
   sessionId?: string;
   videoId?: string;
+  missedGame?: boolean;
   scores?: VideoScoreInput[];
 };
 
@@ -48,7 +49,7 @@ function handleError(error: unknown) {
 
 export async function POST(request: Request) {
   try {
-    const { db } = await requireClubRatingWorkspace("operate");
+    const { db, user } = await requireClubRatingWorkspace("operate");
 
     let body: SaveVideoRequest;
 
@@ -139,6 +140,11 @@ export async function POST(request: Request) {
       });
     }
 
+    const missedGame = body.missedGame === true;
+    if (missedGame && (typeof body.videoId !== "string" || !UUID_PATTERN.test(body.videoId))) {
+      return NextResponse.json({ error: "A valid video ID is required for a missed game." }, { status: 400 });
+    }
+
     const videoId =
       typeof body.videoId === "string" &&
       UUID_PATTERN.test(body.videoId)
@@ -146,16 +152,27 @@ export async function POST(request: Request) {
         : randomUUID();
 
     const { data, error } = await db.rpc(
-      "save_club_rating_video",
+      missedGame ? "add_completed_club_rating_game" : "save_club_rating_video",
       {
         p_session_id: body.sessionId,
         p_video_id: videoId,
         p_scores: scores,
+        ...(missedGame ? { p_staff_user_id: user.id } : {}),
       }
     );
 
     if (error) {
       console.error("PB Vision save RPC error:", error);
+
+      if (missedGame) {
+        const status = error.code === "PT404" ? 404
+          : error.code === "PT409" ? 409
+          : error.message === "All four players must be marked attended in this session." ? 400
+          : 500;
+        return NextResponse.json({
+          error: status === 500 ? "Unable to save the missed game." : error.message,
+        }, { status });
+      }
 
       return NextResponse.json(
         {

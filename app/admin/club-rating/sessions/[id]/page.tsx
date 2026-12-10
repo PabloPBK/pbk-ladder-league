@@ -763,10 +763,9 @@ export default function ClubRatingRosterPage({
               </h2>
 
               <p className="mt-2 text-sm text-zinc-400">
-                Review all PB Vision scores and rating
-                classifications before completing this
-                session. Completion finalizes scores and
-                applies qualifying rating updates.
+                {session.status === "completed"
+                  ? "Add a missed game here to count it toward this session’s qualification and renewal requirements."
+                  : "Review PB Vision scores and rating classifications before completing the session."}
               </p>
 
               <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -781,10 +780,10 @@ export default function ClubRatingRosterPage({
                   href={`/admin/club-rating/sessions/${id}/videos`}
                   className="rounded-xl border border-zinc-700 px-5 py-3 text-sm font-semibold text-white hover:bg-zinc-800"
                 >
-                  PB Vision Score Entry
+                  {session.status === "completed" ? "Add Missed Game" : "PB Vision Score Entry"}
                 </Link>
 
-                <button
+                {session.status !== "completed" && <button
                   type="button"
                   onClick={() =>
                     void completeSession()
@@ -800,16 +799,8 @@ export default function ClubRatingRosterPage({
                   {completing
                     ? "Completing..."
                     : "Complete Session"}
-                </button>
+                </button>}
               </div>
-
-              {session.status === "completed" && (
-                <p className="mt-3 text-sm text-green-300">
-                  This session is completed and
-                  read-only. Existing PB Vision scores
-                  can still be corrected using Edit Scores.
-                </p>
-              )}
             </section>
 
             {/* STAFF RATING CLASSIFICATIONS */}

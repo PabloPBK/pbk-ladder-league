@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
 type Player = {
@@ -81,25 +81,25 @@ export default function PBVisionScoresPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const missedGame = session?.status === "completed";
 
-  async function loadVideos() {
-    setVideosLoading(true);
-    try {
-      const response = await fetch(
-        `/api/club-rating/sessions/${sessionId}/videos`,
-        { cache: "no-store" }
-      );
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data.error || "Unable to load recorded videos.");
-      }
-      setVideos(data.videos ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load videos.");
-    } finally {
-      setVideosLoading(false);
-    }
-  }
+  const loadVideos = useCallback((signal?: AbortSignal) =>
+    fetch(`/api/club-rating/sessions/${sessionId}/videos`, { cache: "no-store", signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || "Unable to load recorded videos.");
+        }
+        if (!signal?.aborted) setVideos(data.videos ?? []);
+      })
+      .catch((err: unknown) => {
+        if (!signal?.aborted) {
+          setError(err instanceof Error ? err.message : "Unable to load videos.");
+        }
+      })
+      .finally(() => {
+        if (!signal?.aborted) setVideosLoading(false);
+      }), [sessionId]);
 
   function beginEdit(video: RecordedVideo) {
     setEditingVideo(video.videoId);
@@ -150,6 +150,7 @@ export default function PBVisionScoresPage() {
       setEditingVideo(null);
       setReason("");
       setSuccess(`${data.result?.scoresChanged ?? 0} score(s) corrected successfully.`);
+      setVideosLoading(true);
       await loadVideos();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to correct video.");
@@ -159,13 +160,13 @@ export default function PBVisionScoresPage() {
   }
 
   useEffect(() => {
-    setVideoId(newVideoId());
+    const controller = new AbortController();
 
     async function loadRoster() {
       try {
         const response = await fetch(
           `/api/club-rating/sessions/${sessionId}/players`,
-          { cache: "no-store" }
+          { cache: "no-store", signal: controller.signal }
         );
 
         const data = await response.json();
@@ -176,7 +177,9 @@ export default function PBVisionScoresPage() {
           );
         }
 
+        if (controller.signal.aborted) return;
         setSession(data.session);
+        setVideoId(newVideoId());
 
         const rosterPlayers = (data.players || []) as RosterPlayer[];
 
@@ -194,21 +197,23 @@ setPlayers(
     }))
 );
       } catch (err) {
+        if (controller.signal.aborted) return;
         setError(
           err instanceof Error
             ? err.message
             : "Unable to load players."
         );
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     if (sessionId) {
       loadRoster();
-      void loadVideos();
+      void loadVideos(controller.signal);
     }
-  }, [sessionId]);
+    return () => controller.abort();
+  }, [sessionId, loadVideos]);
 
   function updateScore(
     index: number,
@@ -228,6 +233,7 @@ setPlayers(
   }
 
   async function saveVideo() {
+    if (saving || correcting || !videoId) return;
     setError("");
     setSuccess("");
 
@@ -275,6 +281,7 @@ setPlayers(
           body: JSON.stringify({
             sessionId,
             videoId,
+            missedGame,
             scores: scores.map((score) => ({
               playerId: score.playerId,
               rating: Number(score.rating),
@@ -291,13 +298,24 @@ setPlayers(
         );
       }
 
-      setSuccess(
-        `Game ${data.result.gameNumber} saved successfully. ` +
-        "Four player ratings recorded."
-      );
+      const { gameNumber, alreadySaved, ratingsPublished, renewalsUpdated } = data.result;
+      if (alreadySaved) {
+        setSuccess(`Game ${gameNumber} was already saved to this session.`);
+      } else if (missedGame) {
+        const updates = [
+          ratingsPublished === 1 && "One player qualified.",
+          ratingsPublished > 1 && `${ratingsPublished} players qualified.`,
+          renewalsUpdated === 1 && "One renewal deadline updated.",
+          renewalsUpdated > 1 && `${renewalsUpdated} renewal deadlines updated.`,
+        ].filter(Boolean);
+        setSuccess([`Game ${gameNumber} added to this session.`, ...updates].join(" "));
+      } else {
+        setSuccess(`Game ${gameNumber} saved successfully. Four player ratings recorded.`);
+      }
 
       setScores(emptyScores());
       setVideoId(newVideoId());
+      setVideosLoading(true);
       await loadVideos();
     } catch (err) {
       setError(
@@ -320,10 +338,11 @@ setPlayers(
 
   const canSave =
     !saving &&
+    !correcting &&
     players.length >= 4 &&
     Boolean(videoId) &&
-    Boolean(session) &&
-    ["scheduled", "in_progress"].includes(
+    session?.id === sessionId &&
+    ["scheduled", "in_progress", "completed"].includes(
       session?.status ?? ""
     );
 
@@ -338,7 +357,7 @@ setPlayers(
 
       <div className="mt-6">
         <h1 className="text-3xl font-bold tracking-tight text-white">
-          PB Vision Score Entry
+          {missedGame ? "Add Missed Game" : "PB Vision Score Entry"}
         </h1>
 
         {session && (
@@ -362,7 +381,7 @@ setPlayers(
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold text-white">
-                New Video
+                {missedGame ? "Missed PB Vision Game" : "New Video"}
               </h2>
 
               <p className="mt-1 text-sm text-gray-400">
@@ -485,7 +504,7 @@ setPlayers(
           >
             {saving
               ? "Saving..."
-              : "Save Video — 4 Ratings"}
+              : missedGame ? "Save Missed Game" : "Save Video — 4 Ratings"}
           </button>
 
           {players.length < 4 && (
@@ -495,7 +514,7 @@ setPlayers(
           )}
 
           {session &&
-            !["scheduled", "in_progress"].includes(
+            !["scheduled", "in_progress", "completed"].includes(
               session.status
             ) && (
               <p className="mt-4 text-sm text-amber-400">
@@ -504,9 +523,9 @@ setPlayers(
             )}
 
           <p className="mt-4 text-xs leading-5 text-gray-500">
-            PB Vision game scores are recorded individually.
-            Saving a video does not automatically change
-            a player's official Club Rating.
+            {missedGame
+              ? "The game counts on the original session date. Club Rating checks qualification and renewal as soon as you save."
+              : "Official Club Ratings are calculated when the session is completed."}
           </p>
         </div>
       </div>
@@ -533,7 +552,7 @@ setPlayers(
                 {session && ["scheduled", "in_progress", "completed"].includes(session.status) &&
                   editingVideo !== video.videoId && (
                     <button type="button" onClick={() => beginEdit(video)}
-                      disabled={correcting}
+                      disabled={correcting || saving}
                       className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold hover:bg-blue-500 disabled:opacity-50">
                       Edit Scores
                     </button>
@@ -563,7 +582,7 @@ setPlayers(
                     disabled={correcting} rows={3} className={inputClass}
                     placeholder="Explain what was entered incorrectly" />
                   <div className="flex flex-wrap gap-3">
-                    <button type="button" onClick={saveCorrection} disabled={correcting}
+                    <button type="button" onClick={saveCorrection} disabled={correcting || saving}
                       className="rounded-lg bg-blue-600 px-4 py-2 font-semibold hover:bg-blue-500 disabled:opacity-50">
                       {correcting ? "Saving correction..." : "Save Correction"}
                     </button>
@@ -586,11 +605,6 @@ setPlayers(
               )}
             </div>
           ))}
-          {session?.status === "completed" && (
-            <p className="text-sm text-amber-400">
-              This session is completed. You can correct existing scores, but cannot add new videos.
-            </p>
-          )}
         </div>
       </section>
       {(error || success) && (
