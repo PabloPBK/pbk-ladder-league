@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/data/league-listings";
-import { isStaffFacility, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
+import { isStaffFacility, staffFacilities, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
 import { requireStaffManagementOwner } from "@/lib/server/staff-management";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -50,5 +50,9 @@ export async function saveFacilityAssignments(form: FormData): Promise<FacilityA
   }
 
   revalidatePath("/admin/staff-management");
-  return { message: "Facility access saved.", facilities };
+  const labels = staffFacilities.filter(({ code }) => facilities.includes(code)).map(({ label }) => label);
+  return {
+    message: labels.length ? `Facility access saved for ${labels.join(" and ")}.` : "Facility access saved. No facilities assigned.",
+    facilities,
+  };
 }

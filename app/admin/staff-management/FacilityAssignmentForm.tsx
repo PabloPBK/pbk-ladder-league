@@ -5,10 +5,21 @@ import { staffFacilities, type StaffFacility } from "@/lib/data/staff-facilities
 import { saveFacilityAssignments, type FacilityAssignmentResult } from "./facility-actions";
 
 export function FacilityAssignmentForm({ target, assigned, poulsboRating }: { target: string; assigned: StaffFacility[]; poulsboRating?: boolean }) {
+  const assignmentKey = [...assigned].sort().join(",");
   const [state, setState] = useState<FacilityAssignmentResult | null>(null);
   const [pending, startTransition] = useTransition();
+  const [seenAssignmentKey, setSeenAssignmentKey] = useState(assignmentKey);
   const [saved, setSaved] = useState(assigned);
   const [selected, setSelected] = useState(assigned);
+
+  if (seenAssignmentKey !== assignmentKey) {
+    setSeenAssignmentKey(assignmentKey);
+    if (saved.length !== assigned.length || saved.some((code) => !assigned.includes(code))) {
+      setSaved(assigned);
+      setSelected(assigned);
+      setState(null);
+    }
+  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
