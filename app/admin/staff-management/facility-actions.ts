@@ -2,12 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { isUuid } from "@/lib/data/league-listings";
-import { isStaffFacility, staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
-import type { StaffActionResult } from "@/lib/data/staff-lifecycle";
+import { isStaffFacility, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
 import { requireStaffManagementOwner } from "@/lib/server/staff-management";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-export async function saveFacilityAssignments(_previous: StaffActionResult, form: FormData): Promise<StaffActionResult> {
+export type FacilityAssignmentResult = { error: string } | { message: string; facilities: StaffFacility[] };
+
+export async function saveFacilityAssignments(form: FormData): Promise<FacilityAssignmentResult> {
   let owner;
   try {
     owner = await requireStaffManagementOwner();
@@ -24,9 +25,10 @@ export async function saveFacilityAssignments(_previous: StaffActionResult, form
     return { error: "Choose a staff account and valid facilities." };
   }
 
+  const requested = [...new Set(next)].sort();
   const { error } = await supabaseAdmin.rpc("save_staff_facilities", {
     actor: owner.id, target,
-    new_facilities: [...new Set(next)].sort(),
+    new_facilities: requested,
     expected_facilities: [...new Set(expected)].sort(),
   });
   if (error?.code === "40001") return { error: "Facility access changed in another session. Reload before saving." };
@@ -35,6 +37,18 @@ export async function saveFacilityAssignments(_previous: StaffActionResult, form
     return { error: "Unable to save facility access." };
   }
 
+  const { data: persisted, error: readError } = await supabaseAdmin
+    .from("staff_facility_assignments")
+    .select("facility_code")
+    .eq("user_id", target)
+    .order("facility_code");
+  const facilities = persisted?.map(({ facility_code }) => facility_code);
+  if (readError || !facilities || !facilities.every(isStaffFacility) ||
+      facilities.length !== requested.length || facilities.some((code, index) => code !== requested[index])) {
+    if (readError) console.error("Unable to verify saved staff facility access", readError);
+    return { error: "Saved facility access could not be verified. Reload before saving again." };
+  }
+
   revalidatePath("/admin/staff-management");
-  return { message: "Facility access saved." };
+  return { message: "Facility access saved.", facilities };
 }

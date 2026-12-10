@@ -77,10 +77,10 @@ export function RoleEditor({ entries, profiles, templates, facilityAssignments, 
           {eligible.map(({ id, email, name }) => <option key={id} value={id}>{name && email ? `${name} · ${email}` : name || email}</option>)}
         </select>
       </label>
-      {selected && <EmployeePermissions key={target} entry={selected}
+      {selected && <EmployeePermissions key={`permissions:${target}`} entry={selected}
         profile={profiles.find(({ user_id }) => user_id === target)} templates={templates} />}
       {selected && facilityAssignments && (
-        <FacilityAssignmentForm key={target} target={target} assigned={facilityAssignments[target] ?? []} poulsboRating={poulsboRating} />
+        <FacilityAssignmentForm key={`facilities:${target}`} target={target} assigned={facilityAssignments[target] ?? []} poulsboRating={poulsboRating} />
       )}
     </section>
   );

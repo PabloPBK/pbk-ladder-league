@@ -75,15 +75,26 @@ test("facility assignments restrict both tournament reads and writes in the data
   const assign = (target: string, next: string[], current: string[]) => db.query(
     "select public.save_staff_facilities($1,$2,$3,$4)", [owner, target, next, current],
   );
+  const savedFacilities = async () => (await db.query<{ facility_code: string; tournament_facility_id: string }>(`
+    select a.facility_code, f.tournament_facility_id
+    from public.staff_facility_assignments a join public.staff_facilities f on f.code=a.facility_code
+    where a.user_id=$1 order by a.facility_code
+  `, [employee])).rows;
+  const context = async () => (await db.query<{ access: { staff: boolean; facilities: string[] } }>(
+    "select public.current_staff_access_context() as access",
+  )).rows[0].access;
 
   await asUser(employee);
+  assert.deepEqual((await context()).facilities, ["lynnwood"]);
   assert.deepEqual(await visible(), [1]);
   await assert.rejects(assign(employee, ["poulsbo"], ["lynnwood"]), /permission denied/);
   await db.exec("reset role");
   await assert.rejects(assign(owner, ["poulsbo"], []), /Owner facility access is protected/);
   await assert.rejects(assign(employee, ["poulsbo"], []), /Facility access changed/);
   await assign(employee, ["poulsbo"], ["lynnwood"]);
+  assert.deepEqual(await savedFacilities(), [{ facility_code: "poulsbo", tournament_facility_id: poulsbo }]);
   await asUser(employee);
+  assert.deepEqual((await context()).facilities, ["poulsbo"]);
   assert.deepEqual(await visible(), [2]);
   assert.deepEqual((await db.query("select city from public.tournament_facilities")).rows, [{ city: "Poulsbo" }]);
   assert.equal((await db.query("update public.tournaments set facility_id=facility_id where id=1 returning id")).rows.length, 0);
@@ -94,13 +105,50 @@ test("facility assignments restrict both tournament reads and writes in the data
 
   await db.exec("reset role");
   await assign(employee, ["poulsbo", "lynnwood"], ["poulsbo"]);
+  const both = [
+    { facility_code: "lynnwood", tournament_facility_id: lynnwood },
+    { facility_code: "poulsbo", tournament_facility_id: poulsbo },
+  ];
+  assert.deepEqual(await savedFacilities(), both);
   const audit = await db.query("select previous_values,new_values from public.staff_account_audit where action='facility_assignments' order by id");
   assert.deepEqual(audit.rows, [
     { previous_values: { facilities: ["lynnwood"] }, new_values: { facilities: ["poulsbo"] } },
     { previous_values: { facilities: ["poulsbo"] }, new_values: { facilities: ["lynnwood","poulsbo"] } },
   ]);
   await asUser(employee);
+  assert.deepEqual((await context()).facilities, ["lynnwood", "poulsbo"]);
   assert.deepEqual(await visible(), [1, 2, 4]);
+  await db.exec("reset role");
+  const revision = (await db.query<{ revision: string }>(
+    "select revision from public.staff_module_profiles where user_id=$1", [employee],
+  )).rows[0].revision;
+  await db.query("select public.save_staff_module_profile($1,$2,'shift_manager',$3,$4)", [
+    owner, employee, JSON.stringify({ club_rating: "operate" }), revision,
+  ]);
+  assert.deepEqual(await savedFacilities(), both);
+  assert.deepEqual((await db.query(
+    "select role, overrides from public.staff_module_profiles where user_id=$1", [employee],
+  )).rows, [{ role: "shift_manager", overrides: { club_rating: "operate" } }]);
+
+  await db.exec("reset role");
+  await db.exec("select set_config('request.jwt.claim.sub', '', false); set role authenticated");
+  assert.equal((await context()).staff, false);
+  await asUser(employee);
+  assert.deepEqual((await context()).facilities, ["lynnwood", "poulsbo"]);
+
+  await db.exec("reset role");
+  await assign(employee, ["lynnwood"], ["lynnwood", "poulsbo"]);
+  assert.deepEqual(await savedFacilities(), [{ facility_code: "lynnwood", tournament_facility_id: lynnwood }]);
+  await asUser(employee);
+  assert.deepEqual((await context()).facilities, ["lynnwood"]);
+  assert.deepEqual(await visible(), [1]);
+
+  await db.exec("reset role");
+  await assign(employee, [], ["lynnwood"]);
+  assert.deepEqual(await savedFacilities(), []);
+  await asUser(employee);
+  assert.deepEqual((await context()).facilities, []);
+  assert.deepEqual(await visible(), []);
   await asUser(owner);
   assert.deepEqual(await visible(), [1, 2, 3, 4]);
   await db.exec("reset role");
