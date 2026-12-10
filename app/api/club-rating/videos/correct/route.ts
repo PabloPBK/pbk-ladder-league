@@ -50,10 +50,10 @@ export async function POST(request: Request) {
 
     if (
       !Array.isArray(body.scores) ||
-      body.scores.length !== 4
+      (body.scores.length !== 1 && body.scores.length !== 4)
     ) {
       return NextResponse.json(
-        { error: "Exactly four player ratings are required." },
+        { error: "Enter one player rating for open play or four for a group session." },
         { status: 400 }
       );
     }

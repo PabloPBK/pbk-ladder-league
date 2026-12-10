@@ -176,6 +176,7 @@ export async function POST(
         message.includes(
           "invalid PB Vision scores"
         ) ||
+        message.includes("Every game must contain") ||
         message.includes(
           "Every video must contain"
         )

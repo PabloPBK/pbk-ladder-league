@@ -75,12 +75,12 @@ export async function POST(request: Request) {
 
     if (
       !Array.isArray(body.scores) ||
-      body.scores.length !== 4
+      (body.scores.length !== 1 && body.scores.length !== 4)
     ) {
       return NextResponse.json(
         {
           error:
-            "Each PB Vision video must have exactly four player ratings.",
+            "Enter one player rating for open play or four for a group session.",
         },
         { status: 400 }
       );
@@ -167,7 +167,7 @@ export async function POST(request: Request) {
       if (missedGame) {
         const status = error.code === "PT404" ? 404
           : error.code === "PT409" ? 409
-          : error.message === "All four players must be marked attended in this session." ? 400
+          : error.message.startsWith("Every rated player") || error.message.startsWith("The number of player ratings") ? 400
           : 500;
         return NextResponse.json({
           error: status === 500 ? "Unable to save the missed game." : error.message,
@@ -177,7 +177,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Scores could not be saved. Verify that the session is active, all four players attended, and this video has not already been recorded.",
+            "Scores could not be saved. Check that the session is active, the rated players are marked attended, and the video is new.",
         },
         { status: 400 }
       );

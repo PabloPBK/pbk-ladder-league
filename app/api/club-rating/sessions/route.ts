@@ -8,6 +8,7 @@ export const runtime = "nodejs";
 type CreateSessionRequest = {
   sessionName?: string;
   sessionDate?: string;
+  playersPerGame?: 1 | 4;
 };
 
 export async function GET() {
@@ -17,7 +18,7 @@ export async function GET() {
     const { data, error } = await db
       .from("club_rating_sessions")
       .select(
-        "id, session_date, session_name, status, created_at"
+        "id, session_date, session_name, status, created_at, players_per_game"
       )
       .order("session_date", { ascending: false })
       .limit(100);
@@ -43,6 +44,10 @@ export async function POST(request: Request) {
 
     const sessionName = body.sessionName?.trim();
     const sessionDate = body.sessionDate;
+    const playersPerGame = body.playersPerGame ?? 4;
+    if (playersPerGame !== 1 && playersPerGame !== 4) {
+      return NextResponse.json({ error: "Choose a valid session type." }, { status: 400 });
+    }
 
     if (
       !sessionDate ||
@@ -74,9 +79,10 @@ export async function POST(request: Request) {
         session_name: sessionName,
         session_date: sessionDate,
         status: "scheduled",
+        players_per_game: playersPerGame,
       })
       .select(
-        "id, session_date, session_name, status, created_at"
+        "id, session_date, session_name, status, created_at, players_per_game"
       )
       .single();
 

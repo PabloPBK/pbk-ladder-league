@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import { ClubRatingAppLayout } from "../ClubRatingLayoutScope";
@@ -12,6 +13,7 @@ type RatingSession = {
   session_name: string | null;
   status: string;
   created_at: string;
+  players_per_game: 1 | 4;
 };
 
 type SessionsResponse = {
@@ -31,49 +33,46 @@ function formatDate(value: string) {
 }
 
 export default function ClubRatingSessionsPage() {
+  const router = useRouter();
   const [sessions, setSessions] = useState<RatingSession[]>([]);
   const [sessionName, setSessionName] = useState("");
   const [sessionDate, setSessionDate] = useState("");
+  const [playersPerGame, setPlayersPerGame] = useState<1 | 4>(4);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
-  const loadSessions = useCallback(async () => {
-    try {
-      setLoading(true);
-      setErrorMessage("");
-
-      const response = await fetch(
-        "/api/club-rating/sessions",
-        {
-          cache: "no-store",
+  const loadSessions = useCallback((signal?: AbortSignal) =>
+    fetch("/api/club-rating/sessions", { cache: "no-store", signal })
+      .then(async (response) => {
+        const result = (await response.json()) as SessionsResponse;
+        if (!response.ok) {
+          throw new Error(result.error ?? "Unable to load rating sessions.");
         }
-      );
+        if (!signal?.aborted) {
+          setSessions(result.sessions ?? []);
+          setErrorMessage("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (!signal?.aborted) {
+          setErrorMessage(error instanceof Error ? error.message : "Unable to load rating sessions.");
+        }
+      })
+      .finally(() => {
+        if (!signal?.aborted) setLoading(false);
+      }), []);
 
-      const result =
-        (await response.json()) as SessionsResponse;
-
-      if (!response.ok) {
-        throw new Error(
-          result.error ?? "Unable to load rating sessions."
-        );
-      }
-
-      setSessions(result.sessions ?? []);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Unable to load rating sessions."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  function refreshSessions() {
+    setLoading(true);
+    return loadSessions();
+  }
 
   useEffect(() => {
-    void loadSessions();
+    const controller = new AbortController();
+    void loadSessions(controller.signal);
+    return () => controller.abort();
   }, [loadSessions]);
 
   async function createSession(
@@ -98,6 +97,7 @@ export default function ClubRatingSessionsPage() {
           body: JSON.stringify({
             sessionName,
             sessionDate,
+            playersPerGame,
           }),
         }
       );
@@ -111,6 +111,11 @@ export default function ClubRatingSessionsPage() {
         );
       }
 
+      if (playersPerGame === 1 && result.session) {
+        router.push(`/admin/club-rating/sessions/${result.session.id}`);
+        return;
+      }
+
       setSuccessMessage(
         `Rating session "${sessionName}" created successfully.`
       );
@@ -118,7 +123,7 @@ export default function ClubRatingSessionsPage() {
       setSessionName("");
       setSessionDate("");
 
-      await loadSessions();
+      await refreshSessions();
     } catch (error) {
       setErrorMessage(
         error instanceof Error
@@ -133,7 +138,7 @@ export default function ClubRatingSessionsPage() {
   return (
     <ClubRatingAppLayout
       title="Club Rating Sessions"
-      description="Create rating sessions and prepare PodPlay roster imports."
+      description="Manage group and individual Club Rating sessions."
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <Link
@@ -166,14 +171,9 @@ export default function ClubRatingSessionsPage() {
             Create Rating Session
           </h2>
 
-          <p className="mt-2 text-sm text-zinc-400">
-            Create a session before importing the PodPlay
-            registration roster.
-          </p>
-
           <form
             onSubmit={(event) => void createSession(event)}
-            className="mt-5 grid gap-4 md:grid-cols-[1fr_220px_auto] md:items-end"
+            className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto] lg:items-end"
           >
             <label className="block">
               <span className="mb-2 block text-sm font-semibold text-zinc-300">
@@ -209,6 +209,18 @@ export default function ClubRatingSessionsPage() {
               />
             </label>
 
+            <label className="block">
+              <span className="mb-2 block text-sm font-semibold text-zinc-300">Session Type</span>
+              <select
+                value={playersPerGame}
+                onChange={(event) => setPlayersPerGame(event.target.value === "1" ? 1 : 4)}
+                className="min-h-12 w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 text-white outline-none focus:border-blue-500"
+              >
+                <option value={4}>Group Rating</option>
+                <option value={1}>Open Play – One Rated Player</option>
+              </select>
+            </label>
+
             <button
               type="submit"
               disabled={saving}
@@ -227,7 +239,7 @@ export default function ClubRatingSessionsPage() {
 
             <button
               type="button"
-              onClick={() => void loadSessions()}
+              onClick={() => void refreshSessions()}
               disabled={loading}
               className="rounded-lg border border-zinc-700 px-4 py-2 text-sm font-semibold text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
             >
@@ -258,12 +270,9 @@ export default function ClubRatingSessionsPage() {
 
                 <tbody>
                   {sessions.map((session) => {
-                   const sessionActionLabel =
-  session.status === "scheduled"
-    ? "Import Roster"
-    : session.status === "in_progress"
-      ? "Manage Session"
-      : "View Session";
+                    const sessionActionLabel = session.status === "scheduled" && session.players_per_game === 4
+                      ? "Import Roster"
+                      : ["scheduled", "in_progress"].includes(session.status) ? "Manage Session" : "View Session";
                     return (
                       <tr
                         key={session.id}
@@ -272,6 +281,9 @@ export default function ClubRatingSessionsPage() {
                         <td className="px-5 py-4 font-semibold text-white">
                           {session.session_name ??
                             "Unnamed Session"}
+                          {session.players_per_game === 1 && (
+                            <span className="mt-1 block text-sm font-normal text-zinc-400">Open Play</span>
+                          )}
                         </td>
 
                         <td className="px-5 py-4 text-zinc-300">

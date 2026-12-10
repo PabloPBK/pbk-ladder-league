@@ -24,6 +24,7 @@ type Session = {
   session_name: string | null;
   session_date: string;
   status: string;
+  players_per_game: 1 | 4;
 };
 
 type RecordedVideo = {
@@ -37,9 +38,9 @@ type Score = {
   rating: string;
 };
 
-function emptyScores(): Score[] {
-  return Array.from({ length: 4 }, () => ({
-    playerId: "",
+function emptyScores(count: 1 | 4 = 4, ratedPlayerId = ""): Score[] {
+  return Array.from({ length: count }, () => ({
+    playerId: count === 1 ? ratedPlayerId : "",
     rating: "",
   }));
 }
@@ -82,6 +83,8 @@ export default function PBVisionScoresPage() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const missedGame = session?.status === "completed";
+  const playersPerGame = session?.players_per_game ?? 4;
+  const individual = playersPerGame === 1;
 
   const loadVideos = useCallback((signal?: AbortSignal) =>
     fetch(`/api/club-rating/sessions/${sessionId}/videos`, { cache: "no-store", signal })
@@ -182,20 +185,17 @@ export default function PBVisionScoresPage() {
         setVideoId(newVideoId());
 
         const rosterPlayers = (data.players || []) as RosterPlayer[];
-
-setPlayers(
-  rosterPlayers
-    .filter(
-      (p) =>
-        p.attendance_status === "attended" &&
-        p.club_rating_players !== null
-    )
-    .map((p) => ({
-      id: p.club_rating_player_id,
-      full_name: p.club_rating_players!.full_name,
-      attendance_status: p.attendance_status,
-    }))
-);
+        const attendedPlayers = rosterPlayers.flatMap((player) =>
+          player.attendance_status === "attended" && player.club_rating_players
+            ? [{
+                id: player.club_rating_player_id,
+                full_name: player.club_rating_players.full_name,
+                attendance_status: player.attendance_status,
+              }]
+            : []
+        );
+        setPlayers(attendedPlayers);
+        setScores(emptyScores(data.session.players_per_game, attendedPlayers[0]?.id));
       } catch (err) {
         if (controller.signal.aborted) return;
         setError(
@@ -242,11 +242,11 @@ setPlayers(
     );
 
     if (selected.some((id) => !id)) {
-      setError("Select all four players.");
+      setError(individual ? "Add the rated player to this session." : "Select all four players.");
       return;
     }
 
-    if (new Set(selected).size !== 4) {
+    if (new Set(selected).size !== playersPerGame) {
       setError(
         "Each player can only appear once per video."
       );
@@ -310,10 +310,10 @@ setPlayers(
         ].filter(Boolean);
         setSuccess([`Game ${gameNumber} added to this session.`, ...updates].join(" "));
       } else {
-        setSuccess(`Game ${gameNumber} saved successfully. Four player ratings recorded.`);
+        setSuccess(`Game ${gameNumber} saved successfully.`);
       }
 
-      setScores(emptyScores());
+      setScores(emptyScores(playersPerGame, players[0]?.id));
       setVideoId(newVideoId());
       setVideosLoading(true);
       await loadVideos();
@@ -339,7 +339,7 @@ setPlayers(
   const canSave =
     !saving &&
     !correcting &&
-    players.length >= 4 &&
+    players.length >= playersPerGame &&
     Boolean(videoId) &&
     session?.id === sessionId &&
     ["scheduled", "in_progress", "completed"].includes(
@@ -370,9 +370,9 @@ setPlayers(
         )}
 
         <p className="mt-4 max-w-3xl text-sm leading-6 text-gray-400">
-          Select four players from the session roster
-          and enter their individual PB Vision game ratings.
-          Each saved video counts as one game per player.
+          {individual
+            ? "Enter the rated player’s PB Vision score for each game. Six rated games make a qualifying session."
+            : "Select four players from the session roster and enter their PB Vision game ratings."}
         </p>
       </div>
 
@@ -385,12 +385,12 @@ setPlayers(
               </h2>
 
               <p className="mt-1 text-sm text-gray-400">
-                Enter ratings for all four players.
+                {individual ? "One rating per game." : "Enter ratings for all four players."}
               </p>
             </div>
 
             <span className="rounded-full border border-blue-800 bg-blue-950 px-3 py-1 text-xs font-medium text-blue-300">
-              4 Players
+              {individual ? "1 Rated Player" : "4 Players"}
             </span>
           </div>
 
@@ -410,7 +410,7 @@ setPlayers(
                   htmlFor={`player-${index}`}
                   className={labelClass}
                 >
-                  Player {index + 1}
+                  {individual ? "Rated Player" : `Player ${index + 1}`}
                 </label>
 
                 <select
@@ -423,7 +423,7 @@ setPlayers(
                       e.target.value
                     )
                   }
-                  disabled={saving}
+                  disabled={saving || individual}
                   className={inputClass}
                 >
                   <option value="" style={{ color: "#111827", backgroundColor: "#ffffff" }}>
@@ -504,12 +504,14 @@ setPlayers(
           >
             {saving
               ? "Saving..."
-              : missedGame ? "Save Missed Game" : "Save Video — 4 Ratings"}
+              : missedGame ? "Save Missed Game" : "Save Game"}
           </button>
 
-          {players.length < 4 && (
+          {players.length < playersPerGame && (
             <p className="mt-4 text-sm text-amber-400">
-              At least four attended players are required.
+              {individual
+                ? "Add the rated player on the session page to enter scores."
+                : "At least four attended players are required."}
             </p>
           )}
 

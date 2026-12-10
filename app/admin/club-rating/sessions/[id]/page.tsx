@@ -32,6 +32,7 @@ type Session = {
   session_name: string | null;
   session_date: string;
   status: string;
+  players_per_game: 1 | 4;
 };
 
 type ImportResult = {
@@ -306,7 +307,7 @@ export default function ClubRatingRosterPage({
   >({});
 
   const [fileName, setFileName] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loadedSessionId, setLoadedSessionId] = useState("");
   const [rosterLoading, setRosterLoading] =
     useState(true);
 
@@ -328,107 +329,48 @@ export default function ClubRatingRosterPage({
 
   const editable =
     session !== null && isEditable(session.status);
+  const individual = session?.players_per_game === 1;
 
-  const loadRoster = useCallback(async () => {
+  const loadRoster = useCallback((signal?: AbortSignal) =>
+    fetch(`/api/club-rating/sessions/${id}/players`, { cache: "no-store", signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error ?? "Unable to load session players.");
+        }
+        if (signal?.aborted) return;
+
+        const entries = (data.players ?? []) as RosterPlayer[];
+        setSession(data.session);
+        setRoster(entries);
+        setRosterError("");
+        setDrafts(Object.fromEntries(entries.map((entry) => [
+          entry.club_rating_player_id,
+          { override: entry.rating_session_override, reason: entry.rating_override_reason ?? "" },
+        ])));
+      })
+      .catch((err: unknown) => {
+        if (!signal?.aborted) {
+          setRosterError(err instanceof Error ? err.message : "Unable to load session players.");
+        }
+      })
+      .finally(() => {
+        if (!signal?.aborted) {
+          setLoadedSessionId(id);
+          setRosterLoading(false);
+        }
+      }), [id]);
+
+  function refreshRoster() {
     setRosterLoading(true);
-    setRosterError("");
-
-    try {
-      const response = await fetch(
-        `/api/club-rating/sessions/${id}/players`,
-        { cache: "no-store" }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.error ?? "Unable to load session players."
-        );
-      }
-
-      const entries =
-        (data.players ?? []) as RosterPlayer[];
-
-      setRoster(entries);
-
-      const nextDrafts: Record<
-        string,
-        OverrideDraft
-      > = {};
-
-      for (const entry of entries) {
-        nextDrafts[entry.club_rating_player_id] = {
-          override: entry.rating_session_override,
-          reason: entry.rating_override_reason ?? "",
-        };
-      }
-
-      setDrafts(nextDrafts);
-    } catch (err) {
-      setRosterError(
-        err instanceof Error
-          ? err.message
-          : "Unable to load session players."
-      );
-    } finally {
-      setRosterLoading(false);
-    }
-  }, [id]);
+    return loadRoster();
+  }
 
   useEffect(() => {
-    let active = true;
-
-    async function loadSession() {
-      try {
-        const response = await fetch(
-          "/api/club-rating/sessions",
-          { cache: "no-store" }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(
-            data.error ?? "Unable to load session."
-          );
-        }
-
-        const found = (
-          data.sessions as Session[]
-        ).find((item) => item.id === id);
-
-        if (!found) {
-          throw new Error(
-            "Session not found in the available session list."
-          );
-        }
-
-        if (active) {
-          setSession(found);
-        }
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load session."
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadSession();
-    void loadRoster();
-
-    return () => {
-      active = false;
-    };
-  }, [id, loadRoster]);
+    const controller = new AbortController();
+    void loadRoster(controller.signal);
+    return () => controller.abort();
+  }, [loadRoster]);
 
   async function handleFile(
     event: React.ChangeEvent<HTMLInputElement>
@@ -556,7 +498,7 @@ export default function ClubRatingRosterPage({
         "Roster import completed successfully."
       );
 
-      await loadRoster();
+      await refreshRoster();
     } catch (err) {
       setError(
         err instanceof Error
@@ -620,7 +562,7 @@ export default function ClubRatingRosterPage({
         );
       }
 
-      await loadRoster();
+      await refreshRoster();
 
       setSuccess(
         draft.override === null
@@ -688,7 +630,7 @@ export default function ClubRatingRosterPage({
           "Session completed successfully."
       );
 
-      await loadRoster();
+      await refreshRoster();
     } catch (err) {
       setError(
         err instanceof Error
@@ -703,7 +645,7 @@ export default function ClubRatingRosterPage({
   return (
     <ClubRatingAppLayout
       title="Club Rating Session"
-      description="Manage PodPlay registration, PB Vision scores, and rating classifications."
+      description={individual ? "Manage the rated player and enter PB Vision scores." : "Manage PodPlay registration, PB Vision scores, and rating classifications."}
     >
       <div className="mx-auto max-w-7xl space-y-6">
         <Link
@@ -731,11 +673,11 @@ export default function ClubRatingRosterPage({
           </div>
         )}
 
-        {loading ? (
+        {loadedSessionId !== id ? (
           <p className="text-zinc-400">
             Loading session...
           </p>
-        ) : session ? (
+        ) : session?.id === id ? (
           <>
             {/* SESSION INFORMATION */}
 
@@ -752,6 +694,7 @@ export default function ClubRatingRosterPage({
               <p className="mt-2 text-sm text-zinc-400">
                 {session.session_date} ·{" "}
                 {session.status.replace(/_/g, " ")}
+                {individual && " · Open Play – One Rated Player"}
               </p>
             </section>
 
@@ -822,7 +765,7 @@ export default function ClubRatingRosterPage({
                 <button
                   type="button"
                   onClick={() =>
-                    void loadRoster()
+                    void refreshRoster()
                   }
                   disabled={
                     rosterLoading ||
@@ -834,13 +777,13 @@ export default function ClubRatingRosterPage({
                 </button>
               </div>
 
-              {editable && (
+              {editable && (!individual || roster.length === 0) && (
                 <ManualSessionPlayers
                   key={id}
                   sessionId={id}
                   attendedIds={roster.filter(player => player.attendance_status === "attended").map(player => player.club_rating_player_id)}
                   disabled={rosterLoading || importing || completing || savingPlayer !== null}
-                  onAdded={loadRoster}
+                  onAdded={refreshRoster}
                 />
               )}
 
@@ -858,7 +801,9 @@ export default function ClubRatingRosterPage({
                 <p className="px-6 pb-6 text-sm text-zinc-400">
                   No players have been assigned to
                   this session yet.
-                  {editable && " Add players manually or import a PodPlay roster."}
+                  {editable && (individual
+                    ? " Add the player receiving the rating."
+                    : " Add players manually or import a PodPlay roster.")}
                 </p>
               ) : (
                 <div className="space-y-4 px-6 pb-6">
@@ -1136,6 +1081,7 @@ export default function ClubRatingRosterPage({
 
             {/* PODPLAY CSV UPLOAD */}
 
+            {!individual && (
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
               <h2 className="text-xl font-bold">
                 Upload PodPlay CSV
@@ -1165,10 +1111,11 @@ export default function ClubRatingRosterPage({
                 </p>
               )}
             </section>
+            )}
 
             {/* CSV PREVIEW */}
 
-            {players.length > 0 && (
+            {!individual && players.length > 0 && (
               <>
                 <section className="grid gap-4 sm:grid-cols-3">
                   {[
@@ -1412,7 +1359,7 @@ export default function ClubRatingRosterPage({
           </>
         ) : (
           <p className="text-zinc-400">
-            Rating session unavailable.
+            {rosterError || "Rating session unavailable."}
           </p>
         )}
       </div>

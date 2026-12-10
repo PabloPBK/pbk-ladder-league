@@ -74,7 +74,7 @@ export async function GET(
     const { data: session, error: sessionError } =
       await db
         .from("club_rating_sessions")
-        .select("id, session_date, session_name, status")
+        .select("id, session_date, session_name, status, players_per_game")
         .eq("id", id)
         .single();
 
