@@ -5,6 +5,7 @@ import Link from "next/link";
 import { use, useCallback, useEffect, useState } from "react";
 
 import { ClubRatingAppLayout } from "../../ClubRatingLayoutScope";
+import { ManualSessionPlayers } from "./ManualSessionPlayers";
 
 type Attendance =
   | "registered"
@@ -842,6 +843,16 @@ export default function ClubRatingRosterPage({
                 </button>
               </div>
 
+              {editable && (
+                <ManualSessionPlayers
+                  key={id}
+                  sessionId={id}
+                  attendedIds={roster.filter(player => player.attendance_status === "attended").map(player => player.club_rating_player_id)}
+                  disabled={rosterLoading || importing || completing || savingPlayer !== null}
+                  onAdded={loadRoster}
+                />
+              )}
+
               {rosterError && (
                 <div className="mx-6 mb-4 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-red-300">
                   {rosterError}
@@ -855,8 +866,8 @@ export default function ClubRatingRosterPage({
               ) : roster.length === 0 ? (
                 <p className="px-6 pb-6 text-sm text-zinc-400">
                   No players have been assigned to
-                  this session yet. Import a PodPlay
-                  roster below to populate this section.
+                  this session yet.
+                  {editable && " Add players manually or import a PodPlay roster."}
                 </p>
               ) : (
                 <div className="space-y-4 px-6 pb-6">
