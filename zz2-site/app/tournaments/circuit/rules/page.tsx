@@ -1,29 +1,24 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { zz2CircuitRulesPath } from "../../../../components/CircuitTournamentBrand";
-import { publicWebUrl } from "../../../../lib/league-contract";
-
-export const metadata = { title: "ZZ2 Tournament Circuit Rules" };
-export const dynamic = "force-dynamic";
-
+export const metadata = { title: "2027 Circuit Championship Rules" };
+const scores = [["First",150],["Second",100],["Third",75],["Fourth",50],["Fifth–eighth",25],["Ninth or below",0]] as const;
 export default function CircuitRulesPage() {
-  const rulesUrl = publicWebUrl(process.env.ZZ2_CIRCUIT_RULES_URL?.trim() || null);
-  if (rulesUrl) {
-    const target = new URL(rulesUrl);
-    const isThisPage = /^(www\.)?zz2pickleball\.com$/.test(target.hostname) &&
-      target.pathname.replace(/\/$/, "") === zz2CircuitRulesPath;
-    if (!isThisPage) redirect(rulesUrl);
-  }
-
-  return (
-    <main className="min-h-[60vh] bg-[#f4f7fb] px-6 py-16 text-[#071b3a]">
-      <div className="mx-auto max-w-3xl">
-        <Link href="/tournaments/circuit" className="text-sm font-bold text-[#1350b6] hover:underline">
-          ← Back to the Circuit
-        </Link>
-        <h1 className="mt-4 text-4xl font-black tracking-tight">ZZ2 Tournament Circuit Rules</h1>
-        <p className="mt-4 text-slate-600">Rules coming soon.</p>
-      </div>
-    </main>
-  );
+ return <main className="bg-[#f4f7fb] text-[#071b3a]">
+ <section className="bg-[#071b3a] px-6 py-16 text-white"><div className="mx-auto max-w-5xl">
+ <Link href="/tournaments/circuit" className="text-sm font-bold text-amber-300 hover:underline">← Circuit tournaments</Link>
+ <p className="mt-8 font-bold uppercase tracking-widest text-amber-300">2027 ZZ2 Tournament Circuit</p>
+ <h1 className="mt-3 text-4xl font-black uppercase sm:text-6xl">Race to the Championship</h1>
+ <p className="mt-5 text-2xl font-bold text-amber-300">$4,000 in season championship prizes</p>
+ <p className="mt-4 text-lg">Every tournament counts. Every placement matters.</p>
+ <p className="mt-4 text-sm text-slate-300">Official 2027 season rules</p>
+ </div></section>
+ <div className="mx-auto max-w-5xl space-y-10 px-6 py-12">
+ <section><h2 className="text-2xl font-black">Championship prizes</h2><div className="mt-4 grid gap-4 sm:grid-cols-2">{["Men","Women"].map(g=><div key={g} className="rounded-xl border border-amber-300 bg-white p-6"><h3 className="text-xl font-bold">{g}&apos;s Championship</h3><p className="mt-4 text-3xl font-black text-[#8a5b00]">$1,200 · First</p><p className="mt-2 font-bold">$600 · Second</p><p className="mt-2 font-bold">$200 · Third</p></div>)}</div></section>
+ <section><h2 className="text-2xl font-black">Eligibility</h2><p className="mt-3">All eligible skill and age divisions count equally at designated ZZ2 Circuit tournaments. Points belong to individual players, not teams. Players may change partners throughout the season. MiLP and singles events do not count. There is no minimum tournament attendance requirement.</p></section>
+ <section><h2 className="text-2xl font-black">How points are earned</h2><p className="mt-3">Earn 100 participation points per counted division plus a bonus for final placement. Individual match wins do not earn separate points. Players must actively participate. Pre-play withdrawals, no-shows and disqualifications for misconduct do not qualify. Divisions with fewer than four participating teams earn participation points only.</p>
+ <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full text-left text-sm"><thead className="bg-[#071b3a] text-white"><tr>{["Placement","Participation","Bonus","Total"].map(h=><th key={h} scope="col" className="p-3">{h}</th>)}</tr></thead><tbody>{scores.map(([place,bonus])=><tr key={place} className="border-t border-slate-200"><th scope="row" className="p-3">{place}</th><td className="p-3">100</td><td className="p-3">{bonus}</td><td className="p-3 font-bold">{100+bonus}</td></tr>)}</tbody></table></div></section>
+ <section className="rounded-xl border border-amber-300 bg-amber-50 p-6"><h2 className="text-2xl font-black">Best Result Rule</h2><p className="mt-3">You may enter Any Age, 50+ or other eligible divisions. Only your highest-scoring gender doubles result and your highest-scoring mixed doubles result at each tournament count. Participation points and bonuses cannot be stacked across age or skill divisions of the same event type.</p><p className="mt-3 font-bold">Maximum: 500 points per player per tournament.</p><div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr><th scope="col" className="p-2">Example division</th><th scope="col" className="p-2">Result</th><th scope="col" className="p-2">Points counted</th></tr></thead><tbody>{[["Gender Any Age","Gold","250"],["Gender 50+","Silver","0"],["Mixed Any Age","Bronze","0"],["Mixed 50+","Silver","200"]].map(([d,r,p])=><tr key={d} className="border-t border-amber-200"><td className="p-2">{d}</td><td className="p-2">{r}</td><td className="p-2">{p}</td></tr>)}</tbody></table></div><p className="mt-3 font-bold">Tournament total: 450 points.</p></section>
+ <section><h2 className="text-2xl font-black">Season standings</h2><p className="mt-3">Gender doubles and mixed doubles points are combined in each player&apos;s respective men&apos;s or women&apos;s leaderboard. Both partners receive the full eligible points. All designated season tournaments count. Standings will be updated after official results are verified. The top three players in each leaderboard receive championship prizes.</p><p className="mt-3">Ties are resolved in order by most qualifying tournaments attended, then most counted first-place, second-place and third-place finishes. If still tied, applicable prizes are combined and split equally.</p></section>
+ <section><h2 className="text-2xl font-black">Tournament standards and corrections</h2><p className="mt-3">Official events guarantee five games per division, subject to exceptional circumstances outside the organizer’s reasonable control, report eligible matches to DUPR and enforce rating and age eligibility. Submit scoring disputes within seven calendar days of publication. Verified corrections may recalculate standings. Material scoring changes will not apply retroactively except to correct errors or address misconduct.</p></section><section><h2 className="text-2xl font-black">Fair play</h2><p className="mt-3">Players must comply with tournament eligibility and rating requirements. Deliberate rating manipulation or falsification of results may result in point removal following management review.</p></section>
+ <Link href="/tournaments/circuit/events" className="inline-block rounded-md bg-[#071b3a] px-5 py-3 font-bold text-white">Explore Circuit tournaments</Link>
+ </div></main>;
 }
