@@ -66,6 +66,13 @@ const departments: Department[] = [
     href: "/admin/events",
     color: "border-yellow-400/70",
   },
+  {
+    title: "Circuit Management",
+    description: "MiLP results, standings, and prize pool.",
+    icon: "trophy",
+    href: "/admin/circuit-management",
+    color: "border-yellow-500/40",
+  },
 ];
 
 const dailyTasks = [
@@ -102,7 +109,8 @@ export default function Home() {
         href: "/admin/events/tournaments",
         color: "border-yellow-500/40",
       }] : []
-    : frontDesk === false ? departments : departments.slice(0, 1);
+    : frontDesk === false ? departments.filter(({ href }) => href !== "/admin/circuit-management" ||
+        canUseStaffRoute(facilityScope, { modules: ["publishing"], level: "view" })) : departments.slice(0, 1);
   return (
     <AppLayout
       title="PBK Northwest"
