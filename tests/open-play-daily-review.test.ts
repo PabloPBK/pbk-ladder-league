@@ -37,7 +37,7 @@ test("daily review tracks uploads and audited state transitions without touching
   for (const file of [
     "20261125174547_open_play_no_shows", "20261125183519_open_play_no_show_reversals",
     "20261125194037_track_open_play_roster_uploads", "20261202225259_open_play_date_only_rosters",
-    "20261211235500_open_play_daily_review_history",
+    "20261211233842_open_play_daily_review_history",
   ]) await db.exec(await readFile(new URL("../supabase/migrations/" + file + ".sql", import.meta.url), "utf8"));
 
   const range = async (facility = lynnwood) => (await db.query<{ summary: DailyReviewSummary }>(
