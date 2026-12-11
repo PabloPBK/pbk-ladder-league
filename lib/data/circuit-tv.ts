@@ -1,8 +1,12 @@
 import qrcode from "qrcode-generator";
+import type { TvCircuit } from "./tv-assignment";
 import { tournamentHasEnded } from "./tournaments";
 import { tournamentRegistration, type PublicTournament } from "../../zz2-site/lib/tournament-contract";
 
-export const zz2CircuitUrl = "https://zz2pickleball.com/tournaments/circuit";
+export const circuitTvUrls = {
+  zz2: "https://zz2pickleball.com/tournaments/circuit",
+  milp: "https://zz2pickleball.com/milp",
+} as const;
 export const circuitTvRefreshSeconds = 24 * 60 * 60;
 export const circuitTvRotationMs = 20_000;
 export const circuitTvPageSize = 4;
@@ -22,10 +26,17 @@ export type CircuitTvEvent = Pick<TournamentFields,
   registration: string | null;
 };
 
-export function selectCircuitTvEvents(rows: CircuitTvRecord[], now: Date): CircuitTvEvent[] {
+export type CircuitTvSchedule = {
+  circuit: TvCircuit;
+  snapshot: { events: CircuitTvEvent[]; refreshedAt: number } | null;
+  prize: string | null;
+};
+
+export function selectCircuitTvEvents(rows: CircuitTvRecord[], now: Date, circuit: TvCircuit): CircuitTvEvent[] {
   return rows.filter((row) =>
     row.status === "published" && row.publish_zz2 && row.archived_at === null &&
-    row.is_zz2_circuit && !row.is_milp && !tournamentHasEnded(row, now)
+    (circuit === "milp" ? row.is_milp : row.is_zz2_circuit && !row.is_milp) &&
+    !tournamentHasEnded(row, now)
   ).sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name))
     .map(({ id, name, start_date, end_date, logo_url, tournament_facilities, ...row }) => ({
       id, name, start_date, end_date, logo_url, tournament_facilities,
@@ -38,6 +49,19 @@ export function circuitTvPages(events: CircuitTvEvent[], now: Date) {
   const pages: CircuitTvEvent[][] = [];
   for (let first = 0; first < available.length; first += circuitTvPageSize) {
     pages.push(available.slice(first, first + circuitTvPageSize));
+  }
+  return pages;
+}
+
+export function circuitTvPlaylist(schedules: CircuitTvSchedule[], now: Date) {
+  const tracks = schedules.map((schedule) => {
+    const pages = circuitTvPages(schedule.snapshot?.events ?? [], now);
+    return (pages.length ? pages : [[]]).map((events, index) => ({ schedule, events, index }));
+  });
+  const pages = [];
+  // Keep both circuits visible every two pages, even if one has fewer events.
+  for (let index = 0; index < Math.max(0, ...tracks.map((track) => track.length)); index++) {
+    for (const track of tracks) pages.push(track[index % track.length]);
   }
   return pages;
 }

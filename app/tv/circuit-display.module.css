@@ -148,6 +148,7 @@
   gap: .72cqw;
 }
 
+.info[hidden],
 .cards[hidden] {
   display: none;
 }
@@ -229,3 +230,37 @@
   font-size: .94cqw;
   color: #cdd8ea;
 }
+
+.stage[data-circuit="milp"] .canvas {
+  background: radial-gradient(ellipse at 90% 0, #234453, #102a39 47%, #091c29);
+}
+
+.stage[data-circuit="milp"] .card {
+  background: #142f3d;
+}
+
+.milpWordmark {
+  font-size: 2.7cqw;
+  font-weight: 800;
+  letter-spacing: -.035em;
+  color: #fff7e2;
+}
+
+.milpWordmark strong { color: #ffdb85; }
+
+.eventWordmark {
+  display: grid;
+  height: 100%;
+  place-items: center;
+  color: #102a39;
+  font-size: 2.2cqw;
+  font-weight: 800;
+}
+
+.prizeUnavailable {
+  margin-bottom: .3cqw;
+  font-size: 2.2cqw;
+  text-transform: none;
+}
+
+.cards > .empty { grid-row: 1 / -1; }

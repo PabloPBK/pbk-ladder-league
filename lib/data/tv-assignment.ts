@@ -1,11 +1,24 @@
-export const zz2CircuitTvMode = "zz2_circuit";
-export const zz2CircuitTvPath = "/tv/zz2-circuit";
+export const circuitTvAssignments = {
+  zz2: { mode: "zz2_circuit", label: "ZZ2 Tournament Circuit", path: "/tv/zz2-circuit" },
+  milp: { mode: "milp_circuit", label: "PNW MiLP Circuit — Road to Regionals", path: "/tv/milp-circuit" },
+  both: { mode: "circuit_rotation", label: "ZZ2 + MiLP Circuit Rotation", path: "/tv/circuit-rotation" },
+} as const;
+
+export type TvCircuit = Exclude<keyof typeof circuitTvAssignments, "both">;
+
+export function circuitTvAssignment(mode: unknown) {
+  return Object.values(circuitTvAssignments).find((assignment) => assignment.mode === mode);
+}
+
+export function isCircuitTvPath(path: string) {
+  return Object.values(circuitTvAssignments).some((assignment) => assignment.path === path);
+}
 
 export const builtInTvAssignments = [
   { mode: "daily_schedule", label: "Daily Operations Schedule" },
   { mode: "dupr_season", label: "DUPR Season Standings" },
   { mode: "dupr_daily", label: "Daily DUPR Standings" },
-  { mode: zz2CircuitTvMode, label: "ZZ2 Tournament Circuit" },
+  ...Object.values(circuitTvAssignments),
 ] as const;
 
 export function builtInTvMode(value: unknown) {

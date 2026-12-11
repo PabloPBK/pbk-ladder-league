@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { builtInTvAssignments, savedTvAssignment, tvAssignmentValue, zz2CircuitTvPath } from "@/lib/data/tv-assignment";
+import { builtInTvAssignments, circuitTvAssignments, savedTvAssignment, tvAssignmentValue, type TvCircuit } from "@/lib/data/tv-assignment";
 
 type TVScreen = {
   id: string;
@@ -168,7 +168,7 @@ export default function TVScreensPage() {
     }
   }
 
-  async function publishUpdates(screenId: string | null, circuit = false) {
+  async function publishUpdates(screenId: string | null, circuit?: TvCircuit) {
     setPublishing(true);
     setPublishMessage("");
     try {
@@ -280,17 +280,20 @@ export default function TVScreensPage() {
           ← Back to TV Display Manager
         </Link>
 
-        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-pbk-line bg-pbk-panel p-5">
-          <div>
-            <h2 className="text-xl font-bold text-white">ZZ2 Tournament Circuit</h2>
-            <Link href={zz2CircuitTvPath} target="_blank" rel="noopener" className="text-pbk-gold hover:underline">
-              Open public TV display
-            </Link>
-          </div>
-          <button type="button" onClick={() => void publishUpdates(null, true)} disabled={publishing}
-            className="rounded-lg border border-pbk-gold px-4 py-2 font-bold text-pbk-gold disabled:opacity-50">
-            Refresh Circuit Tournaments
-          </button>
+        <section className="grid gap-3 lg:grid-cols-3" aria-label="Circuit TV displays">
+          {Object.entries(circuitTvAssignments).map(([key, display]) => {
+            const circuit = key === "zz2" || key === "milp" ? key : null;
+            return <div key={key} className="space-y-3 rounded-2xl border border-pbk-line bg-pbk-panel p-5">
+              <h2 className="text-lg font-bold text-white">{display.label}</h2>
+              <Link href={display.path} target="_blank" rel="noopener" className="block text-pbk-gold hover:underline">
+                Open public TV display
+              </Link>
+              {circuit && <button type="button" onClick={() => void publishUpdates(null, circuit)} disabled={publishing}
+                className="rounded-lg border border-pbk-gold px-4 py-2 font-bold text-pbk-gold disabled:opacity-50">
+                {circuit === "zz2" ? "Refresh ZZ2 Tournaments" : "Refresh MiLP Tournaments"}
+              </button>}
+            </div>;
+          })}
         </section>
 
         <section className="rounded-2xl border border-pbk-line bg-pbk-panel p-6">

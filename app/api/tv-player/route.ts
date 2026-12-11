@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { builtInTvMode, zz2CircuitTvMode } from "@/lib/data/tv-assignment";
+import { builtInTvMode, circuitTvAssignment } from "@/lib/data/tv-assignment";
 import { getTVDatabase } from "@/lib/server/tv-database";
 import { getLeagueTvOverride, leagueTvRevision } from "@/lib/server/league-tv";
 import { buildRoundOneCourtSlide, isLiveRosterSlideType, roundOneSlideType } from "@/lib/data/tv-roster-slides";
@@ -424,7 +424,7 @@ export async function GET(
 
     if (leagueSession) return jsonResponse({ screen: screenSettings, leagueSession, presentation: null, slides: [] });
 
-    if (screen.display_mode === zz2CircuitTvMode || !screen.presentation_id) {
+    if (circuitTvAssignment(screen.display_mode) || !screen.presentation_id) {
       return jsonResponse({
         screen: screenSettings,
         presentation: null,
