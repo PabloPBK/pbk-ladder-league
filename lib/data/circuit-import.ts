@@ -1,12 +1,17 @@
 import { parsePodPlayCsvTable } from "./podplayRoster";
 
 export const circuitFormats = ["v3 Mixed", "v3 Genders", "v4"] as const;
-export type CircuitFormat = typeof circuitFormats[number];
+export const zz2Formats = ["Gender Doubles", "Mixed Doubles"] as const;
+export type CircuitFormat = typeof circuitFormats[number] | typeof zz2Formats[number];
+export type CircuitId = "milp" | "zz2";
+export const isCircuitId = (value: unknown): value is CircuitId => value === "milp" || value === "zz2";
+export const circuitPath = (circuit: CircuitId) => "/admin/circuit-management/" + circuit;
 export type CircuitGender = "men" | "women";
 
 export type CircuitTeam = {
   division: string;
-  date: string;
+  date: string | null;
+  partial?: boolean;
   team: string;
   place: number;
   format: CircuitFormat | null;
@@ -16,6 +21,8 @@ export type CircuitTeam = {
 export type CircuitReview = Record<string, {
   format: CircuitFormat | null;
   participated: boolean | null;
+  place?: number;
+  complete?: boolean;
   players: (string | null)[];
 }>;
 
@@ -24,7 +31,7 @@ export type CircuitPlayer = { id: string; name: string; dupr_id: string | null; 
 export const circuitDuprId = (id: string) => /^[A-Z0-9]{6}$/.test(id.trim().toUpperCase());
 export const divisionKey = (value: string) => value.trim().toLowerCase();
 
-function circuitDate(raw: string) {
+export function circuitDate(raw: string) {
   const value = raw.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const date = new Date(value + "T00:00:00Z");
@@ -107,7 +114,7 @@ export function milpPoints(place: number, teams: number, participated: boolean) 
   return 100 + (teams < 4 ? 0 : ([150, 100, 75, 50, 25, 25, 25, 25][place - 1] ?? 0));
 }
 
-export function previewCircuitTeams(teams: CircuitTeam[], review: CircuitReview) {
+export function previewCircuitTeams(teams: CircuitTeam[], review: CircuitReview, circuit: CircuitId = "milp") {
   const sizes = new Map<string, number>();
   teams.forEach((team, index) => {
     const key = divisionKey(team.division);
@@ -117,15 +124,18 @@ export function previewCircuitTeams(teams: CircuitTeam[], review: CircuitReview)
   const results = teams.flatMap((team, index) => {
     const decision = review[index];
     if (!decision?.participated) return [];
-    const points = milpPoints(team.place, sizes.get(divisionKey(team.division)) ?? 0, true);
-    return decision.players.flatMap((player, slot) => player ? [{ player, index, slot, place: team.place, points, counted: false, duplicate: false }] : []);
+    const place = circuit === "zz2" ? decision.place ?? team.place : team.place;
+    if (!place || (circuit === "zz2" && !decision.format)) return [];
+    const points = milpPoints(place, sizes.get(divisionKey(team.division)) ?? 0, true);
+    return decision.players.flatMap((player, slot) => player ? [{ player, index, slot, place, points, counted: false, duplicate: false }] : []);
   }).sort((a, b) => b.points - a.points || a.place - b.place || a.index - b.index || a.slot - b.slot);
 
   const seen = new Set<string>();
   const divisions = new Map<string, typeof results>();
   for (const result of results) {
-    result.counted = !seen.has(result.player);
-    seen.add(result.player);
+    const bucket = circuit === "zz2" ? result.player + ":" + review[result.index].format : result.player;
+    result.counted = !seen.has(bucket);
+    seen.add(bucket);
     const key = JSON.stringify([result.player, divisionKey(teams[result.index].division)]);
     const group = divisions.get(key) ?? [];
     group.push(result);

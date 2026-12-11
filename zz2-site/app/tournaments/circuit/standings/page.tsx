@@ -1,3 +1,10 @@
-import Link from "next/link";
-export const metadata = { title: "Circuit Standings" };
-export default function Standings(){return <main className="min-h-[70vh] bg-[#f4f7fb] px-6 py-16 text-[#071b3a]"><div className="mx-auto max-w-5xl"><Link href="/tournaments/circuit" className="font-bold text-[#1350b6]">← Circuit home</Link><h1 className="mt-6 text-4xl font-black">2027 Circuit Standings</h1><p className="mt-4">Standings coming soon. Rankings will be published after official tournament results are verified.</p><div className="mt-8 grid gap-4 sm:grid-cols-2">{["Men","Women"].map(g=><section key={g} className="rounded-xl border border-amber-300 bg-white p-6"><h2 className="text-xl font-bold">{g}&apos;s Championship</h2><p className="mt-3 text-slate-600">No standings available yet.</p></section>)}</div></div></main>}
+import { getZz2Standings } from "../../../../lib/circuit-standings";
+import { CircuitStandingsTable } from "../../../../components/CircuitStandingsTable";
+
+export const metadata = { title: "2027 ZZ2 Tournament Circuit Standings" };
+export const dynamic = "force-dynamic";
+
+export default async function Standings({ searchParams }: { searchParams: Promise<{ gender?: string }> }) {
+  const [data, search] = await Promise.all([getZz2Standings(), searchParams]);
+  return <CircuitStandingsTable data={data} gender={search.gender} base="/tournaments/circuit" title={metadata.title} name="ZZ2 Circuit" />;
+}

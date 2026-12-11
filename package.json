@@ -12,10 +12,12 @@
   "dependencies": {
     "@supabase/ssr": "^0.12.4",
     "@supabase/supabase-js": "^2.111.0",
+    "fflate": "0.8.4",
     "next": "16.4.6",
     "pdf-lib": "1.17.1",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "read-excel-file": "6.0.3"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.17",

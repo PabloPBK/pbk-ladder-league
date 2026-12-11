@@ -1,7 +1,8 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-import type { CircuitPlayer, CircuitReview, CircuitTeam } from "@/lib/data/circuit-import";
+import type { CircuitId, CircuitPlayer, CircuitReview, CircuitTeam } from "@/lib/data/circuit-import";
 import type { CircuitStandings } from "@/zz2-site/lib/circuit-standings";
 
 type ImportSummary = { id: string; filename: string; status: "draft" | "published" | "superseded"; created_at: string; published_at: string | null };
@@ -14,11 +15,11 @@ type StaffCircuitHub = {
   tournaments: CircuitTournament[]; projected_cents: number | null;
 };
 type StaffCircuitImport = {
-  id: string; event_id: string; name: string; date: string; filename: string;
+  id: string; circuit: CircuitId; event_id: string; name: string; date: string; filename: string;
   status: ImportSummary["status"]; revision: number; teams: CircuitTeam[]; review: CircuitReview;
   players: CircuitPlayer[]; can_operate: boolean; can_manage: boolean;
   published_results: { player_name: string; division: string; place: number; points: number; counted: boolean; gender: string }[] | null;
-  original_csv: string;
+  original_csv: string | null;
 };
 
 export async function circuitDirectory(args: { p_dupr_ids?: string[]; p_search?: string }) {
@@ -28,16 +29,16 @@ export async function circuitDirectory(args: { p_dupr_ids?: string[]; p_search?:
   return (data ?? []) as CircuitPlayer[];
 }
 
-export async function readCircuitHub() {
+export async function readCircuitHub(circuit: CircuitId, page: number) {
   const db = await staffTournamentClient("view", { requireStaffSession: true });
-  const { data, error } = await db.rpc("circuit_staff_data");
+  const { data, error } = await db.rpc("circuit_staff_page", { p_circuit: circuit, p_page: page });
   if (error) throw new Error(error.message);
   return data as StaffCircuitHub;
 }
 
-export async function readCircuitImport(id: string) {
+export async function readCircuitImport(id: string, page: number, source = false) {
   const db = await staffTournamentClient("view", { requireStaffSession: true });
-  const { data, error } = await db.rpc("circuit_staff_data", { p_import: id });
+  const { data, error } = await db.rpc("circuit_staff_page", { p_circuit: null, p_import: id, p_page: page, p_source: source });
   if (error) throw new Error(error.message);
   return data as StaffCircuitImport | null;
 }
@@ -50,8 +51,12 @@ export async function writeCircuit(command: string, fields: Record<string, unkno
   return data as { import_id?: string };
 }
 
-export async function publicMilpStandings() {
-  const { data, error } = await supabaseAdmin.rpc("circuit_public_milp");
-  if (error || !data) throw new Error(error?.message ?? "MiLP season unavailable.");
+const publicStandings = (circuit: CircuitId) => unstable_cache(async () => {
+  const { data, error } = await supabaseAdmin.rpc("circuit_public_standings", { p_circuit: circuit });
+  if (error || !data) throw new Error(error?.message ?? "Circuit season unavailable.");
   return data as CircuitStandings;
-}
+}, ["published-circuit-standings", circuit], { tags: ["circuit-standings-" + circuit], revalidate: 900 });
+
+const standingsReaders = { milp: publicStandings("milp"), zz2: publicStandings("zz2") };
+export const publicMilpStandings = standingsReaders.milp;
+export const publicZz2Standings = standingsReaders.zz2;

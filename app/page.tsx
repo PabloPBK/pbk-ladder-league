@@ -68,7 +68,7 @@ const departments: Department[] = [
   },
   {
     title: "Circuit Management",
-    description: "MiLP results, standings, and prize pool.",
+    description: "Manage ZZ2 and MiLP tournament circuits, results, standings and prize pools.",
     icon: "trophy",
     href: "/admin/circuit-management",
     color: "border-yellow-500/40",

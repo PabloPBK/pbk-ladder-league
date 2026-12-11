@@ -1,16 +1,18 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { circuitDuprId, circuitFormats, conflictingCircuitDuprIds, divisionKey, previewCircuitTeams, type CircuitPlayer, type CircuitReview, type CircuitTeam } from "@/lib/data/circuit-import";
+import { circuitDuprId, circuitFormats, zz2Formats, conflictingCircuitDuprIds, divisionKey, previewCircuitTeams, type CircuitId, type CircuitPlayer, type CircuitReview, type CircuitTeam } from "@/lib/data/circuit-import";
 import { publishCircuitResults, saveCircuitReview, searchCircuitPlayers, setCircuitPlayerGender } from "../actions";
 
 const button = "rounded-md bg-pbk-gold px-3 py-2 text-sm font-bold text-pbk-ink disabled:opacity-50";
 const field = "rounded border border-pbk-line bg-pbk-background px-2 py-2 text-sm text-white";
 
-export function CircuitReviewEditor({ id, event, revision, teams, initial, directory, canEdit, canPublish }: {
-  id: string; event: string; revision: number; teams: CircuitTeam[]; initial: CircuitReview;
+export function CircuitReviewEditor({ circuit, id, event, revision, teams, initial, directory, canEdit, canPublish }: {
+  circuit: CircuitId; id: string; event: string; revision: number; teams: CircuitTeam[]; initial: CircuitReview;
   directory: CircuitPlayer[]; canEdit: boolean; canPublish: boolean;
 }) {
+  const isZz2 = circuit === "zz2";
+  const formats = isZz2 ? zz2Formats : circuitFormats;
   const [review, setReview] = useState(initial);
   const [edited, setEdited] = useState(false);
   const [resolved, setResolved] = useState<CircuitPlayer[]>([]);
@@ -33,11 +35,13 @@ export function CircuitReviewEditor({ id, event, revision, teams, initial, direc
     });
     return groups;
   }, [teams]);
-  const preview = previewCircuitTeams(teams, review);
+  const preview = previewCircuitTeams(teams, review, circuit);
   const points = new Map(preview.results.map((result) => [result.index + ":" + result.slot, result]));
-  const unverifiedTeams = teams.filter((_, index) => review[index]?.participated == null || !review[index]?.format).length;
+  const unverifiedTeams = teams.filter((_, index) => review[index]?.participated == null || ((!isZz2 || review[index].participated) && !review[index]?.format)).length;
   const unverifiedPlayers = teams.reduce((count, _, index) => count + (review[index]?.participated
     ? review[index].players.filter((player) => !player || !players.get(player)?.circuit_gender).length : 0), 0);
+  const incomplete = isZz2 && teams.some((team, index) => review[index]?.participated &&
+    (!(review[index].place ?? team.place) || (team.partial && !review[index].complete)));
   const duplicates = preview.results.some((result) => result.duplicate);
 
   function change(updater: (previous: CircuitReview) => CircuitReview) {
@@ -65,13 +69,14 @@ export function CircuitReviewEditor({ id, event, revision, teams, initial, direc
         <p className="text-sm text-pbk-muted">Confirm who played. Match roster slots to the shared player directory and verify each participating player’s championship classification.</p>
         <p className="text-sm">
           {unverifiedTeams} teams need format or participation review · {unverifiedPlayers} participating roster slots need verification
+          {incomplete && " · Confirm full division coverage and enter missing placements"}
           {duplicates && " · Duplicate player entries need review"}
         </p>
         {error && <p role="alert" className="text-red-200">{error}</p>}
         {notice && <p role="status" className="text-emerald-200">{notice}</p>}
         <div className="flex flex-wrap gap-3">
           {canEdit && <button type="button" className={button} disabled={!edited || pending} onClick={() => run(async () => {
-            await saveCircuitReview(event, id, revision, review);
+            await saveCircuitReview(circuit, event, id, revision, review);
             setEdited(false);
             setNotice("Draft saved.");
           })}>Save draft</button>}
@@ -79,8 +84,9 @@ export function CircuitReviewEditor({ id, event, revision, teams, initial, direc
             <form action={publishCircuitResults}>
               <input type="hidden" name="import" value={id} />
               <input type="hidden" name="event" value={event} />
+              <input type="hidden" name="circuit" value={circuit} />
               <input type="hidden" name="revision" value={revision} />
-              <button className={button} disabled={pending || edited || !!unverifiedTeams || !!unverifiedPlayers || duplicates}>
+              <button className={button} disabled={pending || edited || !!unverifiedTeams || !!unverifiedPlayers || duplicates || incomplete}>
                 Approve and publish results
               </button>
             </form>
@@ -127,7 +133,7 @@ export function CircuitReviewEditor({ id, event, revision, teams, initial, direc
                 className={field} disabled={!canEdit || pending}
                 value={review[division.indices[0]]?.format ?? ""}
                 onChange={(event) => {
-                  const format = circuitFormats.find((value) => value === event.currentTarget.value) ?? null;
+                  const format = formats.find((value) => value === event.currentTarget.value) ?? null;
                   change((current) => ({
                     ...current,
                     ...Object.fromEntries(division.indices.map((index) => [index, { ...current[index], format }])),
@@ -135,7 +141,7 @@ export function CircuitReviewEditor({ id, event, revision, teams, initial, direc
                 }}
               >
                 <option value="">Unverified</option>
-                {circuitFormats.map((format) => <option key={format}>{format}</option>)}
+                {formats.map((format) => <option key={format}>{format}</option>)}
               </select>
             </label>
             {canEdit && <button type="button" className={field} disabled={pending}
@@ -144,10 +150,27 @@ export function CircuitReviewEditor({ id, event, revision, teams, initial, direc
                 ...Object.fromEntries(division.indices.map((index) => [index, { ...current[index], participated: true }])),
               }))}>Confirm all teams played</button>}
           </div>
+          {isZz2 && <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" disabled={!canEdit || pending}
+              checked={division.indices.every((index) => review[index]?.complete)}
+              onChange={(event) => {
+                const complete = event.currentTarget.checked;
+                change((current) => ({ ...current, ...Object.fromEntries(division.indices.map((index) => [index, { ...current[index], complete }])) }));
+              }} />
+            This draft includes every eligible team in this division
+          </label>}
           {division.indices.map((index) => (
             <div className="rounded-lg border border-pbk-line p-3" key={index}>
               <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-                <h4 className="font-semibold">{teams[index].team} · Place {teams[index].place}</h4>
+                <h4 className="font-semibold">{teams[index].team}{!isZz2 && " · Place " + teams[index].place}</h4>
+                {isZz2 && <label className="flex items-center gap-2 text-sm">Placement
+                  <input type="number" min={1} max={500} step={1} className={field + " w-20"} disabled={!canEdit || pending}
+                    value={(review[index]?.place ?? teams[index].place) || ""}
+                    onChange={(event) => {
+                      const place = Number(event.currentTarget.value);
+                      change((current) => ({ ...current, [index]: { ...current[index], place } }));
+                    }} />
+                </label>}
                 <label className="flex items-center gap-2 text-sm">
                   Participation
                   <select className={field} disabled={!canEdit || pending}
@@ -188,7 +211,7 @@ export function CircuitReviewEditor({ id, event, revision, teams, initial, direc
                             onChange={(changeEvent) => {
                               const gender = changeEvent.currentTarget.value === "men" ? "men" : changeEvent.currentTarget.value === "women" ? "women" : null;
                               run(async () => {
-                                await setCircuitPlayerGender(event, id, revision, player.id, gender);
+                                await setCircuitPlayerGender(circuit, event, id, revision, player.id, gender);
                                 setResolved((current) => [...current.filter((item) => item.id !== player.id), { ...player, circuit_gender: gender }]);
                                 setNotice("Player classification saved to the shared directory.");
                               });
