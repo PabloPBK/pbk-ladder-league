@@ -68,12 +68,12 @@ export function AppLayout({
         {/* DESKTOP SIDEBAR */}
         <aside className="contents md:sticky md:top-0 md:flex md:h-screen md:flex-col md:border-r md:border-[#33465d] md:bg-[#111e32]">
 
-          <div className="hidden border-b border-[#33465d] p-5 md:block">
+          <div className="hidden shrink-0 border-b border-[#33465d] p-5 md:block">
             <OperationsBrand />
           </div>
 
           {/* NAVIGATION */}
-          <div className="contents md:block md:flex-1 md:overflow-y-auto md:p-3 md:[scrollbar-width:thin] md:[scrollbar-color:#33465d_#111e32]">
+          <div className="contents md:block md:min-h-0 md:flex-1 md:overflow-y-auto md:p-3 md:[scrollbar-width:thin] md:[scrollbar-color:#33465d_#111e32]">
             <p className="mb-2 hidden px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#b4c5db] md:block">
               Navigation
             </p>
@@ -82,7 +82,7 @@ export function AppLayout({
           </div>
 
           {/* SYSTEM STATUS AND SIGN OUT */}
-          <div className="hidden border-t border-[#33465d] p-4 md:block">
+          <div className="hidden shrink-0 border-t border-[#33465d] p-4 md:block">
             <div className="rounded-xl border border-[#33465d] bg-[#19283d] px-3 py-3">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-2 rounded-full bg-green-400" />

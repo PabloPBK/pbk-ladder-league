@@ -2,8 +2,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
+import { canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/lib/data/operations-navigation";
+import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
 import { NavIcon } from "@/components/navigation/programs";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
@@ -60,17 +60,17 @@ const departments: Department[] = [
     color: "border-zinc-600",
   },
   {
-    title: "Add an Event",
+    title: eventWorkspace.label,
     description: "Tournaments, leagues, and social events.",
     icon: "calendar",
-    href: "/admin/events",
+    href: eventWorkspace.href,
     color: "border-yellow-400/70",
   },
   {
-    title: "Circuit Management",
+    title: circuitWorkspace.label,
     description: "Manage ZZ2 and MiLP tournament circuits, results, standings and prize pools.",
-    icon: "trophy",
-    href: "/admin/circuit-management",
+    icon: circuitWorkspace.icon,
+    href: circuitWorkspace.href,
     color: "border-yellow-500/40",
   },
 ];
@@ -84,23 +84,12 @@ const dailyTasks = [
 
 export default function Home() {
   const frontDesk = useFrontDesk();
-  const [facilityScope, setFacilityScope] = useState<StaffAccessContext | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/staff-management/session", { cache: "no-store", signal: controller.signal })
-      .then((response) => response.ok ? response.json() : null)
-      .then((session) => {
-        if (session?.facilityAccessEnabled && !controller.signal.aborted) setFacilityScope(session.context);
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, []);
+  const session = useOperationsStaffSession(frontDesk === false);
+  const facilityScope = session?.facilityAccessEnabled ? session.context : null;
 
   const limited = facilityScope && !facilityScope.owner && !facilityScope.facilities?.includes("lynnwood");
   const forPoulsbo = limited && facilityScope.facilities?.includes("poulsbo");
-  const hasTournaments = forPoulsbo && frontDesk !== true &&
-    canUseStaffRoute(facilityScope, { modules: ["publishing"], level: "view" });
+  const hasTournaments = forPoulsbo && canShowOperationsShortcut(session, eventWorkspace.href);
   const visibleDepartments = limited
     ? hasTournaments ? [{
         title: "Poulsbo Tournaments",
@@ -109,8 +98,9 @@ export default function Home() {
         href: "/admin/events/tournaments",
         color: "border-yellow-500/40",
       }] : []
-    : frontDesk === false ? departments.filter(({ href }) => href !== "/admin/circuit-management" ||
-        canUseStaffRoute(facilityScope, { modules: ["publishing"], level: "view" })) : departments.slice(0, 1);
+    : frontDesk === false ? departments.filter(({ href }) =>
+        (href !== eventWorkspace.href && href !== circuitWorkspace.href) || canShowOperationsShortcut(session, href))
+      : departments.slice(0, 1);
   return (
     <AppLayout
       title="PBK Northwest"
