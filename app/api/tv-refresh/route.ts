@@ -3,7 +3,7 @@ import { revalidateTag } from "next/cache";
 import { isTvCircuit, tvModesShowing } from "@/lib/data/tv-assignment";
 import { circuitTvCacheTag } from "@/lib/server/circuit-tv";
 import { getTVDatabase } from "@/lib/server/tv-database";
-import { getLeagueTvOverride, leagueTvRevision } from "@/lib/server/league-tv";
+import { getLeagueTvOverride, tvPlayerRevision } from "@/lib/server/league-tv";
 import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 
 export const runtime = "nodejs";
@@ -18,13 +18,13 @@ export async function GET(request: NextRequest) {
   if (code && !/^tv[a-z0-9]{1,30}$/.test(code)) return NextResponse.json({error:"Invalid TV address"},{status:400});
   if (!code && (!/^[0-9a-f-]{36}$/i.test(id ?? "") || !/^[0-9a-f-]{36}$/i.test(token ?? ""))) return NextResponse.json({error:"Invalid credentials"},{status:400});
   try {
-    let query = getTVDatabase().from("tv_screens").select("id, updated_at").eq("is_active",true);
+    let query = getTVDatabase().from("tv_screens").select("id, updated_at, display_mode").eq("is_active",true);
     query = code ? query.eq("short_code",code) : query.eq("id",id!).eq("display_token",token!);
     const {data,error} = await query.maybeSingle();
     if (error) throw error;
     if (!data) return NextResponse.json({error:"TV not found"},{status:404});
     const assignment = await getLeagueTvOverride(data.id);
-    return NextResponse.json({revision:leagueTvRevision(data.updated_at, assignment)},{headers:{"Cache-Control":"no-store"}});
+    return NextResponse.json({revision:tvPlayerRevision(data.updated_at, assignment, data.display_mode)},{headers:{"Cache-Control":"no-store"}});
   } catch {
     return NextResponse.json({error:"Unable to check TV updates"},{status:500});
   }

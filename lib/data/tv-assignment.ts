@@ -22,6 +22,18 @@ export function circuitTvAssignment(mode: unknown) {
   return Object.values(circuitTvAssignments).find((assignment) => assignment.mode === mode);
 }
 
+// Older TV pages only know how to open a session iframe. Give them an
+// allowlisted alias for the assigned display until they reload the player.
+export function legacyCircuitTvSessionId(mode: string, updatedAt: string | null) {
+  const revision = updatedAt ? Date.parse(updatedAt) : 0;
+  return `tournament-display-${mode}--${Number.isFinite(revision) ? revision : 0}`;
+}
+
+export function circuitTvFromLegacySession(id: string) {
+  const match = /^tournament-display-([a-z_]+)--\d{1,16}$/.exec(id);
+  return match ? circuitTvAssignment(match[1]) : undefined;
+}
+
 export function isCircuitTvPath(path: string) {
   return Object.values(circuitTvAssignments).some((assignment) => assignment.path === path);
 }

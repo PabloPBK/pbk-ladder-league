@@ -47,6 +47,7 @@ type Slide = {
 
 type PlayerData = {
   leagueSession?: { eventId: string; mode: "courts" | "standings" };
+  embeddedDisplay?: { path: string; label: string };
   screen: {
     id: string;
     name: string;
@@ -359,7 +360,7 @@ const isPublicDisplay = Boolean(publicShortCode);
   const isSlideshow =
     displayMode === "slideshow" && slides.length > 1;
 
-  const circuitDisplay = circuitTvAssignment(displayMode);
+  const circuitDisplay = player?.embeddedDisplay ?? circuitTvAssignment(displayMode);
   const isDailySchedule = displayMode === "daily_schedule";
   const isSeasonStandings = displayMode === "dupr_season";
   const isDailyStandings = displayMode === "dupr_daily";
@@ -445,6 +446,7 @@ const isPublicDisplay = Boolean(publicShortCode);
       token,
     });
 
+        query.set("embedded_display", "1");
         const response = await fetch(
           `/api/tv-player?${query.toString()}`,
           { cache: "no-store" }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { builtInTvMode, circuitTvAssignment } from "@/lib/data/tv-assignment";
+import { builtInTvMode, circuitTvAssignment, legacyCircuitTvSessionId } from "@/lib/data/tv-assignment";
 import { getTVDatabase } from "@/lib/server/tv-database";
-import { getLeagueTvOverride, leagueTvRevision } from "@/lib/server/league-tv";
+import { getLeagueTvOverride, tvPlayerRevision } from "@/lib/server/league-tv";
 import { buildRoundOneCourtSlide, isLiveRosterSlideType, roundOneSlideType } from "@/lib/data/tv-roster-slides";
 
 export const runtime = "nodejs";
@@ -410,7 +410,7 @@ export async function GET(
     const screenSettings = {
       id: screen.id,
       name: screen.name,
-      revision: leagueTvRevision(screen.updated_at ?? null, leagueSession),
+      revision: tvPlayerRevision(screen.updated_at ?? null, leagueSession, screen.display_mode),
 
       display_mode: screen.display_mode === "single" ? "single" : builtInTvMode(screen.display_mode) ?? "slideshow",
 
@@ -424,7 +424,22 @@ export async function GET(
 
     if (leagueSession) return jsonResponse({ screen: screenSettings, leagueSession, presentation: null, slides: [] });
 
-    if (circuitTvAssignment(screen.display_mode) || !screen.presentation_id) {
+    const display = circuitTvAssignment(screen.display_mode);
+    if (display) {
+      const { path, label, mode } = display;
+      const usesEmbeddedDisplay = request.nextUrl.searchParams.get("embedded_display") === "1";
+      return jsonResponse({
+        screen: screenSettings,
+        embeddedDisplay: { path, label },
+        ...(usesEmbeddedDisplay ? {} : { leagueSession: {
+          eventId: legacyCircuitTvSessionId(mode, screen.updated_at), mode: "standings",
+        } }),
+        presentation: null,
+        slides: [],
+      });
+    }
+
+    if (!screen.presentation_id) {
       return jsonResponse({
         screen: screenSettings,
         presentation: null,

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { circuitTvAssignment } from "@/lib/data/tv-assignment";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export type LeagueTvMode = "courts" | "standings";
@@ -16,6 +17,13 @@ export async function getLeagueTvOverride(screenId: string) {
   return { eventId: data.event_id as string, mode: data.mode as LeagueTvMode };
 }
 
-export function leagueTvRevision(baseRevision: string | null, assignment: Awaited<ReturnType<typeof getLeagueTvOverride>>) {
-  return assignment ? JSON.stringify([baseRevision, assignment.eventId, assignment.mode]) : baseRevision;
+export function tvPlayerRevision(
+  baseRevision: string | null,
+  assignment: Awaited<ReturnType<typeof getLeagueTvOverride>>,
+  displayMode: string | null,
+) {
+  if (assignment) return JSON.stringify([baseRevision, assignment.eventId, assignment.mode]);
+  return circuitTvAssignment(displayMode)
+    ? JSON.stringify([baseRevision, displayMode, "embedded-display"])
+    : baseRevision;
 }
