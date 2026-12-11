@@ -47,6 +47,7 @@ export function staffRouteRule(path: string, method: string): StaffRouteRule | n
     const sensitive = /^\/api\/club-rating\/(?:send-announcements|test-email)$/.test(path);
     return { modules: ["club_rating"], level: sensitive ? management : ordinary };
   }
+  if (path === "/api/open-play-no-shows/daily-review") return { modules: ["open_play"], level: management };
   if (/^\/(?:admin|api)\/open-play-no-shows(?:\/|$)/.test(path)) return { modules: ["open_play"], level: ordinary };
   if (/^\/admin\/circuit-management(?:\/|$)/.test(path)) return { modules: ["publishing"], level: ordinary };
   if (path === "/admin/tv-manager/rosters" || /^\/api\/roster-(?:events|players|teams|import|logo)$/.test(path)) {

@@ -8,7 +8,7 @@ import { requireFacilityAdmin, facilityAdminApiDenial } from "@/lib/server/requi
 
 export async function GET(request: Request) {
   try {
-    await requireFacilityAdmin("open_play", "view");
+    await requireFacilityAdmin("open_play", "view", "lynnwood");
   } catch (error) {
     return facilityAdminApiDenial(error);
   }

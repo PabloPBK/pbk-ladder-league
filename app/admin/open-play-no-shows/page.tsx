@@ -2,10 +2,14 @@ import Form from "next/form";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { recentOpenPlayDates } from "@/lib/data/open-play-no-show-schedule";
+import { dailyReviewFilter, dailyReviewRange, type DailyReviewSummary } from "@/lib/data/open-play-daily-review";
+import { permitsStaffOperation } from "@/lib/data/staff-module-access";
+import { readStaffAccessContext } from "@/lib/server/require-auth";
 import { noShowToday } from "@/lib/data/open-play-no-show-billing";
 import { noShowFacilityId, noShowFacilityName, noShowStatuses, type NoShowPlayerGroup, type NoShowQueueEntry, type NoShowStatus } from "@/lib/data/open-play-no-shows";
 import { requireFacilityAdminPage } from "@/lib/server/require-facility-admin";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { DailyReviewHistory } from "./DailyReviewHistory";
 import { NoShowImport } from "./NoShowImport";
 import { NoShowQueue } from "./NoShowQueue";
 import { NoShowReportForm } from "./NoShowReportForm";
@@ -18,9 +22,9 @@ const maxNameLength = 160;
 const labels = { pending: "Pending", charged: "Charged", reversed: "Reversals" };
 
 export default async function OpenPlayNoShows({ searchParams }: {
-  searchParams: Promise<{ status?: string; page?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; q?: string; reviewEnd?: string; reviewFilter?: string }>;
 }) {
-  const user = await requireFacilityAdminPage(path);
+  const user = await requireFacilityAdminPage(path, "lynnwood");
 
   const query = await searchParams;
   const status = query.status === "skipped" ? "reversed" : noShowStatuses.find((choice) => choice === query.status) ?? "pending";
@@ -30,12 +34,28 @@ export default async function OpenPlayNoShows({ searchParams }: {
   const nameSearch = status !== "pending" && typeof query.q === "string"
     ? query.q.replaceAll("\0", "").trim().slice(0, maxNameLength)
     : "";
-  const { entries, groups, hasNextPage } = await loadQueue(status, offset, nameSearch);
   const today = noShowToday();
+  const range = dailyReviewRange(today, query.reviewEnd);
+  const filter = dailyReviewFilter(query.reviewFilter);
+  const historyQuery = {
+    ...(query.reviewEnd && { reviewEnd: range.end }),
+    ...(filter !== "all" && { reviewFilter: filter }),
+  };
+  const queueQuery = {
+    ...(status !== "pending" && { status }),
+    ...(page > 1 && { page: String(page) }),
+    ...(nameSearch && { q: nameSearch }),
+  };
+  const [{ entries, groups, hasNextPage }, summary, access] = await Promise.all([
+    loadQueue(status, offset, nameSearch), loadReviewSummary(range.start, range.end), readStaffAccessContext(),
+  ]);
+  const canManage = !access?.managed || permitsStaffOperation(access.permissions?.open_play, "manage");
 
   return (
     <AppLayout title="Open-play no-shows" backLink={{ href: "/admin/programs/facility", label: "Facility Operations" }} description={noShowFacilityName + " · Review PodPlay no-shows and record charge outcomes."}>
       <div className="mx-auto max-w-5xl space-y-6">
+        <DailyReviewHistory summary={summary} range={range} filter={filter} today={today}
+          canManage={canManage} queueQuery={queueQuery} />
         <NoShowImport defaultDate={recentOpenPlayDates(today)[0]} today={today} />
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-5 sm:p-6">
           <h2 className="text-xl font-bold">No-show report</h2>
@@ -51,7 +71,7 @@ export default async function OpenPlayNoShows({ searchParams }: {
           </p>
           <nav aria-label="Review status" className="my-4 flex flex-wrap gap-2">
             {noShowStatuses.map((choice) => (
-              <Link key={choice} href={queueHref(choice, nameSearch)} aria-current={status === choice ? "page" : undefined}
+              <Link key={choice} href={queueHref(historyQuery, choice, nameSearch)} aria-current={status === choice ? "page" : undefined}
                 className={`rounded-lg border px-4 py-2 text-sm font-semibold ${status === choice ? "border-blue-400 bg-blue-950 text-blue-200" : "border-zinc-700 text-zinc-300 hover:bg-zinc-800"}`}>
                 {labels[choice]}
               </Link>
@@ -61,6 +81,7 @@ export default async function OpenPlayNoShows({ searchParams }: {
             <Form key={`${status}:${nameSearch}`} action={path} scroll={false} role="search" aria-label="Search no-show records"
               className="mb-4 flex flex-wrap items-end gap-3">
               <input type="hidden" name="status" value={status} />
+              {Object.entries(historyQuery).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
               <label className="min-w-0 flex-1 text-sm font-semibold sm:max-w-xs">
                 Search by player name
                 <input type="search" name="q" defaultValue={nameSearch} maxLength={maxNameLength} autoComplete="off"
@@ -68,7 +89,7 @@ export default async function OpenPlayNoShows({ searchParams }: {
                   className="mt-1 block w-full rounded-lg border border-zinc-600 bg-zinc-950 px-3 py-2 text-white" />
               </label>
               <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-500">Search</button>
-              {nameSearch && <Link href={queueHref(status)} scroll={false} className="px-2 py-2 text-sm font-semibold text-blue-300">Clear search</Link>}
+              {nameSearch && <Link href={queueHref(historyQuery, status)} scroll={false} className="px-2 py-2 text-sm font-semibold text-blue-300">Clear search</Link>}
             </Form>
           )}
           {(entries.length > 0 || groups.length > 0) ? (
@@ -78,8 +99,8 @@ export default async function OpenPlayNoShows({ searchParams }: {
           )}
           {(page > 1 || hasNextPage) && (
             <nav aria-label="Queue pages" className="mt-4 flex gap-5 text-sm font-semibold text-blue-300">
-              {page > 1 && <Link href={queueHref(status, nameSearch, page - 1)}>← Previous</Link>}
-              {hasNextPage && <Link href={queueHref(status, nameSearch, page + 1)}>Next →</Link>}
+              {page > 1 && <Link href={queueHref(historyQuery, status, nameSearch, page - 1)}>← Previous</Link>}
+              {hasNextPage && <Link href={queueHref(historyQuery, status, nameSearch, page + 1)}>Next →</Link>}
             </nav>
           )}
         </section>
@@ -88,11 +109,22 @@ export default async function OpenPlayNoShows({ searchParams }: {
   );
 }
 
-function queueHref(status: NoShowStatus, nameSearch = "", page = 1) {
-  const params = new URLSearchParams({ status });
+function queueHref(historyQuery: Record<string, string>, status: NoShowStatus, nameSearch = "", page = 1) {
+  const params = new URLSearchParams({ ...historyQuery, status });
   if (status !== "pending" && nameSearch) params.set("q", nameSearch);
   if (page > 1) params.set("page", String(page));
   return `${path}?${params}`;
+}
+
+async function loadReviewSummary(start: string, end: string) {
+  const { data, error } = await supabaseAdmin.rpc("open_play_daily_review_summary", {
+    review_facility: noShowFacilityId, range_start: start, range_end: end,
+  });
+  if (error) {
+    console.error("Unable to load the Open Play daily review history:", error.code);
+    return null;
+  }
+  return data as DailyReviewSummary;
 }
 
 async function loadQueue(status: NoShowStatus, offset: number, nameSearch: string) {

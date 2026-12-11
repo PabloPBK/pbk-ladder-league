@@ -2,8 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { recentOpenPlayDates, scheduledOpenPlays } from "../lib/data/open-play-no-show-schedule";
 
-test("offers the prior three local calendar days across month and DST boundaries", () => {
-  assert.deepEqual(recentOpenPlayDates("2026-11-02"), ["2026-11-01", "2026-10-31", "2026-10-30"]);
+test("offers the prior 30 local calendar days across month and DST boundaries", () => {
+  const dates = recentOpenPlayDates("2026-11-02");
+  assert.equal(dates.length, 30);
+  assert.deepEqual(dates.slice(0, 3), ["2026-11-01", "2026-10-31", "2026-10-30"]);
+  assert.equal(dates.at(-1), "2026-10-03");
 });
 
 test("turns published open-play slots into distinct, chronological roster choices", () => {

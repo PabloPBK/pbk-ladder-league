@@ -3,12 +3,15 @@ import "server-only";
 import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
 import { permitsStaffOperation, type StaffPermission } from "@/lib/data/staff-module-access";
+import type { StaffFacility } from "@/lib/data/staff-facilities";
 import { isFrontDesk } from "@/lib/data/operations-role";
 import { readStaffAccessContext, requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
-export async function requireFacilityAdmin(module?: "tv" | "open_play", level: Exclude<StaffPermission, "none"> = "view") {
-  const user = await requireStaffUser();
+export async function requireFacilityAdmin(
+  module?: "tv" | "open_play", level: Exclude<StaffPermission, "none"> = "view", facility?: StaffFacility,
+) {
+  const user = await requireStaffUser(undefined, facility);
   if (isFrontDesk(user)) throw new Error("FACILITY_ADMIN_ACCESS_DENIED");
 
   const context = await readStaffAccessContext();
@@ -24,9 +27,9 @@ export async function requireFacilityAdmin(module?: "tv" | "open_play", level: E
   return user;
 }
 
-export async function requireFacilityAdminPage(path: string) {
+export async function requireFacilityAdminPage(path: string, facility?: StaffFacility) {
   try {
-    return await requireFacilityAdmin(path.startsWith("/admin/tv-manager") ? "tv" : "open_play");
+    return await requireFacilityAdmin(path.startsWith("/admin/tv-manager") ? "tv" : "open_play", "view", facility);
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "AUTH_REQUIRED") redirect("/login?next=" + encodeURIComponent(path));

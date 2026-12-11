@@ -22,7 +22,7 @@ async function readRosterFile(file: FormDataEntryValue, index: number) {
 export async function POST(request: Request) {
   let user;
   try {
-    user = await requireFacilityAdmin("open_play", "operate");
+    user = await requireFacilityAdmin("open_play", "operate", "lynnwood");
   } catch (error) {
     return facilityAdminApiDenial(error);
   }
@@ -31,6 +31,7 @@ export async function POST(request: Request) {
     const form = await request.formData().catch(() => {
       throw new ImportInputError("Unable to read the file upload.");
     });
+    const today = noShowToday();
     const files = form.getAll("file");
     const dates = form.getAll("session_date");
     const times = form.getAll("session_time");
@@ -41,7 +42,6 @@ export async function POST(request: Request) {
     }
     if (form.has("open_play_date")) {
       const date = form.get("open_play_date");
-      const today = noShowToday();
       if (typeof date !== "string" || !validNoShowDate(date) || date > today) {
         throw new ImportInputError("Choose a completed open-play date in Pacific time.");
       }
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
       const sessionName = String(names[index]).trim();
       const end = String(ends[index] ?? "");
       const roster = await readRosterFile(file, index);
-      if (!validNoShowDate(date) || !clock.test(time) || !sessionName || sessionName.length > 160) {
+      if (!validNoShowDate(date) || date > today || !clock.test(time) || !sessionName || sessionName.length > 160) {
         throw new ImportInputError(roster.source_file + " needs a session name, a date on or after November 26, 2026, and a start time.");
       }
       if (end && (!clock.test(end) || end <= time)) {
