@@ -53,7 +53,7 @@ test("authorizes publication, keeps only the best result, replaces corrected imp
     "'permissions',jsonb_build_object('publishing',case when auth.uid()='" + owner + "' then 'manage' else 'operate' end))$$;" +
     "create function public.can_access_staff_tournament_facility(id uuid) returns boolean language sql stable as $$select case when auth.uid()='" + outsider + "' then id='" + other + "' else id='" + facility + "' end$$;"
   );
-  await db.exec(await readFile(new URL("../supabase/migrations/20261210202500_circuit_management_phase_1.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261211000342_circuit_management_phase_1.sql", import.meta.url), "utf8"));
   await db.query("insert into public.tournaments(id,name,start_date,end_date,facility_id,is_milp) values($1,'2027 Open','2027-02-15','2027-02-16',$2,true)", [eventTournament, facility]);
   await db.query("insert into public.tournaments(id,name,start_date,end_date,facility_id,is_milp) values($1,'Historical','2026-11-13','2026-11-14',$2,true)", [key(66), facility]);
   for (let index = 1; index <= 8; index++) {
