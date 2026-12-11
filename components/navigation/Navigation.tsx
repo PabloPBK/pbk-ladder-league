@@ -195,7 +195,14 @@ export function Navigation() {
   const [expanded, setExpanded] = useState<string[]>([currentGroup]);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [revenueAllowed, setRevenueAllowed] = useState(false);
+  const [navigationPath, setNavigationPath] = useState(pathname);
   const administrationOpen = expanded.includes("administration");
+
+  if (navigationPath !== pathname) {
+    setNavigationPath(pathname);
+    if (!expanded.includes(currentGroup)) setExpanded([...expanded, currentGroup]);
+    setMobileOpen(false);
+  }
 
   useEffect(() => {
     if (!administrationOpen || frontDesk !== false) return;
@@ -207,16 +214,6 @@ export function Navigation() {
       .catch(() => {});
     return () => abort.abort();
   }, [administrationOpen, frontDesk]);
-
-  useEffect(() => {
-    setExpanded((previous) =>
-      previous.includes(currentGroup)
-        ? previous
-        : [...previous, currentGroup],
-    );
-
-    setMobileOpen(false);
-  }, [currentGroup, pathname]);
 
   function toggleGroup(id: string) {
     setExpanded((previous) =>
