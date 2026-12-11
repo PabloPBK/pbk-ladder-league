@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { zz2CircuitTvPath } from "@/lib/data/tv-assignment";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
 import { isStaffSandboxModuleProbe, isStaffSandboxPath, staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
@@ -19,6 +20,7 @@ export async function proxy(request: NextRequest) {
   const enforceFacilities = enforceModules && staffFacilitiesEnabled();
   const enablePoulsboRating = enforceFacilities && poulsboRatingEnabled();
   const pathname = request.nextUrl.pathname;
+  if (pathname === zz2CircuitTvPath) return NextResponse.next();
   const loginLocation = pathname === "/login"
     ? staffLoginLocation(request.nextUrl.searchParams.get("location"))?.code
     : undefined;

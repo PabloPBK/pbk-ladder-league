@@ -8,6 +8,7 @@ import {
 } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import RoundOneCourtDisplay from "@/components/tv/RoundOneCourtDisplay";
+import { zz2CircuitTvMode, zz2CircuitTvPath } from "@/lib/data/tv-assignment";
 import { isLiveRosterSlideType, roundOneSlideType, type RoundOneCourtSlide } from "@/lib/data/tv-roster-slides";
 
 type TeamEntry = {
@@ -50,7 +51,7 @@ type PlayerData = {
     id: string;
     name: string;
     revision?: string | null;
-    display_mode?: "single" | "slideshow" | "daily_schedule" | "dupr_season" | "dupr_daily" | null;
+    display_mode?: "single" | "slideshow" | "daily_schedule" | "dupr_season" | "dupr_daily" | typeof zz2CircuitTvMode | null;
     slide_duration?: number | null;
   };
   presentation: {
@@ -642,6 +643,13 @@ const isPublicDisplay = Boolean(publicShortCode);
         <iframe
           src={`/tv/session/${encodeURIComponent(player.leagueSession.eventId)}?view=${player.leagueSession.mode}`}
           title={player.leagueSession.mode === "courts" ? "Court Assignments" : "Session Live Standings"}
+          className="h-full w-full border-0"
+        />
+      ) : player?.screen.display_mode === zz2CircuitTvMode ? (
+        <iframe
+          key={player.screen.revision}
+          src={zz2CircuitTvPath}
+          title="ZZ2 Tournament Circuit"
           className="h-full w-full border-0"
         />
       ) : player && (isSeasonStandings || isDailyStandings) ? (

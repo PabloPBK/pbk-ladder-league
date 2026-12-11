@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { builtInTvAssignments, savedTvAssignment, tvAssignmentValue } from "@/lib/data/tv-assignment";
+import { builtInTvAssignments, savedTvAssignment, tvAssignmentValue, zz2CircuitTvPath } from "@/lib/data/tv-assignment";
 
 type TVScreen = {
   id: string;
@@ -168,18 +168,20 @@ export default function TVScreensPage() {
     }
   }
 
-  async function publishUpdates(screenId: string | null) {
+  async function publishUpdates(screenId: string | null, circuit = false) {
     setPublishing(true);
     setPublishMessage("");
     try {
       const response = await fetch("/api/tv-refresh", {
         method: "POST",
         headers: {"Content-Type":"application/json"},
-        body: JSON.stringify({screen_id:screenId}),
+        body: JSON.stringify({screen_id:screenId, circuit}),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Unable to publish updates");
-      setPublishMessage(`Updates published to ${result.updated} TV(s). Screens will refresh within 5 minutes.`);
+      setPublishMessage(circuit
+        ? "Circuit schedule refresh requested. Assigned TVs will update automatically. Reload the public display to update it now."
+        : `Updates published to ${result.updated} TV(s). Screens will refresh within 5 minutes.`);
     } catch (err) {
       setPublishMessage(err instanceof Error ? err.message : "Publish failed");
     } finally { setPublishing(false); }
@@ -277,6 +279,19 @@ export default function TVScreensPage() {
         >
           ← Back to TV Display Manager
         </Link>
+
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-pbk-line bg-pbk-panel p-5">
+          <div>
+            <h2 className="text-xl font-bold text-white">ZZ2 Tournament Circuit</h2>
+            <Link href={zz2CircuitTvPath} target="_blank" rel="noopener" className="text-pbk-gold hover:underline">
+              Open public TV display
+            </Link>
+          </div>
+          <button type="button" onClick={() => void publishUpdates(null, true)} disabled={publishing}
+            className="rounded-lg border border-pbk-gold px-4 py-2 font-bold text-pbk-gold disabled:opacity-50">
+            Refresh Circuit Tournaments
+          </button>
+        </section>
 
         <section className="rounded-2xl border border-pbk-line bg-pbk-panel p-6">
           <div className="flex flex-wrap items-center justify-between gap-4">

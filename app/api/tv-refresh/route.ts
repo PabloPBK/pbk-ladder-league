@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import { zz2CircuitTvMode } from "@/lib/data/tv-assignment";
+import { circuitTvCacheTag } from "@/lib/server/zz2-circuit-tv";
 import { getTVDatabase } from "@/lib/server/tv-database";
 import { getLeagueTvOverride, leagueTvRevision } from "@/lib/server/league-tv";
 import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
@@ -33,14 +36,17 @@ export async function POST(request: NextRequest) {
     await requireFacilityAdmin("tv", "operate");
     const body = await request.json().catch(()=>null);
     const screenId = body?.screen_id;
+    const refreshCircuit = body?.circuit === true;
     if (screenId !== null && screenId !== undefined &&
         (typeof screenId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(screenId))) {
       return NextResponse.json({error:"Invalid screen ID"},{status:400});
     }
     let query = getTVDatabase().from("tv_screens").update({updated_at:new Date().toISOString()}).select("id");
     if (screenId) query = query.eq("id",screenId);
+    if (refreshCircuit) query = query.eq("display_mode", zz2CircuitTvMode).eq("is_active", true);
     const {data,error} = await query;
     if (error) throw error;
+    if (refreshCircuit) revalidateTag(circuitTvCacheTag, { expire: 0 });
     if (screenId && !data?.length) return NextResponse.json({error:"TV not found"},{status:404});
     return NextResponse.json({success:true,updated:data?.length ?? 0});
   } catch (error) {

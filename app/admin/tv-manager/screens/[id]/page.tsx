@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { builtInTvAssignments } from "@/lib/data/tv-assignment";
 import { AppLayout } from "@/components/layout/AppLayout";
 
 type TVScreen = {
@@ -226,7 +227,7 @@ export default function TVScreenSettingsPage() {
                 >
                   <option value="single">Single Display</option>
                   <option value="slideshow">Slideshow</option>
-                  <option value="daily_schedule">Daily Operations Schedule</option>
+                  {builtInTvAssignments.map(({ mode, label }) => <option key={mode} value={mode}>{label}</option>)}
                 </select>
               </div>
 

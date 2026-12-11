@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { builtInTvMode } from "@/lib/data/tv-assignment";
 import { createClient } from "@supabase/supabase-js";
 import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 
@@ -86,9 +87,7 @@ export async function PATCH(
       (location !== null &&
         (typeof location !== "string" ||
           location.length > 150)) ||
-    !["single", "slideshow", "daily_schedule"].includes(
-  String(display_mode)
-) ||
+      (display_mode !== "single" && display_mode !== "slideshow" && !builtInTvMode(display_mode)) ||
       typeof slide_duration !== "number" ||
       !Number.isInteger(slide_duration) ||
       slide_duration < 1 ||
@@ -121,6 +120,7 @@ export async function PATCH(
         display_mode,
         slide_duration,
         is_active,
+        updated_at: new Date().toISOString(),
       })
       .eq("id", id)
       .select(

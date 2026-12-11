@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { builtInTvMode, zz2CircuitTvMode } from "@/lib/data/tv-assignment";
 import { getTVDatabase } from "@/lib/server/tv-database";
 import { getLeagueTvOverride, leagueTvRevision } from "@/lib/server/league-tv";
 import { buildRoundOneCourtSlide, isLiveRosterSlideType, roundOneSlideType } from "@/lib/data/tv-roster-slides";
@@ -411,15 +412,7 @@ export async function GET(
       name: screen.name,
       revision: leagueTvRevision(screen.updated_at ?? null, leagueSession),
 
-      display_mode:
-        screen.display_mode === "single"
-          ? "single"
-          : screen.display_mode ===
-              "daily_schedule"
-            ? "daily_schedule"
-            : screen.display_mode === "dupr_season" ? "dupr_season"
-            : screen.display_mode === "dupr_daily" ? "dupr_daily"
-            : "slideshow",
+      display_mode: screen.display_mode === "single" ? "single" : builtInTvMode(screen.display_mode) ?? "slideshow",
 
       slide_duration:
         typeof screen.slide_duration ===
@@ -431,7 +424,7 @@ export async function GET(
 
     if (leagueSession) return jsonResponse({ screen: screenSettings, leagueSession, presentation: null, slides: [] });
 
-    if (!screen.presentation_id) {
+    if (screen.display_mode === zz2CircuitTvMode || !screen.presentation_id) {
       return jsonResponse({
         screen: screenSettings,
         presentation: null,

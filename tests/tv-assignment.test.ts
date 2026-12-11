@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { savedTvAssignment, tvAssignmentValue } from "../lib/data/tv-assignment";
 
 test("saved built-in TV modes match their dropdown value after reload", () => {
-  for (const mode of ["daily_schedule", "dupr_season", "dupr_daily"]) {
+  for (const mode of ["daily_schedule", "dupr_season", "dupr_daily", "zz2_circuit"]) {
     assert.equal(savedTvAssignment({ display_mode: mode, presentation_id: null }), tvAssignmentValue(mode));
     assert.equal(savedTvAssignment({ display_mode: mode, presentation_id: "previous-id" }), tvAssignmentValue(mode));
   }

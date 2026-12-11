@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { builtInTvMode } from "@/lib/data/tv-assignment";
 import { createClient } from "@supabase/supabase-js";
 import { requireFacilityAdmin } from "@/lib/server/require-facility-admin";
 
@@ -104,12 +105,12 @@ export async function PATCH(request: NextRequest) {
 
     const screenId = body?.screen_id;
     const presentationId = body?.presentation_id;
-    const specialMode = ["daily_schedule", "dupr_season", "dupr_daily"].includes(body?.display_mode) ? body.display_mode : null;
+    const specialMode = builtInTvMode(body?.display_mode);
 
     if (
       !isUUID(screenId) ||
       !(presentationId === null || isUUID(presentationId)) ||
-      (body?.display_mode !== undefined && !["daily_schedule", "dupr_season", "dupr_daily", "slideshow"].includes(body.display_mode)) ||
+      (body?.display_mode !== undefined && !specialMode && body.display_mode !== "slideshow") ||
       (specialMode && presentationId !== null)
     ) {
       return NextResponse.json(
