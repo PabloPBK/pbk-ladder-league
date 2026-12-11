@@ -31,18 +31,8 @@ type NavGroup = {
 };
 
 const groups: NavGroup[] = [
-  {
-    id: "general",
-    label: "General",
-    icon: "home",
-    links: [
-      {
-        href: "/",
-        label: "Operations Hub",
-        icon: "home",
-      },
-    ],
-  },
+  { id: "general", label: "Operations Hub", icon: "home", href: "/", links: [] },
+  { id: "communications", label: "Staff Communications", icon: "mail", href: "/admin/staff-communications", links: [] },
   {
     id: "league",
     label: "League Management",
@@ -239,7 +229,7 @@ export function Navigation() {
       );
       const selected = currentGroup === group.id;
       if (group.href) {
-        if (!canShowOperationsShortcut(session, group.href)) return null;
+        if (group.id !== "general" && group.id !== "communications" && !canShowOperationsShortcut(session, group.href)) return null;
         return (
           <Link key={group.id} href={group.href} prefetch={false} onClick={() => setMobileOpen(false)}
             aria-current={selected ? "page" : undefined}
