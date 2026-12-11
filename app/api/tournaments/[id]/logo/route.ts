@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidatePublicTournaments } from "@/lib/server/public-tournaments";
 import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -34,12 +35,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (uploadError) throw uploadError;
     const { data: urlData } = supabaseAdmin.storage.from("tournament-logos").getPublicUrl(path);
     const { data: updated, error: updateError } = await tournamentDb.from("tournaments")
-      .update({ logo_url: urlData.publicUrl, updated_at: new Date().toISOString() }).eq("id", id).select("id").maybeSingle();
+      .update({ logo_url: urlData.publicUrl, updated_at: new Date().toISOString() }).eq("id", id).select("id,status,publish_zz2,archived_at").maybeSingle();
     if (updateError || !updated) {
       await supabaseAdmin.storage.from("tournament-logos").remove([path]);
       if (updateError) throw updateError;
       return NextResponse.json({ error: "Tournament not found." }, { status: 404 });
     }
+    if (updated.status === "published" && updated.publish_zz2 && !updated.archived_at) invalidatePublicTournaments();
     return NextResponse.json({ success: true, logo_url: urlData.publicUrl }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";

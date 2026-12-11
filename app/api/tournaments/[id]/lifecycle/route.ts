@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidatePublicTournaments } from "@/lib/server/public-tournaments";
 import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 import { tournamentFailure } from "@/lib/server/tournament-responses";
 import { isUuid } from "@/zz2-site/lib/league-contract";
@@ -27,6 +28,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }).maybeSingle().overrideTypes<TournamentChange | null, { merge: false }>();
     if (error) throw error;
     if (!data?.id) return NextResponse.json({ error: "Tournament not found." }, { status: 404 });
+    invalidatePublicTournaments();
     const { name, status, archived_at, public_registration_seen, publish_zz2 } = data;
     return NextResponse.json({
       tournament: { id, name, status, archived_at, public_registration_seen, publish_zz2 },

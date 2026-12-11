@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CircuitTournamentBadge } from "./CircuitTournamentBrand";
+import { CircuitTournamentBadge, TournamentDesignationBadge } from "./CircuitTournamentBrand";
 import { TournamentRegistration } from "./TournamentRegistration";
 import type { PublicTournament } from "../lib/tournament-contract";
 
@@ -37,7 +37,11 @@ export function TournamentGrid({ events }: { events: PublicTournament[] }) {
               </Link>
             )}
             <div className="flex min-w-0 flex-1 flex-col p-6">
-              {circuit && <CircuitTournamentBadge />}
+              {(circuit || event.is_milp || event.is_moneyball) && <div className="mb-3 flex flex-wrap gap-2">
+                {circuit && <CircuitTournamentBadge />}
+                {event.is_milp && <TournamentDesignationBadge href="/milp/rules" label="PNW MiLP Circuit" />}
+                {event.is_moneyball && <TournamentDesignationBadge href="/moneyball" label="MoneyBall Event" />}
+              </div>}
               <p className="text-sm font-extrabold text-[#1451b2]">{formatDateRange(event.start_date, event.end_date)}</p>
               <h2 className="mt-2 text-2xl font-black leading-tight">{event.name}</h2>
               <p className="mt-3 text-sm font-semibold text-slate-600">{location}</p>

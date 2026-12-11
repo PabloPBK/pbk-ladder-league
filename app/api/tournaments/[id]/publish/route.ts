@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidatePublicTournaments } from "@/lib/server/public-tournaments";
 import { staffTournamentClient, tournamentPublicationTarget } from "@/lib/server/staff-tournament-client";
 import { tournamentFailure } from "@/lib/server/tournament-responses";
 import { isUuid } from "@/zz2-site/lib/league-contract";
@@ -38,6 +39,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (error) throw error;
     if (!data) return NextResponse.json({ error: "Tournament status changed. Refresh the list before publishing." }, { status: 409 });
 
+    invalidatePublicTournaments();
     return NextResponse.json({
       success: true,
       tournament: data,

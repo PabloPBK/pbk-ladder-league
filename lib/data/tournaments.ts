@@ -43,17 +43,19 @@ export const tournamentClassifications = {
   regular: "Regular",
   circuit: "ZZ2 Circuit",
   milp: "MiLP",
+  moneyball: "MoneyBall",
 } as const;
 export type TournamentClassification = keyof typeof tournamentClassifications;
 
 export function matchesTournamentClassification(
-  event: { is_zz2_circuit: boolean; is_milp: boolean },
+  event: { is_zz2_circuit: boolean; is_milp: boolean; is_moneyball: boolean },
   classification: TournamentClassification,
 ) {
   switch (classification) {
     case "circuit": return event.is_zz2_circuit;
     case "milp": return event.is_milp;
-    case "regular": return !event.is_zz2_circuit && !event.is_milp;
+    case "moneyball": return event.is_moneyball;
+    case "regular": return !event.is_zz2_circuit && !event.is_milp && !event.is_moneyball;
     default: return true;
   }
 }
@@ -134,6 +136,10 @@ export function readTournamentForm(body: unknown, previousRegistrationStatus: un
     return { error: "Choose a valid ZZ2 Tournament Circuit selection." } as const;
   }
 
+  if (values.is_moneyball !== undefined && typeof values.is_moneyball !== "boolean") {
+    return { error: "Choose a valid MoneyBall selection." } as const;
+  }
+
   const image = text("logo_url");
   const logo_url = publicWebUrl(image);
   if (image && !logo_url) return { error: "Enter a valid logo image URL." } as const;
@@ -142,6 +148,7 @@ export function readTournamentForm(body: unknown, previousRegistrationStatus: un
     name, facility_id, start_date, end_date, registration_status, registration_url, logo_url,
     ...(values.is_milp === undefined ? {} : { is_milp: values.is_milp }),
     ...(values.is_zz2_circuit === undefined ? {} : { is_zz2_circuit: values.is_zz2_circuit }),
+    ...(values.is_moneyball === undefined ? {} : { is_moneyball: values.is_moneyball }),
     description: text("description"), registration_platform: text("registration_platform"),
   } } as const;
 }

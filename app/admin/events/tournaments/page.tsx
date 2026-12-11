@@ -17,6 +17,7 @@ type Tournament = {
   registration_status: TournamentRegistrationStatus;
   is_milp: boolean;
   is_zz2_circuit: boolean;
+  is_moneyball: boolean;
   archived_at: string | null;
   public_registration_seen: boolean;
   start_date: string;
@@ -206,7 +207,8 @@ export default function TournamentManagementPage() {
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-bold text-white">{tournament.name}</h3>
                             {tournament.is_milp && <span className="text-xs font-semibold text-yellow-400">MiLP</span>}
-                          {tournament.is_zz2_circuit && <span className="rounded border border-yellow-600/60 px-2 py-0.5 text-xs font-semibold text-yellow-300">ZZ2 Circuit</span>}
+                            {tournament.is_zz2_circuit && <span className="rounded border border-yellow-600/60 px-2 py-0.5 text-xs font-semibold text-yellow-300">ZZ2 Circuit</span>}
+                            {tournament.is_moneyball && <span className="rounded border border-yellow-600/60 px-2 py-0.5 text-xs font-bold text-yellow-300">MoneyBall $$$</span>}
                           </div>
                           <span className="text-xs font-semibold uppercase text-zinc-300">{tournament.status} · {tournament.registration_status === "open" ? "Registration Open" : tournamentRegistrationLabels[tournament.registration_status]}</span>
                         </div>

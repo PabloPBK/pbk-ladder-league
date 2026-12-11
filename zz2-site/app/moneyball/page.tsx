@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 export default async function MoneyBall() {
   const { events: allEvents, error } = await getUpcomingTournaments();
-  const events = allEvents.filter(event => !event.is_milp && /\bmoney[\s-]*ball\b/i.test(event.name));
+  const events = allEvents.filter(event => event.is_moneyball === true);
   return <main className="min-h-[70vh] bg-[#f4f7fb] px-6 py-16 text-[#071b3a] sm:py-20">
     <div className="mx-auto max-w-7xl">
       <p className="text-xs font-black uppercase tracking-[.25em] text-[#1350b6]">ZZ2 Pickleball</p>

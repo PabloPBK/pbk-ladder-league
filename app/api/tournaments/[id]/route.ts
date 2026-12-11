@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { invalidatePublicTournaments } from "@/lib/server/public-tournaments";
 import { readTournamentForm } from "@/lib/data/tournaments";
 import { staffTournamentClient } from "@/lib/server/staff-tournament-client";
 import { tournamentFailure } from "@/lib/server/tournament-responses";
@@ -7,7 +8,7 @@ import { isUuid } from "@/zz2-site/lib/league-contract";
 type Context = { params: Promise<{ id: string }> };
 const notFound = () => NextResponse.json({ error: "Tournament not found." }, { status: 404 });
 const invalidId = () => NextResponse.json({ error: "Invalid tournament." }, { status: 400 });
-const fields = "id,name,facility_id,start_date,end_date,description,registration_platform,registration_url,registration_status,is_milp,is_zz2_circuit,logo_url,status,archived_at,tournament_facilities(name,city,state)";
+const fields = "id,name,facility_id,start_date,end_date,description,registration_platform,registration_url,registration_status,is_milp,is_zz2_circuit,is_moneyball,logo_url,status,archived_at,tournament_facilities(name,city,state)";
 
 export async function GET(_request: NextRequest, { params }: Context) {
   try {
@@ -41,6 +42,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
       .eq("id", id).select(fields).maybeSingle();
     if (error) throw error;
     if (!data) return notFound();
+    if (data.status === "published" && !data.archived_at) invalidatePublicTournaments();
     return NextResponse.json({ tournament: data });
   } catch (error) {
     return tournamentFailure(error, "update");
@@ -66,6 +68,7 @@ export async function DELETE(request: NextRequest, { params }: Context) {
       if (!existing) return notFound();
       return NextResponse.json({ error: "Tournament status changed. Refresh the list before deleting." }, { status: 409 });
     }
+    if (expectedStatus === "published") invalidatePublicTournaments();
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     return tournamentFailure(error, "delete");

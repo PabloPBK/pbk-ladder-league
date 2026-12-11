@@ -8,6 +8,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { tournamentDefaultTimeZone, type TournamentRegistrationStatus } from "@/zz2-site/lib/tournament-contract";
 import { TournamentCircuitField } from "../TournamentCircuitField";
 import { TournamentMiLPField } from "../TournamentMiLPField";
+import { TournamentMoneyBallField } from "../TournamentMoneyBallField";
 import { TournamentRegistrationStatusField } from "../TournamentRegistrationStatusField";
 
 type Facility = {
@@ -43,6 +44,7 @@ export default function CreateTournamentPage() {
 
   const [isCircuit, setIsCircuit] = useState(false);
   const [isMiLP, setIsMiLP] = useState(false);
+  const [isMoneyBall, setIsMoneyBall] = useState(false);
   const [name, setName] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -188,6 +190,7 @@ export default function CreateTournamentPage() {
           name: name.trim(),
           is_milp: isMiLP,
           is_zz2_circuit: isCircuit,
+          is_moneyball: isMoneyBall,
           facility_id: facilityId,
           start_date: startDate,
           end_date: endDate,
@@ -557,6 +560,7 @@ export default function CreateTournamentPage() {
 
                 <TournamentMiLPField checked={isMiLP} onChange={setIsMiLP} />
                 <TournamentCircuitField checked={isCircuit} onChange={setIsCircuit} />
+                <TournamentMoneyBallField checked={isMoneyBall} onChange={setIsMoneyBall} />
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>

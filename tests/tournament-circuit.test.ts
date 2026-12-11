@@ -21,8 +21,8 @@ test("Circuit can be set or cleared independently of MiLP and registration", () 
 });
 
 test("classifications support overlapping flags and count scheduled Circuit events by facility and start year", () => {
-  const regular = { is_zz2_circuit: false, is_milp: false };
-  const both = { is_zz2_circuit: true, is_milp: true };
+  const regular = { is_zz2_circuit: false, is_milp: false, is_moneyball: false };
+  const both = { is_zz2_circuit: true, is_milp: true, is_moneyball: false };
   const match = matchesTournamentClassification;
   assert.equal(match(regular, "all"), true);
   assert.equal(match(regular, "regular"), true);
