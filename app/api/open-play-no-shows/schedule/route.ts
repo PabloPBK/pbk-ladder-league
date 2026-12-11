@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const dates = recentOpenPlayDates(noShowToday());
   const date = new URL(request.url).searchParams.get("date") ?? dates[0];
   if (!dates.includes(date)) {
-    return NextResponse.json({ error: "Choose one of the previous three days." }, { status: 400 });
+    return NextResponse.json({ error: "Choose one of the previous 30 days." }, { status: 400 });
   }
 
   const url = process.env.TV_SUPABASE_URL;
