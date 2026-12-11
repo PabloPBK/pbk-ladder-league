@@ -4,7 +4,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { circuitTvRefreshSeconds, selectCircuitTvEvents, type CircuitTvRecord } from "@/lib/data/zz2-circuit-tv";
 
 export const circuitTvCacheTag = "published-zz2-circuit-tv";
-export const readCircuitTv = unstable_cache(async () => {
+const readCircuitTv = unstable_cache(async () => {
   const now = new Date();
   // Keep a two-day UTC margin for venue-local dates, then check the exact time zone.
   const earliestEnd = new Date(now.valueOf() - 48 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -23,3 +23,11 @@ export const readCircuitTv = unstable_cache(async () => {
   }));
   return { events, refreshedAt: now.valueOf() };
 }, [circuitTvCacheTag], { tags: [circuitTvCacheTag], revalidate: circuitTvRefreshSeconds });
+
+export async function loadCircuitTvDisplay() {
+  const snapshot = await readCircuitTv().catch((error: unknown) => {
+    console.error("Unable to read the ZZ2 Circuit TV schedule", error);
+    return null;
+  });
+  return { snapshot, now: Date.now() };
+}
