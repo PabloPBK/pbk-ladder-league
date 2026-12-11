@@ -36,7 +36,7 @@ test("the migration leaves existing published records intact and defaults every 
     create table public.tournaments(id int primary key, name text, status text, publish_zz2 boolean);
     insert into public.tournaments values (1, 'MoneyBall legacy', 'published', true);
   `);
-  await db.exec(await readFile(new URL("../supabase/migrations/20261211223500_tournament_moneyball_designation.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261211174457_tournament_moneyball_designation.sql", import.meta.url), "utf8"));
   await db.exec("insert into public.tournaments(id,name,status,publish_zz2) values (2,'New tournament','draft',false)");
   assert.deepEqual((await db.query("select * from public.tournaments order by id")).rows, [
     { id: 1, name: "MoneyBall legacy", status: "published", publish_zz2: true, is_moneyball: false },
