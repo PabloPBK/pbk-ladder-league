@@ -18,5 +18,7 @@ export function TournamentDesignationBadge({ href, label, linkLabel }: {
 }
 
 export function CircuitTournamentBadge({ rulesHref = zz2CircuitRulesPath }: { rulesHref?: string }) {
-  return <TournamentDesignationBadge href={rulesHref} label="ZZ2 Tournament Circuit" linkLabel="ZZ2 Tournament Circuit rules" />;
+  return <div className="mb-3">
+    <TournamentDesignationBadge href={rulesHref} label="ZZ2 Tournament Circuit" linkLabel="ZZ2 Tournament Circuit rules" />
+  </div>;
 }

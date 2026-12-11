@@ -5,7 +5,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { tournamentRegistration, type PublicTournament } from "@/zz2-site/lib/tournament-contract";
 
 const fields = "id,name,start_date,end_date,is_milp,is_zz2_circuit,is_moneyball,description,registration_url,registration_status,registration_platform,logo_url,tournament_facilities(name,city,state,address,time_zone)";
-const listingTag = "published-zz2-tournaments";
+const listingTag = "published-zz2-tournaments:" + process.env.NEXT_PUBLIC_SUPABASE_URL;
 
 async function queryPublicTournaments(id?: string) {
   const query = supabaseAdmin.from("tournaments").select(fields)
