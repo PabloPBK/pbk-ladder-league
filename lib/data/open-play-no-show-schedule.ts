@@ -1,4 +1,4 @@
-export const scheduleHistoryDays = 3;
+export const scheduleHistoryDays = 30;
 
 export function recentOpenPlayDates(today: string) {
   return Array.from({ length: scheduleHistoryDays }, (_, index) => {
