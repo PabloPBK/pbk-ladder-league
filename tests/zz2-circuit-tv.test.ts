@@ -8,7 +8,7 @@ import {
 function event(id: string, fields: Partial<CircuitTvRecord> = {}): CircuitTvRecord {
   return {
     id, name: id, start_date: "2027-01-10", end_date: "2027-01-12",
-    status: "published", publish_zz2: true, archived_at: null, is_zz2_circuit: true, is_milp: false,
+    status: "published", publish_zz2: true, archived_at: null, is_zz2_circuit: true, is_milp: false, is_moneyball: false,
     registration_url: "https://pickleballtournaments.com/tournaments/" + id, registration_status: "open",
     logo_url: null, tournament_facilities: null, ...fields,
   };
@@ -74,4 +74,25 @@ test("a combined TV interleaves circuit pages with their own tournament lists an
     ["milp", "$1,000", ["MiLP 1", "MiLP 2"]],
   ]);
   assert.deepEqual(circuitTvPlaylist([{ circuit: "milp", snapshot: null, prize: null }], now)[0].events, []);
+});
+
+test("the three-way TV pairs each schedule with its own page and keeps MoneyBall independent", () => {
+  const now = new Date("2027-01-05T12:00:00Z");
+  const rows = [
+    event("Legacy MoneyBall name"),
+    event("Cascadia Open", { is_moneyball: true, is_zz2_circuit: false }),
+    event("Mixed teams", { is_moneyball: true, is_milp: true }),
+    event("MoneyBall draft", { is_moneyball: true, status: "draft" }),
+    event("MoneyBall archived", { is_moneyball: true, archived_at: "2027-01-01" }),
+    event("MoneyBall private", { is_moneyball: true, publish_zz2: false }),
+  ];
+  const playlist = circuitTvPlaylist((["moneyball", "zz2", "milp"] as const).map(circuit => ({
+    circuit, snapshot: { events: selectCircuitTvEvents(rows, now, circuit), refreshedAt: 1 }, prize: null,
+  })), now);
+  assert.deepEqual(playlist.map(page => [page.schedule.circuit, page.events.map(item => item.name)]), [
+    ["moneyball", ["Cascadia Open", "Mixed teams"]],
+    ["zz2", ["Legacy MoneyBall name"]],
+    ["milp", ["Mixed teams"]],
+  ]);
+  assert.equal(circuitTvUrls.moneyball, "https://zz2pickleball.com/moneyball");
 });

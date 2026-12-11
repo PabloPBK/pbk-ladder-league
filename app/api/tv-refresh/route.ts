@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
-import { circuitTvAssignments } from "@/lib/data/tv-assignment";
+import { isTvCircuit, tvModesShowing } from "@/lib/data/tv-assignment";
 import { circuitTvCacheTag } from "@/lib/server/circuit-tv";
 import { getTVDatabase } from "@/lib/server/tv-database";
 import { getLeagueTvOverride, leagueTvRevision } from "@/lib/server/league-tv";
@@ -36,16 +36,15 @@ export async function POST(request: NextRequest) {
     await requireFacilityAdmin("tv", "operate");
     const body = await request.json().catch(()=>null);
     const screenId = body?.screen_id;
-    const circuit = body?.circuit === true || body?.circuit === "zz2" ? "zz2"
-      : body?.circuit === "milp" ? "milp" : null;
-    if (body?.circuit && !circuit) return NextResponse.json({ error: "Invalid tournament circuit" }, { status: 400 });
+    const circuit = body?.circuit === true ? "zz2" : isTvCircuit(body?.circuit) ? body.circuit : null;
+    if (body?.circuit && !circuit) return NextResponse.json({ error: "Invalid tournament schedule" }, { status: 400 });
     if (screenId !== null && screenId !== undefined &&
         (typeof screenId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(screenId))) {
       return NextResponse.json({error:"Invalid screen ID"},{status:400});
     }
     let query = getTVDatabase().from("tv_screens").update({updated_at:new Date().toISOString()}).select("id");
     if (screenId) query = query.eq("id",screenId);
-    if (circuit) query = query.in("display_mode", [circuitTvAssignments[circuit].mode, circuitTvAssignments.both.mode]).eq("is_active", true);
+    if (circuit) query = query.in("display_mode", tvModesShowing(circuit)).eq("is_active", true);
     const {data,error} = await query;
     if (error) throw error;
     if (circuit) revalidateTag(circuitTvCacheTag(circuit), { expire: 0 });

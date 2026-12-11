@@ -264,3 +264,11 @@
 }
 
 .cards > .empty { grid-row: 1 / -1; }
+
+.stage[data-circuit="moneyball"] .canvas {
+  background: radial-gradient(ellipse at 90% 0, #3b311f, #211d22 48%, #111522);
+}
+
+.stage[data-circuit="moneyball"] .card {
+  background: #292832;
+}

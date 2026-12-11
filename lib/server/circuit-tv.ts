@@ -12,10 +12,15 @@ const readCircuitTv = (circuit: TvCircuit) => unstable_cache(async () => {
   // Keep a two-day UTC margin for venue-local dates, then check the exact time zone.
   const earliestEnd = new Date(now.valueOf() - 48 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const query = supabaseAdmin.from("tournaments")
-    .select("id,name,start_date,end_date,is_milp,is_zz2_circuit,status,publish_zz2,archived_at,logo_url,registration_url,registration_status,tournament_facilities(name,city,state,address,time_zone)")
-    .eq("status", "published").eq("publish_zz2", true).eq("is_milp", circuit === "milp")
+    .select("id,name,start_date,end_date,is_milp,is_zz2_circuit,is_moneyball,status,publish_zz2,archived_at,logo_url,registration_url,registration_status,tournament_facilities(name,city,state,address,time_zone)")
+    .eq("status", "published").eq("publish_zz2", true)
     .is("archived_at", null).gte("end_date", earliestEnd).order("start_date");
-  const { data, error } = await (circuit === "milp" ? query : query.eq("is_zz2_circuit", true));
+  switch (circuit) {
+    case "milp": query.eq("is_milp", true); break;
+    case "zz2": query.eq("is_zz2_circuit", true).eq("is_milp", false); break;
+    case "moneyball": query.eq("is_moneyball", true); break;
+  }
+  const { data, error } = await query;
   if (error) throw error;
 
   const site = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -28,7 +33,11 @@ const readCircuitTv = (circuit: TvCircuit) => unstable_cache(async () => {
   return { events, refreshedAt: now.valueOf() };
 }, [circuitTvCacheTag(circuit)], { tags: [circuitTvCacheTag(circuit)], revalidate: circuitTvRefreshSeconds });
 
-const schedules = { zz2: readCircuitTv("zz2"), milp: readCircuitTv("milp") };
+const schedules = {
+  zz2: readCircuitTv("zz2"),
+  milp: readCircuitTv("milp"),
+  moneyball: readCircuitTv("moneyball"),
+};
 
 async function loadSchedule(circuit: TvCircuit): Promise<CircuitTvSchedule> {
   const [snapshot, prize] = await Promise.all([
@@ -41,11 +50,11 @@ async function loadSchedule(circuit: TvCircuit): Promise<CircuitTvSchedule> {
         console.error("Unable to read the MiLP championship prize pool", error);
         return null;
       })
-      : circuitMoney(400_000),
+      : circuit === "zz2" ? circuitMoney(400_000) : null,
   ]);
   return { circuit, snapshot, prize };
 }
 
-export async function loadCircuitTvDisplay(circuits: TvCircuit[]) {
+export async function loadCircuitTvDisplay(circuits: readonly TvCircuit[]) {
   return { schedules: await Promise.all(circuits.map(loadSchedule)), now: Date.now() };
 }

@@ -1,10 +1,22 @@
 export const circuitTvAssignments = {
-  zz2: { mode: "zz2_circuit", label: "ZZ2 Tournament Circuit", path: "/tv/zz2-circuit" },
-  milp: { mode: "milp_circuit", label: "PNW MiLP Circuit — Road to Regionals", path: "/tv/milp-circuit" },
-  both: { mode: "circuit_rotation", label: "ZZ2 + MiLP Circuit Rotation", path: "/tv/circuit-rotation" },
+  zz2: { mode: "zz2_circuit", label: "ZZ2 Tournament Circuit", path: "/tv/zz2-circuit", sources: ["zz2"] },
+  milp: { mode: "milp_circuit", label: "PNW MiLP Circuit — Road to Regionals", path: "/tv/milp-circuit", sources: ["milp"] },
+  moneyball: { mode: "moneyball_events", label: "MoneyBall Events", path: "/tv/moneyball", sources: ["moneyball"] },
+  both: { mode: "circuit_rotation", label: "ZZ2 + MiLP Circuit Rotation", path: "/tv/circuit-rotation", sources: ["zz2", "milp"] },
+  all: { mode: "all_tournament_rotation", label: "MoneyBall + ZZ2 + MiLP Rotation", path: "/tv/tournament-rotation", sources: ["moneyball", "zz2", "milp"] },
 } as const;
 
-export type TvCircuit = Exclude<keyof typeof circuitTvAssignments, "both">;
+export type TvCircuit = (typeof circuitTvAssignments)[keyof typeof circuitTvAssignments]["sources"][number];
+
+export function isTvCircuit(value: unknown): value is TvCircuit {
+  return value === "zz2" || value === "milp" || value === "moneyball";
+}
+
+export function tvModesShowing(circuit: TvCircuit) {
+  return Object.values(circuitTvAssignments)
+    .filter(({ sources }) => sources.some(source => source === circuit))
+    .map(({ mode }) => mode);
+}
 
 export function circuitTvAssignment(mode: unknown) {
   return Object.values(circuitTvAssignments).find((assignment) => assignment.mode === mode);

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { builtInTvAssignments, circuitTvAssignments, savedTvAssignment, tvAssignmentValue, type TvCircuit } from "@/lib/data/tv-assignment";
+import { builtInTvAssignments, circuitTvAssignments, isTvCircuit, savedTvAssignment, tvAssignmentValue, type TvCircuit } from "@/lib/data/tv-assignment";
 
 type TVScreen = {
   id: string;
@@ -180,7 +180,7 @@ export default function TVScreensPage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Unable to publish updates");
       setPublishMessage(circuit
-        ? "Circuit schedule refresh requested. Assigned TVs will update automatically. Reload the public display to update it now."
+        ? "Tournament schedule refresh requested. Assigned TVs will update automatically. Reload the public display to update it now."
         : `Updates published to ${result.updated} TV(s). Screens will refresh within 5 minutes.`);
     } catch (err) {
       setPublishMessage(err instanceof Error ? err.message : "Publish failed");
@@ -280,9 +280,9 @@ export default function TVScreensPage() {
           ← Back to TV Display Manager
         </Link>
 
-        <section className="grid gap-3 lg:grid-cols-3" aria-label="Circuit TV displays">
+        <section className="grid gap-3 lg:grid-cols-3" aria-label="Tournament TV displays">
           {Object.entries(circuitTvAssignments).map(([key, display]) => {
-            const circuit = key === "zz2" || key === "milp" ? key : null;
+            const circuit = isTvCircuit(key) ? key : null;
             return <div key={key} className="space-y-3 rounded-2xl border border-pbk-line bg-pbk-panel p-5">
               <h2 className="text-lg font-bold text-white">{display.label}</h2>
               <Link href={display.path} target="_blank" rel="noopener" className="block text-pbk-gold hover:underline">
@@ -290,7 +290,7 @@ export default function TVScreensPage() {
               </Link>
               {circuit && <button type="button" onClick={() => void publishUpdates(null, circuit)} disabled={publishing}
                 className="rounded-lg border border-pbk-gold px-4 py-2 font-bold text-pbk-gold disabled:opacity-50">
-                {circuit === "zz2" ? "Refresh ZZ2 Tournaments" : "Refresh MiLP Tournaments"}
+                {circuit === "zz2" ? "Refresh ZZ2 Tournaments" : circuit === "milp" ? "Refresh MiLP Tournaments" : "Refresh MoneyBall Events"}
               </button>}
             </div>;
           })}

@@ -6,13 +6,14 @@ import { tournamentRegistration, type PublicTournament } from "../../zz2-site/li
 export const circuitTvUrls = {
   zz2: "https://zz2pickleball.com/tournaments/circuit",
   milp: "https://zz2pickleball.com/milp",
+  moneyball: "https://zz2pickleball.com/moneyball",
 } as const;
 export const circuitTvRefreshSeconds = 24 * 60 * 60;
 export const circuitTvRotationMs = 20_000;
 export const circuitTvPageSize = 4;
 
 type TournamentFields = Pick<PublicTournament,
-  "id" | "name" | "start_date" | "end_date" | "is_zz2_circuit" | "is_milp" |
+  "id" | "name" | "start_date" | "end_date" | "is_zz2_circuit" | "is_milp" | "is_moneyball" |
   "logo_url" | "registration_url" | "registration_status" | "tournament_facilities">;
 
 export type CircuitTvRecord = TournamentFields & {
@@ -32,10 +33,16 @@ export type CircuitTvSchedule = {
   prize: string | null;
 };
 
+const matchesTvCircuit = {
+  zz2: (row: CircuitTvRecord) => row.is_zz2_circuit && !row.is_milp,
+  milp: (row: CircuitTvRecord) => row.is_milp,
+  moneyball: (row: CircuitTvRecord) => row.is_moneyball,
+} satisfies Record<TvCircuit, (row: CircuitTvRecord) => boolean>;
+
 export function selectCircuitTvEvents(rows: CircuitTvRecord[], now: Date, circuit: TvCircuit): CircuitTvEvent[] {
   return rows.filter((row) =>
     row.status === "published" && row.publish_zz2 && row.archived_at === null &&
-    (circuit === "milp" ? row.is_milp : row.is_zz2_circuit && !row.is_milp) &&
+    matchesTvCircuit[circuit](row) &&
     !tournamentHasEnded(row, now)
   ).sort((a, b) => a.start_date.localeCompare(b.start_date) || a.name.localeCompare(b.name))
     .map(({ id, name, start_date, end_date, logo_url, tournament_facilities, ...row }) => ({
@@ -59,7 +66,7 @@ export function circuitTvPlaylist(schedules: CircuitTvSchedule[], now: Date) {
     return (pages.length ? pages : [[]]).map((events, index) => ({ schedule, events, index }));
   });
   const pages = [];
-  // Keep both circuits visible every two pages, even if one has fewer events.
+  // Give every display a turn even when their schedules span different numbers of pages.
   for (let index = 0; index < Math.max(0, ...tracks.map((track) => track.length)); index++) {
     for (const track of tracks) pages.push(track[index % track.length]);
   }

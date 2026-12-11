@@ -15,7 +15,11 @@ const dates = new Intl.DateTimeFormat("en-US", {
   month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
 });
 const day = (date: string) => new Date(date + "T00:00:00Z");
-const circuitCodes = { zz2: circuitTvQr(circuitTvUrls.zz2), milp: circuitTvQr(circuitTvUrls.milp) };
+const circuitCodes = {
+  zz2: circuitTvQr(circuitTvUrls.zz2),
+  milp: circuitTvQr(circuitTvUrls.milp),
+  moneyball: circuitTvQr(circuitTvUrls.moneyball),
+};
 const content = {
   zz2: {
     title: "ZZ2 Tournament Circuit",
@@ -30,6 +34,13 @@ const content = {
     intro: "Earn individual Circuit points at MiLP team tournaments.",
     scan: "Scan for MiLP Circuit info",
     details: "Scan for the MiLP Circuit schedule, championship points, rules, standings and prize pool.",
+  },
+  moneyball: {
+    title: "MoneyBall Events",
+    tagline: "Find your next tournament",
+    intro: "Explore upcoming MoneyBall pickleball events.",
+    scan: "Scan for MoneyBall events",
+    details: "See event details, dates, and registration on ZZ2 Pickleball.",
   },
 };
 
@@ -77,13 +88,15 @@ function CircuitInfo({ schedule, active }: { schedule: CircuitTvSchedule; active
   const code = circuitCodes[circuit];
 
   return <aside className={styles.info} aria-label={copy.title + " information"} hidden={!active}>
-    {circuit === "zz2"
+    {circuit !== "milp"
       ? <div className={styles.brand}><Image src={logo} alt="ZZ2 Pickleball" fill sizes="300px" loading="eager" /></div>
       : <p className={styles.milpWordmark}>PNW <strong>MiLP</strong></p>}
-    <div className={styles.prize}>
-      {prize ? <p className={styles.amount}>{prize}</p> : <p className={styles.prizeUnavailable}>See Circuit site</p>}
-      <p>Championship prize pool</p>
-    </div>
+    {circuit === "moneyball"
+      ? <p className={styles.amount} aria-label="MoneyBall">$$$</p>
+      : <div className={styles.prize}>
+        {prize ? <p className={styles.amount}>{prize}</p> : <p className={styles.prizeUnavailable}>See Circuit site</p>}
+        <p>Championship prize pool</p>
+      </div>}
     <p className={styles.tagline}>{copy.tagline}</p>
     <p className={styles.intro}>{copy.intro}</p>
     <div className={styles.circuitQr}>
@@ -132,7 +145,7 @@ export function CircuitTvDisplay({ schedules, now }: { schedules: CircuitTvSched
     <div className={styles.canvas}>
       <div className={styles.display}>
         {schedules.map((schedule) => <CircuitInfo key={schedule.circuit} schedule={schedule} active={schedule.circuit === circuit} />)}
-        <section className={styles.events} aria-label="Upcoming circuit tournaments">
+        <section className={styles.events} aria-label="Upcoming tournaments">
           <header className={styles.header}>
             <h1>{content[circuit].title}</h1>
             <p>{circuit === "milp" ? "Road to Regionals · Upcoming tournaments" : "Upcoming tournaments"}</p>
@@ -142,7 +155,8 @@ export function CircuitTvDisplay({ schedules, now }: { schedules: CircuitTvSched
               <div key={page.schedule.circuit + page.index} className={styles.cards} hidden={page !== activePage}>
                 {page.events.length ? page.events.map((event) => <Card event={event} circuit={page.schedule.circuit} key={event.id} />)
                   : <p className={styles.empty}>{page.schedule.snapshot
-                    ? "No upcoming Circuit tournaments." : "Tournament schedule temporarily unavailable."}</p>}
+                    ? (page.schedule.circuit === "moneyball" ? "No upcoming MoneyBall events." : "No upcoming Circuit tournaments.")
+                    : "Tournament schedule temporarily unavailable."}</p>}
               </div>
             ))}
           </div>
