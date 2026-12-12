@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { communicationPriorities } from "@/lib/data/staff-communications";
-import { staffFacilities } from "@/lib/data/staff-facilities";
 import { newStaffMessageUrl, staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
 import { listManagedMessages } from "@/lib/server/staff-messaging";
 import { MessageBody, MessagePagination, PriorityLabel } from "./InboxWorkspace";
 import { MessagingForm } from "./MessagingForm";
+import { RecipientSelector } from "./RecipientSelector";
 import { deleteMessageDraft, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
@@ -49,8 +49,6 @@ export function SentMessage({ message }: { message: StaffMessage }) {
 export function DraftEditor({ draft, audience, emailAvailable }: {
   draft?: StaffMessage; audience: AudienceEmployee[]; emailAvailable: boolean;
 }) {
-  const positions = [...new Set([...audience.map(employee => employee.position), ...(draft?.audience_positions ?? [])])]
-    .filter(Boolean).sort((a, b) => a.localeCompare(b));
   return <section className={panelClass} aria-label={draft ? "Edit Draft" : "Compose Message"}>
     <h2 className="text-xl font-bold">{draft ? "Edit Draft" : "Compose Message"}</h2>
     <MessagingForm key={draft?.revision ?? "new"} action={saveMessageDraft}>
@@ -58,34 +56,11 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
         <input type="hidden" name="target" value={draft.id} />
         <input type="hidden" name="revision" value={draft.revision} />
       </>}
-      <fieldset className="space-y-3 rounded-lg border border-pbk-line p-3 text-sm">
-        <legend className="px-1 font-bold">Recipients</legend>
-        <label className="flex items-center gap-2 font-semibold">
-          <input name="audience_all" type="checkbox" defaultChecked={draft?.audience_all} />All active employees
-        </label>
-        <p className="text-pbk-muted">Select all employees or combine facilities, positions, and individuals. Each employee receives one copy.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <fieldset className="space-y-2">
-            <legend className="mb-1 font-semibold">Facility</legend>
-            {staffFacilities.map(({ code, label }) => <label key={code} className="flex items-center gap-2">
-              <input name="facility" value={code} type="checkbox" defaultChecked={draft?.audience_facilities.includes(code)} />{label}
-            </label>)}
-          </fieldset>
-          <fieldset className="space-y-2">
-            <legend className="mb-1 font-semibold">Position</legend>
-            {positions.length ? positions.map(position => <label key={position} className="flex items-center gap-2">
-              <input name="position" value={position} type="checkbox" defaultChecked={draft?.audience_positions.includes(position)} />{position}
-            </label>) : <p className="text-pbk-muted">No positions available.</p>}
-          </fieldset>
-        </div>
-        <fieldset className="max-h-72 space-y-2 overflow-auto">
-          <legend className="mb-1 font-semibold">Individual employees</legend>
-          {audience.length ? audience.map(employee => <label key={employee.id} className="flex items-center gap-2">
-            <input name="employee" value={employee.id} type="checkbox" defaultChecked={draft?.audience_employees.includes(employee.id)} />
-            <span>{employee.name}{!employee.has_login && <small className="ml-2 text-pbk-muted">No connected staff login</small>}</span>
-          </label>) : <p className="text-pbk-muted">No employees available.</p>}
-        </fieldset>
-      </fieldset>
+      <RecipientSelector audience={audience} saved={draft && {
+        audience_mode: draft.audience_mode, audience_all: draft.audience_all,
+        audience_facilities: draft.audience_facilities, audience_positions: draft.audience_positions,
+        audience_employees: draft.audience_employees,
+      }} />
       <label className="grid gap-1 text-sm font-semibold">Subject
         <input name="subject" defaultValue={draft?.subject} required maxLength={180} className={inputClass} />
       </label>
@@ -130,6 +105,7 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
   draft: StaffMessage; recipients: AudienceEmployee[]; emailAvailable: boolean;
 }) {
   const emails = recipients.filter(recipient => recipient.email_opted_in).length;
+  const canSend = recipients.length > 0 && (!draft.notify_by_email || emailAvailable);
   return <section className={panelClass} aria-label="Message Preview">
     <h2 className="text-xl font-bold">Message Preview</h2>
     <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
@@ -146,12 +122,15 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
     {draft.notify_by_email && !emailAvailable && <p className="text-sm text-red-300">Edit the draft to send without email until email is configured.</p>}
     <div className="flex flex-wrap gap-3">
       <Link href={staffMessageUrl({ tab: "drafts", edit: draft.id })} className={secondaryClass}>Back to Draft</Link>
-      <MessagingForm key={draft.revision} action={sendMessageDraft}>
+      <MessagingForm key={draft.revision + recipients.map(recipient => recipient.id).join()} action={sendMessageDraft}>
         <input type="hidden" name="target" value={draft.id} />
         <input type="hidden" name="revision" value={draft.revision} />
         {recipients.map(recipient => <input key={recipient.id} type="hidden" name="recipient" value={recipient.id} />)}
-        <button type="submit" className={submitClass} disabled={!recipients.length || (draft.notify_by_email && !emailAvailable)}>
-          Send to {recipients.length} {recipients.length === 1 ? "Recipient" : "Recipients"}
+        {canSend && <label className="flex min-h-10 items-center gap-2 text-sm">
+          <input type="checkbox" name="confirm_recipients" required />I confirm the recipient list above.
+        </label>}
+        <button type="submit" className={submitClass} disabled={!canSend}>
+          Send to {recipients.length} {recipients.length === 1 ? "Employee" : "Employees"}
         </button>
       </MessagingForm>
     </div>

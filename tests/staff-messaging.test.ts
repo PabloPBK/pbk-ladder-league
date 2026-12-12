@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { readDraft } from "../lib/data/staff-messaging";
+import { readDraft, recipientModeFor, resolveMessageAudience, selectRecipientMode, type AudienceEmployee } from "../lib/data/staff-messaging";
 import { ResendSubmissionError, retrieveStaffEmailStatus, submitStaffEmail } from "../lib/server/staff-messaging-resend";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -112,6 +112,28 @@ test("staff communications scopes messages, freezes the preview, and safely trac
   await db.query("update communication_email_deliveries set leased_until=now()-interval '5 minutes',first_attempt_at=now()-interval '24 hours'");
   assert.deepEqual((await db.query("select * from public.claim_staff_communication_emails(5)")).rows, []);
   assert.deepEqual((await db.query("select submission_status from public.communication_email_deliveries")).rows, [{ submission_status: "unconfirmed" }]);
+
+  await t.test("live selection and the database sender resolve the same recipient IDs", async () => {
+    await db.exec(await readFile(new URL("../supabase/migrations/20261212223908_staff_communications_recipient_modes.sql", import.meta.url), "utf8"));
+    const active = (await db.query<AudienceEmployee>("select * from public.staff_communication_audience($1,null)", [owner])).rows;
+    const filters = {
+      audience_all: false, audience_facilities: ["lynnwood"] as ["lynnwood"], audience_positions: ["Front Desk"],
+      audience_employees: [employee],
+    };
+    for (const mode of ["individual", "all", "facility", "position", "custom"] as const) {
+      const selection = selectRecipientMode(mode, filters);
+      const backend = (await db.query<{ id: string }>(
+        "select e.id from staff_communications_private.audience(jsonb_populate_record(null::public.communication_messages, $1::jsonb)) e order by e.id",
+        [JSON.stringify(selection)],
+      )).rows.map(person => person.id);
+      assert.deepEqual(resolveMessageAudience(active, selection).map(person => person.id).sort(), backend, mode);
+    }
+    const single = selectRecipientMode("custom", { ...filters, audience_facilities: [], audience_positions: [] });
+    await db.query("update public.communication_messages set audience_mode=$1 where id=$2", [single.audience_mode, draft]);
+    assert.deepEqual((await db.query("select audience_mode from public.communication_messages where id=$1", [draft])).rows,
+      [{ audience_mode: "custom" }]);
+  });
+
   await db.exec("set role authenticated");
   await assert.rejects(inbox(reader,privateDraft), /permission denied/);
   await assert.rejects(db.query("select * from public.communication_messages"), /permission denied/);
@@ -177,8 +199,35 @@ test("draft validation deduplicates selections and rejects unsafe links", () => 
   data.append("employee",reader);
   data.append("employee",reader);
   assert.deepEqual(readDraft(data).audience_employees,[reader]);
+  data.set("recipient_mode","individual");
+  data.set("audience_all","on");
+  data.set("facility","lynnwood");
+  data.set("position","Coach");
+  const single = readDraft(data);
+  assert.equal(single.audience_all,false);
+  assert.deepEqual(single.audience_facilities,[]);
+  assert.deepEqual(single.audience_positions,[]);
+  assert.deepEqual(single.audience_employees,[reader]);
   data.set("url","javascript:alert(1)");
   assert.throws(() => readDraft(data), /valid HTTP/);
+});
+
+test("audience starts empty, resets on mode changes, and restores legacy or explicit saved modes", () => {
+  const pablo: AudienceEmployee = { id: owner, name: "Pablo Granados", position: "General Manager", facilities: ["lynnwood", "poulsbo"], has_login: true, email_opted_in: true };
+  const employee: AudienceEmployee = { id: reader, name: "Ana Employee", position: "Coach", facilities: ["lynnwood"], has_login: true, email_opted_in: false };
+  const active = [pablo, employee];
+  const initial = selectRecipientMode(recipientModeFor());
+  assert.deepEqual(resolveMessageAudience(active, initial), []);
+  const saved = { ...initial, audience_employees: [pablo.id] };
+  assert.deepEqual(resolveMessageAudience(active, saved), [pablo]);
+  const switched = selectRecipientMode("facility");
+  assert.deepEqual(resolveMessageAudience(active, switched), []);
+  assert.deepEqual(switched.audience_facilities, []);
+  const legacy = { ...saved, audience_mode: null, audience_facilities: ["lynnwood"] as ["lynnwood"] };
+  assert.equal(recipientModeFor(legacy), "custom");
+  const custom = selectRecipientMode("custom", { ...saved, audience_positions: ["General Manager"], audience_facilities: ["poulsbo"] });
+  assert.deepEqual(resolveMessageAudience(active, custom), [pablo]);
+  assert.equal(recipientModeFor({ ...saved, audience_mode: "custom" }), "custom");
 });
 
 test("Resend submits separately with a stable key and reports delivery only from a provider event", async () => {

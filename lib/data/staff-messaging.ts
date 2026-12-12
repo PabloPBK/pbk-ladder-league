@@ -6,17 +6,13 @@ export const staffEmailWorkerPath = "/api/staff-communications/email/process";
 export const messagePageSize = 30;
 
 export type MessagePriority = typeof communicationPriorities[number];
-export type DraftFields = {
+export type DraftFields = AudienceSelection & {
   subject: string;
   body: string;
   url: string | null;
   priority: MessagePriority;
   requires_acknowledgment: boolean;
   notify_by_email: boolean;
-  audience_all: boolean;
-  audience_facilities: StaffFacility[];
-  audience_positions: string[];
-  audience_employees: string[];
 };
 
 export type StaffMessage = DraftFields & {
@@ -53,6 +49,62 @@ export type AudienceEmployee = {
   has_login: boolean;
   email_opted_in: boolean;
 };
+
+export const recipientModes = [
+  { id: "individual", label: "Individual employees" },
+  { id: "all", label: "All active employees" },
+  { id: "facility", label: "By facility" },
+  { id: "position", label: "By job position" },
+  { id: "custom", label: "Custom combination" },
+] as const;
+
+export type RecipientMode = typeof recipientModes[number]["id"];
+export type AudienceFilters = {
+  audience_all: boolean;
+  audience_facilities: StaffFacility[];
+  audience_positions: string[];
+  audience_employees: string[];
+};
+export type AudienceSelection = AudienceFilters & { audience_mode: RecipientMode | null };
+
+export function isRecipientMode(value: unknown): value is RecipientMode {
+  return recipientModes.some(mode => mode.id === value);
+}
+
+export function recipientModeFor(selection?: AudienceSelection): RecipientMode {
+  if (!selection) return "individual";
+  if (selection.audience_mode) return selection.audience_mode;
+  if (selection.audience_all) return "all";
+  const hasFacilities = selection.audience_facilities.length > 0;
+  const hasPositions = selection.audience_positions.length > 0;
+  const hasEmployees = selection.audience_employees.length > 0;
+  if ([hasFacilities, hasPositions, hasEmployees].filter(Boolean).length > 1) return "custom";
+  if (hasFacilities) return "facility";
+  return hasPositions ? "position" : "individual";
+}
+
+export function selectRecipientMode(mode: RecipientMode, filters?: AudienceFilters): AudienceFilters & { audience_mode: RecipientMode } {
+  return {
+    audience_mode: mode,
+    audience_all: mode === "all",
+    audience_facilities: mode === "facility" || mode === "custom" ? filters?.audience_facilities ?? [] : [],
+    audience_positions: mode === "position" || mode === "custom" ? filters?.audience_positions ?? [] : [],
+    audience_employees: mode === "individual" || mode === "custom" ? filters?.audience_employees ?? [] : [],
+  };
+}
+
+export function resolveMessageAudience(audience: AudienceEmployee[], filters: AudienceFilters) {
+  const matches = new Map<string, AudienceEmployee>();
+  // The audience RPC supplies eligible employees. Sending recomputes this union in the database.
+  for (const employee of audience) {
+    if (filters.audience_all ||
+        employee.facilities.some(facility => filters.audience_facilities.includes(facility)) ||
+        filters.audience_positions.includes(employee.position) || filters.audience_employees.includes(employee.id)) {
+      matches.set(employee.id, employee);
+    }
+  }
+  return [...matches.values()];
+}
 
 export type SubmissionStatus = "pending" | "processing" | "submitted" | "failed" | "unconfirmed" | "skipped";
 export type DeliveryStatus = "delivered" | "delivery_delayed" | "bounced" | "complained" | "suppressed" | "failed";
@@ -91,12 +143,14 @@ export function readDraft(form: FormData): DraftFields {
   const facilities = [...new Set(form.getAll("facility"))];
   const positions = [...new Set(form.getAll("position"))];
   const employees = [...new Set(form.getAll("employee"))];
+  const mode = form.get("recipient_mode");
   const rawUrl = form.get("url");
   if (!subject || subject.length > 180 || [...subject].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
       !body || body.length > 20_000 ||
       !communicationPriorities.some(value => value === priority) || !facilities.every(isStaffFacility) ||
       !positions.every(value => typeof value === "string" && value.length > 0 && value.length <= 150) ||
-      !employees.every(isEmployeeId) || (typeof rawUrl === "string" && rawUrl.length > 2048)) {
+      !employees.every(isEmployeeId) || (mode !== null && !isRecipientMode(mode)) ||
+      (typeof rawUrl === "string" && rawUrl.length > 2048)) {
     throw new Error("Enter a subject and message, then check the priority, link, and audience.");
   }
   let url;
@@ -106,14 +160,18 @@ export function readDraft(form: FormData): DraftFields {
   } catch {
     throw new Error("Enter a valid HTTP or HTTPS link.");
   }
-  return {
-    subject, body, url, priority: priority as MessagePriority,
-    requires_acknowledgment: form.get("requires_acknowledgment") === "on",
-    notify_by_email: form.get("notify_by_email") === "on",
+  const legacySelection = {
+    audience_mode: null,
     audience_all: form.get("audience_all") === "on",
     audience_facilities: facilities,
     audience_positions: positions as string[],
     audience_employees: employees,
+  };
+  return {
+    ...selectRecipientMode(mode ?? recipientModeFor(legacySelection), legacySelection),
+    subject, body, url, priority: priority as MessagePriority,
+    requires_acknowledgment: form.get("requires_acknowledgment") === "on",
+    notify_by_email: form.get("notify_by_email") === "on",
   };
 }
 

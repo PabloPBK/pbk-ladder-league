@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
-import { messagePageSize, newStaffMessageUrl, staffMessageUrl } from "@/lib/data/staff-messaging";
+import { messagePageSize, newStaffMessageUrl, resolveMessageAudience, staffMessageUrl } from "@/lib/data/staff-messaging";
 import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { loadCommunicationsDirectory } from "@/lib/server/communications-directory";
 import { requireStaffUser } from "@/lib/server/require-auth";
@@ -60,11 +60,12 @@ async function StaffMessagingContent({ actor, tab, params, page, canManage }: {
     const previewId = isEmployeeId(params.preview) ? params.preview : null;
     const editId = isEmployeeId(params.edit) ? params.edit : null;
     if (previewId) {
-      const [draft, recipients] = await Promise.all([readManagedMessage(previewId, "draft", author), readStaffAudience(actor, previewId)]);
-      return draft ? <DraftPreview draft={draft} recipients={recipients} emailAvailable={emailAvailable} /> : <Unavailable>This draft is unavailable.</Unavailable>;
+      const [draft, audience] = await Promise.all([readManagedMessage(previewId, "draft", author), readStaffAudience(actor)]);
+      return draft ? <DraftPreview draft={draft} recipients={resolveMessageAudience(audience, draft)} emailAvailable={emailAvailable} />
+        : <Unavailable>This draft is unavailable.</Unavailable>;
     }
     if (editId || params.edit === "new") {
-      const [draft, audience] = await Promise.all([editId ? readManagedMessage(editId, "draft", author) : Promise.resolve(null), readStaffAudience(actor, null)]);
+      const [draft, audience] = await Promise.all([editId ? readManagedMessage(editId, "draft", author) : Promise.resolve(null), readStaffAudience(actor)]);
       return editId && !draft ? <Unavailable>This draft is unavailable.</Unavailable>
         : <DraftEditor draft={draft ?? undefined} audience={audience} emailAvailable={emailAvailable} />;
     }

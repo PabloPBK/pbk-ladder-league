@@ -77,6 +77,7 @@ export async function sendMessageDraft(_previous: MessageActionResult, form: For
   if (!isEmployeeId(target) || !isEmployeeId(revision) || !ids.length || !ids.every(isEmployeeId)) {
     return { error: "Preview the draft and choose at least one recipient." };
   }
+  if (form.get("confirm_recipients") !== "on") return { error: "Confirm the recipient list before sending." };
   const { error } = await supabaseAdmin.rpc("send_staff_communication", {
     actor: actor.id, target, expected_revision: revision, preview_ids: ids, email_available: staffEmailAvailable(),
   });
