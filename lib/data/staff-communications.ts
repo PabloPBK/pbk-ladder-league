@@ -48,3 +48,25 @@ export type CommunicationRecipient = {
   read_at: string | null;
   acknowledged_at: string | null;
 };
+
+export type EmployeeAccountOption = { id: string; label: string };
+export type EmployeeActionResult = { error?: string; message?: string };
+export const communicationsPath = "/admin/staff-communications";
+
+export function isEmployeeId(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+export function readEmployeeProfile(form: FormData) {
+  const rawName = form.get("display_name");
+  const rawPosition = form.get("position");
+  const display_name = typeof rawName === "string" ? rawName.trim() : "";
+  const position = typeof rawPosition === "string" ? rawPosition.trim() : "";
+  const preferred_email = normalizePreferredEmail(form.get("preferred_email"));
+  const selected = new Set(form.getAll("facilities"));
+  const facilities = communicationFacilities.filter(facility => selected.has(facility));
+  if (!display_name || display_name.length > 150 || !preferred_email || typeof rawPosition !== "string" ||
+      position.length > 150 || !facilities.length || facilities.length !== selected.size) return null;
+  return { display_name, preferred_email, facilities, position, active: form.get("active") === "on",
+    email_notifications: form.get("email_notifications") === "on" };
+}

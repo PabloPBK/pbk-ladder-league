@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { communicationsPath } from "@/lib/data/staff-communications";
 import { isCircuitTvPath } from "@/lib/data/tv-assignment";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
@@ -161,9 +162,11 @@ export async function proxy(request: NextRequest) {
         return next;
       }
       if (ratingOnly && !ratingPath && pathname !== "/login") return deny(403);
+      const isDirectoryAction = pathname === communicationsPath && request.method === "POST";
+      if (isDirectoryAction && (!context.staff || !context.owner)) return deny(403);
       const isAdministration = pathname === "/admin/programs/administration" || pathname === "/admin/staff-management";
       if (!isLanding && !canUseStaffRoute(context, staffRouteRule(pathname, request.method)) &&
-          !(context.staff && (probe || utility || isAdministration))) return deny(403);
+          !(context.staff && (probe || utility || isAdministration || isDirectoryAction))) return deny(403);
       if (enforceFacilities && !isLanding && !probe && !isAdministration &&
           pathname !== "/api/staff-management/session" && pathname !== "/api/staff-management/access" &&
           !(ratingOnly && ratingPath) && !canUseFacilityWorkspace(context, pathname)) return deny(403);
