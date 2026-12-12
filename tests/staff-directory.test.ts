@@ -26,3 +26,14 @@ test("staff directory keeps existing grants separate and excludes non-staff acco
   assert.equal(directory.find(({ id }) => id === "invite")?.status, "Invited");
   assert.equal(directory.find(({ id }) => id === "missing")?.status, "Account unavailable");
 });
+
+test("saved staff profile takes precedence over the account's old display name", () => {
+  const [entry] = buildStaffDirectory(accounts, [{
+    user_id: "owner", created_at, first_name: "Ana María", last_name: "Del Rio", job_position: "Club Lead",
+  }], new Set(), new Set(), "owner", Date.parse(created_at));
+  assert.equal(entry.name, "Ana María Del Rio");
+  assert.equal(entry.firstName, "Ana María");
+  assert.equal(entry.lastName, "Del Rio");
+  assert.equal(entry.position, "Club Lead");
+  assert.equal(entry.email, "owner@example.test");
+});

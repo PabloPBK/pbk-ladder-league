@@ -1,6 +1,9 @@
 export type StaffDirectoryEntry = {
   id: string;
   name: string;
+  firstName: string;
+  lastName: string;
+  position: string | null;
   email: string;
   status: "Active" | "Invited" | "Unconfirmed" | "Suspended" | "Account unavailable";
   role: "Owner / Super Admin" | "Existing staff" | "Front Desk Staff";
@@ -9,6 +12,19 @@ export type StaffDirectoryEntry = {
   createdAt: string | null;
   lastSignInAt: string | null;
 };
+
+type StaffMember = {
+  user_id: string;
+  created_at: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  job_position?: string | null;
+};
+
+export function splitStaffName(name: string): [string, string] {
+  const parts = name.trim().split(/\s+/);
+  return parts.length > 1 ? [parts.slice(0, -1).join(" "), parts[parts.length - 1]] : [parts[0], ""];
+}
 
 type Account = {
   id: string;
@@ -24,7 +40,7 @@ type Account = {
 
 export function buildStaffDirectory(
   accounts: Account[],
-  staff: { user_id: string; created_at: string }[],
+  staff: StaffMember[],
   facilityAdmins: ReadonlySet<string>,
   revenueAdmins: ReadonlySet<string>,
   ownerId: string,
@@ -32,12 +48,14 @@ export function buildStaffDirectory(
   suspendedIds: ReadonlySet<string> = new Set(),
 ): StaffDirectoryEntry[] {
   const accountById = new Map(accounts.map((account) => [account.id, account]));
-  return staff.map(({ user_id, created_at }): StaffDirectoryEntry => {
+  return staff.map(({ user_id, created_at, first_name, last_name, job_position }): StaffDirectoryEntry => {
     const account = accountById.get(user_id);
     const owner = user_id === ownerId;
     const frontDesk = account?.app_metadata.operations_role === "front_desk";
-    const name = [account?.user_metadata.full_name, account?.user_metadata.name]
+    const legacyName = [account?.user_metadata.full_name, account?.user_metadata.name]
       .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+    const [firstName, lastName] = first_name != null
+      ? [first_name, last_name ?? ""] : splitStaffName(legacyName ?? "");
     let status: StaffDirectoryEntry["status"] = "Account unavailable";
     if (account) {
       if (account.banned_until && Date.parse(account.banned_until) > now) status = "Suspended";
@@ -50,7 +68,10 @@ export function buildStaffDirectory(
     if (revenueAdmins.has(user_id)) permissions.push("League Revenue admin grant");
     return {
       id: user_id,
-      name: name?.trim() ?? "",
+      name: [firstName, lastName].filter(Boolean).join(" "),
+      firstName,
+      lastName,
+      position: job_position ?? null,
       email: account?.email ?? "",
       status,
       role: owner ? "Owner / Super Admin" : frontDesk ? "Front Desk Staff" : "Existing staff",

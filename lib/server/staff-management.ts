@@ -16,7 +16,7 @@ export async function requireStaffManagementOwner() {
 export async function listStaffDirectory() {
   const owner = await requireStaffManagementOwner();
   const [staff, facilityAdmins, revenueAdmins] = await Promise.all([
-    supabaseAdmin.from("staff_users").select("user_id, created_at").order("user_id"),
+    supabaseAdmin.from("staff_users").select("*").order("user_id"),
     supabaseAdmin.from("facility_operations_admins").select("user_id"),
     supabaseAdmin.from("league_revenue_admins").select("user_id"),
   ]);

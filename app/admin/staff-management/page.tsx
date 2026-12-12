@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { AccountActions } from "./AccountActions";
 import Link from "next/link";
 import { assignedStaffRoles, type StaffRoleProfile, type StaffRoleTemplate } from "@/lib/data/staff-module-access";
+import { splitStaffName } from "@/lib/data/staff-directory";
 import { RoleEditor } from "./RoleEditor";
 import { StaffDirectory } from "./StaffDirectory";
 
@@ -26,6 +27,21 @@ export default async function StaffManagementPage() {
   }
 
   const accountActionsEnabled = staffLifecycleEnabled();
+  if (accountActionsEnabled) {
+    const linkedProfiles = await supabaseAdmin.from("communication_employees")
+      .select("staff_user_id,display_name,position").not("staff_user_id", "is", null);
+    if (linkedProfiles.error && linkedProfiles.error.code !== "PGRST205" && linkedProfiles.error.code !== "42P01") {
+      throw linkedProfiles.error;
+    }
+    const linkedById = new Map(linkedProfiles.data?.map(profile => [profile.staff_user_id, profile]));
+    entries = entries.map(entry => {
+      const linked = linkedById.get(entry.id);
+      if (!linked) return entry;
+      const [firstName, lastName] = entry.name === linked.display_name
+        ? [entry.firstName, entry.lastName] : splitStaffName(linked.display_name);
+      return { ...entry, name: linked.display_name, firstName, lastName, position: linked.position };
+    });
+  }
   const locations = staffFacilitiesEnabled()
     ? await supabaseAdmin.from("staff_facility_assignments").select("user_id,facility_code")
       .overrideTypes<Array<{ user_id: string; facility_code: StaffFacility }>, { merge: false }>()
@@ -77,7 +93,8 @@ export default async function StaffManagementPage() {
             <RoleEditor entries={entries} profiles={profiles} templates={templates} facilityAssignments={facilityAssignments} poulsboRating={poulsboRatingEnabled()} />
           </>
         )}
-        <StaffDirectory entries={entries} roleLabels={accountActionsEnabled ? roleLabels : undefined} />
+        <StaffDirectory entries={entries} roleLabels={accountActionsEnabled ? roleLabels : undefined}
+          profiles={profiles} facilityAssignments={facilityAssignments} canEdit={accountActionsEnabled} />
         {audit && (
           <section className="rounded-2xl border border-pbk-line bg-pbk-panel p-5" aria-labelledby="audit">
             <h2 id="audit" className="text-xl font-bold">Recent Account Activity</h2>

@@ -156,6 +156,49 @@ test("facility assignments restrict both tournament reads and writes in the data
   await asUser(newEmployee);
   assert.deepEqual(await visible(), []);
   await db.exec("reset role");
+  await t.test("editing a staff member updates the linked profile and access atomically", async () => {
+    await db.exec(`
+      create table public.communication_employees (
+        staff_user_id uuid unique references auth.users(id), display_name text not null,
+        position text not null, preferred_email text not null, facilities text[] not null
+      );
+      insert into public.communication_employees values
+        ('${employee}','Previous Name','Coach','communications@example.invalid',ARRAY['lynnwood']);
+    `);
+    await db.exec(await readFile(new URL("../supabase/migrations/20261212174905_edit_staff_member.sql", import.meta.url), "utf8"));
+    const edit = (actor: string, target: string, expectedRevision: string | null, previous: string[]) => db.query(
+      "select public.edit_staff_member($1,$2,'Ana María','Rivera','Club Lead','coach',$3,ARRAY['lynnwood','poulsbo'],$4)",
+      [actor, target, expectedRevision, previous],
+    );
+    const current = (await db.query<{ revision: string }>(
+      "select revision from public.staff_module_profiles where user_id=$1", [employee],
+    )).rows[0].revision;
+    await asUser(owner);
+    await assert.rejects(edit(owner, employee, current, []), /permission denied/);
+    await db.exec("reset role; set role service_role");
+    await assert.rejects(edit(employee, employee, current, []), /Staff lifecycle owner required/);
+    await assert.rejects(edit(owner, owner, null, []), /Owner access is protected/);
+    await assert.rejects(edit(owner, employee, current, ["lynnwood"]), /Facility access changed/);
+    await db.exec("reset role");
+    assert.deepEqual((await db.query("select first_name from public.staff_users where user_id=$1", [employee])).rows, [{ first_name: null }]);
+    assert.deepEqual((await db.query("select display_name from public.communication_employees")).rows, [{ display_name: "Previous Name" }]);
+    assert.deepEqual((await db.query("select revision from public.staff_module_profiles where user_id=$1", [employee])).rows, [{ revision: current }]);
+
+    await db.exec("set role service_role");
+    await edit(owner, employee, current, []);
+    await db.exec("reset role");
+    assert.deepEqual((await db.query("select first_name,last_name,job_position from public.staff_users where user_id=$1", [employee])).rows,
+      [{ first_name: "Ana María", last_name: "Rivera", job_position: "Club Lead" }]);
+    assert.deepEqual((await db.query("select display_name,position,preferred_email,facilities from public.communication_employees")).rows,
+      [{ display_name: "Ana María Rivera", position: "Club Lead", preferred_email: "communications@example.invalid", facilities: ["lynnwood"] }]);
+    assert.deepEqual((await db.query("select email from auth.users where id=$1", [employee])).rows, [{ email: "employee@example.invalid" }]);
+    assert.deepEqual((await db.query("select role,overrides from public.staff_module_profiles where user_id=$1", [employee])).rows,
+      [{ role: "coach", overrides: { club_rating: "operate" } }]);
+    assert.deepEqual(await savedFacilities(), both);
+    await asUser(employee);
+    assert.deepEqual((await context()).facilities, ["lynnwood", "poulsbo"]);
+    await db.exec("reset role");
+  });
   await db.query("insert into public.staff_account_suspensions(user_id,suspended_by) values ($1,$2)", [employee,owner]);
   await asUser(employee);
   assert.deepEqual(await visible(), []);
