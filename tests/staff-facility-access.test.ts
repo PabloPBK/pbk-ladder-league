@@ -165,7 +165,7 @@ test("facility assignments restrict both tournament reads and writes in the data
       insert into public.communication_employees values
         ('${employee}','Previous Name','Coach','communications@example.invalid',ARRAY['lynnwood']);
     `);
-    await db.exec(await readFile(new URL("../supabase/migrations/20261212174905_edit_staff_member.sql", import.meta.url), "utf8"));
+    await db.exec(await readFile(new URL("../supabase/migrations/20261212175409_edit_staff_member.sql", import.meta.url), "utf8"));
     const edit = (actor: string, target: string, expectedRevision: string | null, previous: string[]) => db.query(
       "select public.edit_staff_member($1,$2,'Ana María','Rivera','Club Lead','coach',$3,ARRAY['lynnwood','poulsbo'],$4)",
       [actor, target, expectedRevision, previous],
