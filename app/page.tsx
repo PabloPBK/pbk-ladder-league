@@ -25,6 +25,13 @@ const departments: Department[] = [
     href: "/leagues",
   },
   {
+    title: "Staff Communications",
+    description: "Staff messages, employee directory and acknowledgments.",
+    icon: "mail",
+    href: "/admin/staff-communications",
+    color: "border-cyan-500/40",
+  },
+  {
     title: "Facility Operations",
     description: "Court scheduling and facility tools.",
     icon: "calendar",
