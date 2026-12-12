@@ -3,8 +3,20 @@ import "server-only";
 import { isFrontDesk } from "@/lib/data/operations-role";
 import { type CommunicationEmployee } from "@/lib/data/staff-communications";
 import { readStaffAccessContext, requireStaffUser } from "@/lib/server/require-auth";
-import { listStaffDirectory } from "@/lib/server/staff-management";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+
+type StaffAccountStatus = {
+  id: string;
+  name: string | null;
+  email: string | null;
+  status: "confirmed" | "invited";
+  review: string[];
+};
+
+async function staffAccountStatus(actor: string, target?: string) {
+  const { data, error } = await supabaseAdmin.rpc("staff_communications_account_status", { actor, target: target ?? null });
+  return { data: data as StaffAccountStatus[] | null, error };
+}
 
 export async function requireCommunicationsOwner() {
   const user = await requireStaffUser();
@@ -16,32 +28,31 @@ export async function requireCommunicationsOwner() {
 }
 
 export async function loadCommunicationsDirectory() {
-  await requireCommunicationsOwner();
+  const owner = await requireCommunicationsOwner();
   const [employees, staff] = await Promise.allSettled([
     supabaseAdmin.from("communication_employees")
       .select("id,staff_user_id,display_name,preferred_email,facilities,position,active,email_notifications")
       .order("display_name").order("id").overrideTypes<CommunicationEmployee[], { merge: false }>(),
-    listStaffDirectory(),
+    staffAccountStatus(owner.id),
   ]);
   if (employees.status === "rejected" || employees.value.error) throw new Error("COMMUNICATIONS_DIRECTORY_UNAVAILABLE");
+  const list = staff.status === "fulfilled" ? staff.value.data ?? [] : [];
+  const label = ({ name, email }: StaffAccountStatus) => name && email ? `${name} (${email})` : name ?? email ?? "Staff account";
   return {
     records: employees.value.data ?? [],
-    accounts: staff.status === "fulfilled" ? staff.value
-      .filter(account => account.email && account.status !== "Suspended" && account.status !== "Account unavailable")
-      .map(({ id, name, email }) => ({ id, label: name && name !== email ? `${name} (${email})` : email })) : [],
-    accountsUnavailable: staff.status === "rejected",
+    accounts: list.filter(account => account.status === "confirmed" && account.email)
+      .map(account => ({ id: account.id, label: label(account) })),
+    pendingInvitations: list.filter(account => account.status === "invited").map(account => ({
+      id: account.id, label: label(account),
+    })),
+    profileReviews: list.filter(account => account.status === "confirmed" && account.review.length)
+      .map(account => ({ id: account.id, label: label(account), review: account.review })),
+    accountsUnavailable: staff.status === "rejected" || !!staff.value.error,
   };
 }
 
-export async function isConnectableStaffAccount(id: string) {
-  const [staff, suspended, account] = await Promise.all([
-    supabaseAdmin.from("staff_users").select("user_id").eq("user_id", id).maybeSingle(),
-    supabaseAdmin.from("staff_account_suspensions").select("user_id").eq("user_id", id).maybeSingle(),
-    supabaseAdmin.auth.admin.getUserById(id),
-  ]);
-  if (staff.error || suspended.error || (account.error && account.error.status !== 404 &&
-      account.error.code !== "user_not_found")) throw new Error("STAFF_ACCOUNT_LOOKUP_FAILED");
-  const user = account.data?.user;
-  return !!(staff.data && !suspended.data && user?.email &&
-    !(user.banned_until && Date.parse(user.banned_until) > Date.now()));
+export async function isConnectableStaffAccount(ownerId: string, id: string) {
+  const { data, error } = await staffAccountStatus(ownerId, id);
+  if (error) throw new Error("STAFF_ACCOUNT_LOOKUP_FAILED");
+  return data?.some(account => account.status === "confirmed" && !!account.email) ?? false;
 }

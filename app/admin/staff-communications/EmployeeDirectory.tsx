@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { staffFacilities } from "@/lib/data/staff-facilities";
-import type { CommunicationEmployee, EmployeeAccountOption, EmployeeActionResult } from "@/lib/data/staff-communications";
+import type { CommunicationEmployee, EmployeeAccountOption, EmployeeAccountReview, EmployeeActionResult } from "@/lib/data/staff-communications";
 import { addEmployee, connectEmployeeAccount, editEmployee, setEmployeeActive } from "./employee-actions";
 
 const field = "min-h-11 w-full rounded-lg border border-pbk-line bg-pbk-background px-3 text-white";
@@ -68,9 +68,10 @@ function AccountSelect({ accounts, required = false }: { accounts: EmployeeAccou
   </label>;
 }
 
-export function EmployeeDirectory({ records, accounts, accountsUnavailable, invitationsEnabled }: {
+export function EmployeeDirectory({ records, accounts, accountsUnavailable, invitationsEnabled, pendingInvitations, profileReviews }: {
   records: CommunicationEmployee[]; accounts: EmployeeAccountOption[];
   accountsUnavailable: boolean; invitationsEnabled: boolean;
+  pendingInvitations: EmployeeAccountOption[]; profileReviews: EmployeeAccountReview[];
 }) {
   const [query, setQuery] = useState("");
   const [facility, setFacility] = useState("");
@@ -95,6 +96,27 @@ export function EmployeeDirectory({ records, accounts, accountsUnavailable, invi
       </div>
     </div>
     {accountsUnavailable && <p role="status" className="mt-3 text-sm text-amber-200">Existing staff logins are temporarily unavailable. Employee details can still be saved.</p>}
+    {!accountsUnavailable && <div className="mt-4 grid gap-3 md:grid-cols-2">
+      <section aria-labelledby="pending-staff-invitations" className="rounded-xl border border-pbk-line p-4">
+        <h3 id="pending-staff-invitations" className="font-semibold">Pending Staff Invitations</h3>
+        {pendingInvitations.length ? <ul className="mt-2 space-y-1 text-sm text-pbk-muted">
+          {pendingInvitations.map(account => <li className="break-words" key={account.id}>{account.label}</li>)}
+        </ul> : <p className="mt-2 text-sm text-pbk-muted">No invitations awaiting acceptance.</p>}
+      </section>
+      <section aria-labelledby="staff-profile-review" className="rounded-xl border border-pbk-line p-4">
+        <h3 id="staff-profile-review" className="font-semibold">Staff Profiles Needing Review</h3>
+        {profileReviews.length ? <>
+          <ul className="mt-2 space-y-2 text-sm">
+            {profileReviews.map(account => <li className="break-words" key={account.id}>
+              <p>{account.label}</p><p className="text-pbk-muted">{account.review.join(" · ")}</p>
+            </li>)}
+          </ul>
+          <Link className="mt-3 inline-flex text-sm font-semibold text-pbk-blue-light hover:underline" href="/admin/staff-management">
+            Open Staff &amp; Access Management
+          </Link>
+        </> : <p className="mt-2 text-sm text-pbk-muted">No staff profiles need review.</p>}
+      </section>
+    </div>}
     {!invitationsEnabled && <p className="mt-3 text-sm text-pbk-muted">Staff invitations are unavailable.</p>}
     {panel?.kind === "add" && <div className="mt-4 rounded-xl border border-pbk-line p-4">
       <h3 className="mb-3 font-semibold">New employee</h3>

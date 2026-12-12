@@ -50,6 +50,7 @@ export type CommunicationRecipient = {
 };
 
 export type EmployeeAccountOption = { id: string; label: string };
+export type EmployeeAccountReview = EmployeeAccountOption & { review: string[] };
 export type EmployeeActionResult = { error?: string; message?: string };
 export const communicationsPath = "/admin/staff-communications";
 

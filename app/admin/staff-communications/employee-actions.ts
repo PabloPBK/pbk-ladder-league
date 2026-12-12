@@ -38,8 +38,8 @@ export async function addEmployee(_state: EmployeeActionResult, form: FormData):
     const profile = readEmployeeProfile(form);
     if (!profile) return { error: "Enter a valid name and preferred email, and choose at least one facility." };
     const account = form.get("staff_user_id") || null;
-    if (account !== null && (!isEmployeeId(account) || !await isConnectableStaffAccount(account))) {
-      return { error: "Choose an existing authorized staff login." };
+    if (account !== null && (!isEmployeeId(account) || !await isConnectableStaffAccount(ownerId, account))) {
+      return { error: "Choose a confirmed individual staff login." };
     }
     const { error } = await supabaseAdmin.from("communication_employees")
       .insert({ ...profile, staff_user_id: account, created_by: ownerId });
@@ -71,13 +71,13 @@ export async function setEmployeeActive(_state: EmployeeActionResult, form: Form
 }
 
 export async function connectEmployeeAccount(_state: EmployeeActionResult, form: FormData): Promise<EmployeeActionResult> {
-  return save(async () => {
+  return save(async ownerId => {
     const id = form.get("id");
     const account = form.get("staff_user_id");
     const previous = form.get("current_staff_user_id") || null;
     if (!isEmployeeId(id) || (previous !== null && !isEmployeeId(previous)) ||
-        !isEmployeeId(account) || !await isConnectableStaffAccount(account)) {
-      return { error: "Choose an existing authorized staff login." };
+        !isEmployeeId(account) || !await isConnectableStaffAccount(ownerId, account)) {
+      return { error: "Choose a confirmed individual staff login." };
     }
     const update = supabaseAdmin.from("communication_employees").update({ staff_user_id: account }).eq("id", id);
     const { data, error } = await (previous === null ? update.is("staff_user_id", null) : update.eq("staff_user_id", previous))
