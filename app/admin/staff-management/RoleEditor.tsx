@@ -43,8 +43,12 @@ function EmployeePermissions({ entry, profile, templates }: {
               {label}
               <select name={id} className={selectClass} defaultValue={profile?.overrides[id] ?? ""}>
                 <option value="">Role default · {staffPermissionLevels.find(({ id: level }) => level === defaults[id])?.label}</option>
-                {staffPermissionLevels.map(({ id: level, label }) => <option key={level} value={level}>{label}</option>)}
+                {staffPermissionLevels.filter(({ id: level }) => id !== "communications" || level === "none" || level === "manage")
+                  .map(({ id: level, label }) => <option key={level} value={level}>{label}</option>)}
               </select>
+              {id === "communications" && <span className="font-normal text-pbk-muted">
+                Manage lets this staff member compose and send messages.
+              </span>}
             </label>
           ))}
         </fieldset>

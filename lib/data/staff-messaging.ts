@@ -123,3 +123,5 @@ export function staffMessageUrl(options: { tab?: string; message?: string; repor
   const query = params.toString();
   return "/admin/staff-communications" + (query ? "?" + query : "");
 }
+
+export const newStaffMessageUrl = staffMessageUrl({ tab: "drafts", edit: "new" });

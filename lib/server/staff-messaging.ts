@@ -9,6 +9,11 @@ import {
 
 const messageFields = "id,revision,subject,body,url,priority,requires_acknowledgment,notify_by_email,audience_all,audience_facilities,audience_positions,audience_employees,sender_name,status,updated_at,sent_at,archived_at";
 
+export async function readMessagingAccess(actor: string): Promise<"owner" | "sender" | null> {
+  const level = verify(await supabaseAdmin.rpc("staff_communication_sender_access", { actor }));
+  return level === "owner" || level === "sender" ? level : null;
+}
+
 export async function readStaffUnread(actor: string) {
   const result = await supabaseAdmin.rpc("staff_communication_unread", { actor });
   return verify(result) as StaffUnread;
@@ -24,19 +29,21 @@ export async function readStaffAudience(actor: string, target: string | null) {
   return (verify(result) ?? []) as AudienceEmployee[];
 }
 
-export async function listManagedMessages(kind: "drafts" | "sent" | "archived" | "acknowledgments", page: number) {
+export async function listManagedMessages(kind: "drafts" | "sent" | "archived" | "acknowledgments", page: number, author: string | null) {
   let query = supabaseAdmin.from("communication_messages")
     .select("id,subject,priority,requires_acknowledgment,updated_at,sent_at,archived_at")
     .eq("status", kind === "drafts" ? "draft" : "sent");
   query = kind === "archived" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (kind === "acknowledgments") query = query.eq("requires_acknowledgment", true);
+  if (author) query = query.eq("author_id", author);
   return verify(await query.order("updated_at", { ascending: false }).order("id")
     .range(page * messagePageSize, (page + 1) * messagePageSize - 1)) ?? [];
 }
 
-export async function readManagedMessage(target: string, status: StaffMessage["status"]) {
-  return verify(await supabaseAdmin.from("communication_messages").select(messageFields).eq("id", target)
-    .eq("status", status).maybeSingle()) as StaffMessage | null;
+export async function readManagedMessage(target: string, status: StaffMessage["status"], author: string | null) {
+  let query = supabaseAdmin.from("communication_messages").select(messageFields).eq("id", target).eq("status", status);
+  if (author) query = query.eq("author_id", author);
+  return verify(await query.maybeSingle()) as StaffMessage | null;
 }
 
 export async function readMessageReport(target: string) {

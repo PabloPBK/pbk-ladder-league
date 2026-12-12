@@ -28,7 +28,9 @@ export async function saveStaffModulePermissions(_previous: StaffActionResult, f
   for (const { id } of staffModules) {
     const value = form.get(id);
     if (value === null || value === "") continue;
-    if (!isStaffPermission(value)) return { error: "Choose a valid access level for every module." };
+    if (!isStaffPermission(value) || (id === "communications" && value !== "none" && value !== "manage")) {
+      return { error: "Choose a valid access level for every module." };
+    }
     overrides[id] = value;
   }
 

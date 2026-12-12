@@ -115,6 +115,58 @@ test("staff communications scopes messages, freezes the preview, and safely trac
   await db.exec("set role authenticated");
   await assert.rejects(inbox(reader,privateDraft), /permission denied/);
   await assert.rejects(db.query("select * from public.communication_messages"), /permission denied/);
+  await db.exec("reset role");
+
+  await t.test("an owner can delegate and revoke sending without sharing other authors' drafts", async () => {
+    await db.exec(`
+      create table public.staff_account_audit (
+        actor_id uuid, target_id uuid, target_email text, action text check (action in ('grant')),
+        previous_values jsonb, new_values jsonb
+      );
+    `);
+    for (const migration of ["20261208194057_staff_module_permissions.sql", "20261212222751_delegate_staff_communications_sending.sql"]) {
+      await db.exec(await readFile(new URL("../supabase/migrations/" + migration, import.meta.url), "utf8"));
+    }
+    const senderAccess = (actor: string) => db.query(
+      "select public.staff_communication_sender_access($1) as access", [actor],
+    ).then(result => result.rows[0]);
+    const savePermissions = (actor: string, target: string, overrides: string, expected: string | null) =>
+      db.query("select public.save_staff_module_profile($1,$2,'full_admin',$3,$4)", [actor,target,overrides,expected]);
+    const profileRevision = async (target: string) => (await db.query<{ revision: string }>(
+      "select revision from public.staff_module_profiles where user_id=$1", [target],
+    )).rows[0].revision;
+    const makeDraft = (id: string, author: string) => db.query(
+      "insert into public.communication_messages(id,revision,author_id,subject,body,priority,audience_employees) values ($1,$2,$3,'Delegation test','Draft body','normal',ARRAY[$4]::uuid[])",
+      [id,revision,author,secondEmployee],
+    );
+    const ownerDraft = "00000000-0000-4000-8000-000000000031";
+    const delegatedDraft = "00000000-0000-4000-8000-000000000032";
+    const unsentDraft = "00000000-0000-4000-8000-000000000033";
+
+    await savePermissions(owner, reader, "{}", null);
+    assert.deepEqual(await senderAccess(owner), { access: "owner" });
+    assert.deepEqual(await senderAccess(reader), { access: null });
+    await assert.rejects(savePermissions(reader, reader, '{"communications":"manage"}', await profileRevision(reader)), /owner required/);
+    await savePermissions(owner, reader, '{"communications":"manage"}', await profileRevision(reader));
+    await savePermissions(owner, shared, '{"communications":"manage"}', null);
+    assert.deepEqual(await senderAccess(reader), { access: "sender" });
+    assert.deepEqual(await senderAccess(shared), { access: null });
+    await makeDraft(ownerDraft,owner);
+    await makeDraft(delegatedDraft,reader);
+    await makeDraft(unsentDraft,reader);
+    assert.deepEqual(await audience(reader,ownerDraft), []);
+    await assert.rejects(send(reader,ownerDraft,[secondEmployee]), /Draft changed/);
+    assert.deepEqual(await send(reader,delegatedDraft,[secondEmployee],false), [{ count: 1 }]);
+    assert.deepEqual((await db.query("select author_id,sender_name from public.communication_messages where id=$1",[delegatedDraft])).rows,
+      [{ author_id: reader, sender_name: "Ana Employee" }]);
+    await assert.rejects(db.query("select public.remind_staff_communication($1,$2,false)",[reader,draft]), /owner required/);
+    await savePermissions(owner, reader, '{"communications":"none"}', await profileRevision(reader));
+    assert.deepEqual(await senderAccess(reader), { access: null });
+    await assert.rejects(send(reader,unsentDraft,[secondEmployee]), /sending permission required/);
+    await db.exec("set role authenticated");
+    await assert.rejects(senderAccess(owner), /permission denied/);
+    await db.exec("reset role");
+  });
 });
 
 test("draft validation deduplicates selections and rejects unsafe links", () => {

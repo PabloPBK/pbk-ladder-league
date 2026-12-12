@@ -1,24 +1,21 @@
 import Link from "next/link";
 import { communicationPriorities } from "@/lib/data/staff-communications";
 import { staffFacilities } from "@/lib/data/staff-facilities";
-import { staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
+import { newStaffMessageUrl, staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
 import { listManagedMessages } from "@/lib/server/staff-messaging";
 import { MessageBody, MessagePagination, PriorityLabel } from "./InboxWorkspace";
 import { MessagingForm } from "./MessagingForm";
 import { deleteMessageDraft, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
-export async function ManagedMessageList({ kind, page }: {
-  kind: "drafts" | "sent" | "archived" | "acknowledgments"; page: number;
+export async function ManagedMessageList({ kind, page, author }: {
+  kind: "drafts" | "sent" | "archived" | "acknowledgments"; page: number; author: string | null;
 }) {
-  const messages = await listManagedMessages(kind, page);
+  const messages = await listManagedMessages(kind, page, author);
   const tab = kind === "archived" ? "archive" : kind;
   const title = { drafts: "Drafts", sent: "Sent Messages", archived: "Archived Sent Messages", acknowledgments: "Acknowledgment Reports" }[kind];
   return <section className={panelClass} aria-label={title}>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="text-xl font-bold">{title}</h2>
-      {kind === "drafts" && <Link href={staffMessageUrl({ tab, edit: "new" })} className={submitClass}>Compose Message</Link>}
-    </div>
+    <h2 className="text-xl font-bold">{title}</h2>
     {messages.length ? <ul className="divide-y divide-pbk-line">
       {messages.map(message => <li key={message.id}>
         <Link prefetch={false} href={staffMessageUrl(kind === "drafts" ? { tab, edit: message.id, page }
@@ -29,9 +26,24 @@ export async function ManagedMessageList({ kind, page }: {
           <span className="text-xs text-pbk-muted">{formatTime(message.sent_at ?? message.updated_at)}</span>
         </Link>
       </li>)}
-    </ul> : <p className="text-sm text-pbk-muted">No messages here yet.</p>}
+    </ul> : <div className="space-y-3">
+      <p className="text-sm text-pbk-muted">No messages here yet.</p>
+      {page === 0 && (kind === "sent" || kind === "drafts") && <Link href={newStaffMessageUrl}
+        className={`${submitClass} inline-flex min-h-11 items-center`}>Create your first message</Link>}
+    </div>}
     <MessagePagination tab={tab} page={page} count={messages.length} />
   </section>;
+}
+
+export function SentMessage({ message }: { message: StaffMessage }) {
+  return <article className={panelClass} aria-labelledby="sent-message-summary">
+    <div className="flex flex-wrap items-center gap-2">
+      <h2 id="sent-message-summary" className="min-w-0 break-words text-xl font-bold">{message.subject}</h2>
+      <PriorityLabel priority={message.priority} />
+    </div>
+    <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}</p>
+    <MessageBody body={message.body} url={message.url} />
+  </article>;
 }
 
 export function DraftEditor({ draft, audience, emailAvailable }: {
@@ -46,32 +58,6 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
         <input type="hidden" name="target" value={draft.id} />
         <input type="hidden" name="revision" value={draft.revision} />
       </>}
-      <label className="grid gap-1 text-sm font-semibold">Subject
-        <input name="subject" defaultValue={draft?.subject} required maxLength={180} className={inputClass} />
-      </label>
-      <label className="grid gap-1 text-sm font-semibold">Message
-        <textarea name="body" defaultValue={draft?.body} required maxLength={20000} rows={6} className={inputClass} />
-      </label>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="grid gap-1 text-sm font-semibold">Link (optional)
-          <input name="url" type="url" defaultValue={draft?.url ?? ""} maxLength={2048} className={inputClass} />
-        </label>
-        <label className="grid gap-1 text-sm font-semibold">Priority
-          <select name="priority" defaultValue={draft?.priority ?? "normal"} className={inputClass}>
-            {communicationPriorities.map(priority => <option key={priority} value={priority}>{priority[0].toUpperCase() + priority.slice(1)}</option>)}
-          </select>
-        </label>
-      </div>
-      <div className="flex flex-wrap gap-4 text-sm">
-        <label className="flex items-center gap-2">
-          <input name="requires_acknowledgment" type="checkbox" defaultChecked={draft?.requires_acknowledgment} />Require acknowledgment
-        </label>
-        <label className="flex items-center gap-2">
-          <input name="notify_by_email" type="checkbox" defaultChecked={emailAvailable && draft?.notify_by_email}
-            disabled={!emailAvailable} />Notify by email
-        </label>
-      </div>
-      {!emailAvailable && <p className="text-sm text-pbk-muted">Email notifications are unavailable until application email is configured.</p>}
       <fieldset className="space-y-3 rounded-lg border border-pbk-line p-3 text-sm">
         <legend className="px-1 font-bold">Recipients</legend>
         <label className="flex items-center gap-2 font-semibold">
@@ -100,6 +86,33 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
           </label>) : <p className="text-pbk-muted">No employees available.</p>}
         </fieldset>
       </fieldset>
+      <label className="grid gap-1 text-sm font-semibold">Subject
+        <input name="subject" defaultValue={draft?.subject} required maxLength={180} className={inputClass} />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Message
+        <textarea name="body" defaultValue={draft?.body} required maxLength={20000} rows={6} className={inputClass} />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Link (optional)
+        <input name="url" type="url" defaultValue={draft?.url ?? ""} maxLength={2048} className={inputClass} />
+      </label>
+      <div className="flex flex-wrap gap-4 text-sm">
+        <label className="flex items-center gap-2">
+          <input name="requires_acknowledgment" type="checkbox" defaultChecked={draft?.requires_acknowledgment} />Require acknowledgment
+        </label>
+        <label className="flex items-center gap-2">
+          <input name="notify_by_email" type="checkbox" defaultChecked={emailAvailable && draft?.notify_by_email}
+            disabled={!emailAvailable} />Notify by email
+        </label>
+      </div>
+      {!emailAvailable && <p className="text-sm text-pbk-muted">Email notifications are unavailable until application email is configured.</p>}
+      <details className="text-sm">
+        <summary className="cursor-pointer font-semibold">Priority</summary>
+        <label className="mt-2 grid max-w-xs gap-1 font-semibold">Message priority
+          <select name="priority" defaultValue={draft?.priority ?? "normal"} className={inputClass}>
+            {communicationPriorities.map(priority => <option key={priority} value={priority}>{priority[0].toUpperCase() + priority.slice(1)}</option>)}
+          </select>
+        </label>
+      </details>
       <div className="flex flex-wrap gap-2">
         <button type="submit" name="intent" value="save" className={secondaryClass}>Save Draft</button>
         <button type="submit" name="intent" value="preview" className={submitClass}>Save and Preview</button>

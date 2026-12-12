@@ -7,6 +7,7 @@ import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communication
 import { readDraft, receiptOperations, staffMessageUrl, type MessageActionResult, type ReceiptOperation } from "@/lib/data/staff-messaging";
 import { requireCommunicationsOwner } from "@/lib/server/communications-directory";
 import { requireStaffUser } from "@/lib/server/require-auth";
+import { readMessagingAccess } from "@/lib/server/staff-messaging";
 import { refreshStaffEmailStatus, staffEmailAvailable } from "@/lib/server/staff-messaging-email";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -15,10 +16,21 @@ async function ownerId() {
   catch { return null; }
 }
 const ownerRequired = { error: "Owner access is required." };
+const senderRequired = { error: "Staff Communications sending permission is required." };
+
+async function authorizedSender() {
+  try {
+    const { id } = await requireStaffUser();
+    const access = await readMessagingAccess(id);
+    return access ? { id, owner: access === "owner" } : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function saveMessageDraft(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
-  const actor = await ownerId();
-  if (!actor) return ownerRequired;
+  const actor = await authorizedSender();
+  if (!actor) return senderRequired;
 
   let draft;
   try { draft = readDraft(form); }
@@ -28,10 +40,11 @@ export async function saveMessageDraft(_previous: MessageActionResult, form: For
   const revision = form.get("revision");
   const fields = { ...draft, revision: randomUUID(), updated_at: new Date().toISOString() };
   if (target && (!isEmployeeId(target) || !isEmployeeId(revision))) return { error: "This draft is unavailable." };
-  const query = target
+  let query = target
     ? supabaseAdmin.from("communication_messages").update(fields)
       .eq("id", target).eq("revision", revision).eq("status", "draft")
-    : supabaseAdmin.from("communication_messages").insert({ ...fields, author_id: actor });
+    : supabaseAdmin.from("communication_messages").insert({ ...fields, author_id: actor.id });
+  if (target && !actor.owner) query = query.eq("author_id", actor.id);
   const { data, error } = await query.select("id").maybeSingle();
   if (error) return { error: "Unable to save the draft." };
   if (!data) return { error: "This draft changed. Reload it before saving again." };
@@ -41,20 +54,23 @@ export async function saveMessageDraft(_previous: MessageActionResult, form: For
 }
 
 export async function deleteMessageDraft(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
-  if (!await ownerId()) return ownerRequired;
+  const actor = await authorizedSender();
+  if (!actor) return senderRequired;
   const target = form.get("target");
   const revision = form.get("revision");
   if (!isEmployeeId(target) || !isEmployeeId(revision)) return { error: "This draft is unavailable." };
-  const { data, error } = await supabaseAdmin.from("communication_messages").delete()
-    .eq("id", target).eq("revision", revision).eq("status", "draft").select("id").maybeSingle();
+  let query = supabaseAdmin.from("communication_messages").delete()
+    .eq("id", target).eq("revision", revision).eq("status", "draft");
+  if (!actor.owner) query = query.eq("author_id", actor.id);
+  const { data, error } = await query.select("id").maybeSingle();
   if (error || !data) return { error: "Unable to delete the draft. Reload it and try again." };
   revalidatePath(communicationsPath);
   redirect(staffMessageUrl({ tab: "drafts" }));
 }
 
 export async function sendMessageDraft(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
-  const actor = await ownerId();
-  if (!actor) return ownerRequired;
+  const actor = await authorizedSender();
+  if (!actor) return senderRequired;
   const target = form.get("target");
   const revision = form.get("revision");
   const ids = [...new Set(form.getAll("recipient"))];
@@ -62,8 +78,9 @@ export async function sendMessageDraft(_previous: MessageActionResult, form: For
     return { error: "Preview the draft and choose at least one recipient." };
   }
   const { error } = await supabaseAdmin.rpc("send_staff_communication", {
-    actor, target, expected_revision: revision, preview_ids: ids, email_available: staffEmailAvailable(),
+    actor: actor.id, target, expected_revision: revision, preview_ids: ids, email_available: staffEmailAvailable(),
   });
+  if (error?.code === "42501") return senderRequired;
   if (error?.code === "40001") return { error: "The draft or its recipients changed. Reload the preview before sending." };
   if (error?.code === "22023") return { error: "Email is unavailable. Turn off email notifications or try again once email is configured." };
   if (error) return { error: "Unable to confirm the send. Check Sent Messages before retrying." };

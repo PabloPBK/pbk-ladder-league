@@ -32,6 +32,10 @@ export const staffModules = [
     "label": "Event Publishing"
   },
   {
+    "id": "communications",
+    "label": "Staff Communications"
+  },
+  {
     "id": "revenue",
     "label": "League Revenue"
   }
