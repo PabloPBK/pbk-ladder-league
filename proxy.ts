@@ -14,12 +14,40 @@ import {
   OPERATIONS_HUB_ORIGIN, staffLoginLocation, staffLoginRedirectPath, staffLocationLoginPath,
 } from "@/lib/data/staff-login";
 
+const analyticsBase = process.env.NEXT_PUBLIC_VERCEL_OBSERVABILITY_BASEPATH;
+
+function getAnalyticsPaths() {
+  try {
+    const analytics = JSON.parse(process.env.NEXT_PUBLIC_VERCEL_OBSERVABILITY_CLIENT_CONFIG ?? "{}").analytics;
+    const base = analytics?.endpoint;
+    const paths = [
+      analytics?.scriptSrc, analytics?.viewEndpoint, analytics?.eventEndpoint, analytics?.sessionEndpoint,
+      ...(typeof base === "string" ? ["view", "event", "session"].map((route) => base + "/" + route) : []),
+    ];
+    return new Set(paths.filter((path): path is string =>
+      typeof path === "string" && /^\/(?!\/)[^?#]+\/(?:script\.js|view|event|session)$/.test(path)));
+  } catch {
+    return new Set<string>();
+  }
+}
+
+const analyticsPaths = getAnalyticsPaths();
+
+function isAnalyticsRequest(pathname: string) {
+  if (isStaffWorkspace(pathname) || pathname.startsWith("/api/")) return false;
+  return pathname.startsWith("/_vercel/insights/") ||
+    (analyticsBase && pathname.startsWith(analyticsBase.replace(/\/$/, "") + "/insights/")) ||
+    analyticsPaths.has(pathname);
+}
+
 export async function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  if (isAnalyticsRequest(pathname)) return NextResponse.next();
+
   const sandbox = staffSandboxEnabled();
   const enforceModules = staffLifecycleEnabled();
   const enforceFacilities = enforceModules && staffFacilitiesEnabled();
   const enablePoulsboRating = enforceFacilities && poulsboRatingEnabled();
-  const pathname = request.nextUrl.pathname;
   if (isCircuitTvPath(pathname)) return NextResponse.next();
   const loginLocation = pathname === "/login"
     ? staffLoginLocation(request.nextUrl.searchParams.get("location"))?.code
