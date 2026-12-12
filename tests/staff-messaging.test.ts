@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { readDraft } from "../lib/data/staff-messaging";
+import { ResendSubmissionError, retrieveStaffEmailStatus, submitStaffEmail } from "../lib/server/staff-messaging-resend";
+
+const owner = "00000000-0000-4000-8000-000000000001";
+const reader = "00000000-0000-4000-8000-000000000002";
+const coworker = "00000000-0000-4000-8000-000000000003";
+const shared = "00000000-0000-4000-8000-000000000004";
+const draft = "00000000-0000-4000-8000-000000000010";
+const privateDraft = "00000000-0000-4000-8000-000000000011";
+const revision = "00000000-0000-4000-8000-000000000020";
+
+test("staff communications scopes messages, freezes the preview, and safely tracks receipts, reminders and email jobs", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth;
+    create table auth.users (
+      id uuid primary key, email text, raw_app_meta_data jsonb default '{}', email_confirmed_at timestamptz,
+      invited_at timestamptz, banned_until timestamptz
+    );
+    create table public.staff_users (user_id uuid primary key, first_name text, last_name text, job_position text);
+    create table public.staff_lifecycle_owner (owner_id uuid primary key);
+    create table public.staff_account_suspensions (user_id uuid primary key);
+    create table public.staff_facility_assignments (user_id uuid, facility_code text);
+    create table public.communication_employees (
+      id uuid primary key default gen_random_uuid(), staff_user_id uuid unique references auth.users(id),
+      display_name text not null, preferred_email text unique not null, position text not null,
+      facilities text[] not null, active boolean not null, email_notifications boolean not null
+    );
+    insert into auth.users(id,email,email_confirmed_at) values
+      ('${owner}','owner@example.invalid',now()), ('${reader}','reader@example.invalid',now()),
+      ('${coworker}','coworker@example.invalid',now()), ('${shared}','shared@example.invalid',now());
+    insert into public.staff_users values
+      ('${owner}','Operations','Owner','Manager'), ('${reader}','Ana','Employee','Coach'),
+      ('${coworker}','Bo','Employee','Front Desk'), ('${shared}','Front Desk','Computer','Workstation');
+    insert into public.staff_lifecycle_owner values ('${owner}');
+    insert into public.staff_facility_assignments values
+      ('${owner}','poulsbo'), ('${reader}','lynnwood'), ('${coworker}','poulsbo'), ('${shared}','lynnwood');
+  `);
+  for (const migration of ["20261212184145_sync_staff_communications_directory.sql", "20261212202713_staff_communications_messaging.sql"]) {
+    await db.exec(await readFile(new URL("../supabase/migrations/" + migration, import.meta.url), "utf8"));
+  }
+  await db.query("update communication_employees set email_notifications=true,preferred_email='preferred@example.invalid' where staff_user_id=$1", [reader]);
+  const [employee, secondEmployee] = (await db.query<{ id: string }>(
+    "select id from communication_employees where staff_user_id in ($1,$2) order by staff_user_id", [reader,coworker],
+  )).rows.map(r => r.id);
+  await db.query(`insert into public.communication_messages(id,revision,author_id,subject,body,priority,requires_acknowledgment,
+    notify_by_email,audience_facilities,audience_positions,audience_employees)
+    values ($1,$2,$3,'Schedule update','New rotation starts Monday.','important',true,true,ARRAY['lynnwood'],ARRAY['Front Desk'],ARRAY[$4]::uuid[]),
+      ($5,$2,$3,'Private note','Only the selected employee may read this.','normal',false,false,'{}','{}',ARRAY[$4]::uuid[])`,
+    [draft,revision,owner,employee,privateDraft]);
+  const audience = (actor: string, id: string | null) => db.query<{ id: string; name: string }>(
+    "select id,name from public.staff_communication_audience($1,$2)", [actor,id],
+  ).then(result => result.rows);
+  const send = (actor: string, id: string, recipients: string[], emailAvailable = true) => db.query(
+    "select public.send_staff_communication($1,$2,$3,$4,$5) as count", [actor,id,revision,recipients,emailAvailable],
+  ).then(result => result.rows);
+  const inbox = (actor: string, id: string | null = null, archived = false) => db.query<{ subject: string; body: string | null }>(
+    "select subject,body from public.staff_communication_inbox($1,$2,$3,0)", [actor,archived,id],
+  ).then(result => result.rows);
+  const receipt = (actor: string, id: string, operation: string) => db.query(
+    "select public.update_staff_communication_receipt($1,$2,$3) as changed", [actor,id,operation],
+  ).then(result => result.rows);
+  const unread = (actor: string) => db.query("select public.staff_communication_unread($1) as result",[actor])
+    .then(result => result.rows);
+  const remind = () => db.query("select public.remind_staff_communication($1,$2,true) as count",[owner,draft])
+    .then(result => result.rows);
+
+  assert.deepEqual((await audience(owner,draft)).map(r => r.id), [employee,secondEmployee]);
+  assert.equal((await audience(owner,null)).some(r => r.name === "Front Desk Computer"), false);
+  await assert.rejects(audience(reader,draft), /owner required/);
+  await assert.rejects(send(reader,draft,[employee,secondEmployee]), /owner required/);
+  await assert.rejects(send(owner,draft,[employee]), /Recipients changed/);
+  await assert.rejects(send(owner,draft,[employee,secondEmployee],false), /Email is unavailable/);
+  assert.deepEqual(await inbox(reader), []);
+  assert.deepEqual((await db.query("select * from public.communication_message_recipients")).rows, []);
+  assert.deepEqual(await send(owner,draft,[employee,secondEmployee,employee]), [{ count: 2 }]);
+  await assert.rejects(send(owner,draft,[employee,secondEmployee]), /Draft changed/);
+  assert.deepEqual(await send(owner,privateDraft,[employee],false), [{ count: 1 }]);
+  assert.deepEqual(await inbox(coworker,privateDraft), []);
+  assert.deepEqual(await receipt(coworker,privateDraft,"acknowledge"), [{ changed: false }]);
+  assert.deepEqual(await inbox(owner,draft), []);
+  assert.deepEqual(await unread(shared), [{ result: { available: false, count: 0 } }]);
+  assert.deepEqual(await unread(reader), [{ result: { available: true, count: 2 } }]);
+  assert.deepEqual(await inbox(coworker), [{ subject: "Schedule update", body: null }]);
+  assert.deepEqual(await inbox(coworker,draft), [{ subject: "Schedule update", body: "New rotation starts Monday." }]);
+  assert.deepEqual(await receipt(reader,draft,"open"), [{ changed: true }]);
+  assert.deepEqual(await receipt(coworker,draft,"open"), [{ changed: true }]);
+  assert.deepEqual(await receipt(reader,draft,"acknowledge"), [{ changed: true }]);
+  assert.deepEqual(await receipt(reader,privateDraft,"acknowledge"), [{ changed: false }]);
+  assert.deepEqual(await unread(coworker), [{ result: { available: true, count: 0 } }]);
+
+  assert.deepEqual(await remind(), [{ count: 1 }]);
+  assert.deepEqual(await remind(), [{ count: 0 }]);
+  assert.deepEqual(await unread(coworker), [{ result: { available: true, count: 1 } }]);
+  assert.deepEqual(await receipt(coworker,draft,"archive"), [{ changed: true }]);
+  assert.deepEqual(await inbox(coworker), []);
+  assert.equal((await inbox(coworker,null,true)).length, 1);
+  assert.deepEqual(await receipt(coworker,draft,"restore"), [{ changed: true }]);
+
+  assert.deepEqual((await db.query(`select kind,recipient_email,submission_status,delivery_status
+    from public.communication_email_deliveries`)).rows,
+  [{ kind: "message", recipient_email: "preferred@example.invalid", submission_status: "pending", delivery_status: null }]);
+  const firstClaim = await db.query("select id,can_send,attempts from public.claim_staff_communication_emails(5)");
+  assert.equal(firstClaim.rows.length, 1);
+  assert.deepEqual((await db.query("select * from public.claim_staff_communication_emails(5)")).rows, []);
+  await db.query("update communication_email_deliveries set leased_until=now()-interval '5 minutes',first_attempt_at=now()-interval '24 hours'");
+  assert.deepEqual((await db.query("select * from public.claim_staff_communication_emails(5)")).rows, []);
+  assert.deepEqual((await db.query("select submission_status from public.communication_email_deliveries")).rows, [{ submission_status: "unconfirmed" }]);
+  await db.exec("set role authenticated");
+  await assert.rejects(inbox(reader,privateDraft), /permission denied/);
+  await assert.rejects(db.query("select * from public.communication_messages"), /permission denied/);
+});
+
+test("draft validation deduplicates selections and rejects unsafe links", () => {
+  const data = new FormData();
+  data.set("subject","A subject");
+  data.set("body","Message");
+  data.set("priority","urgent");
+  data.append("employee",reader);
+  data.append("employee",reader);
+  assert.deepEqual(readDraft(data).audience_employees,[reader]);
+  data.set("url","javascript:alert(1)");
+  assert.throws(() => readDraft(data), /valid HTTP/);
+});
+
+test("Resend submits separately with a stable key and reports delivery only from a provider event", async () => {
+  const input = { id: revision, recipient_email: "delivered@resend.dev", message_id: draft, subject: "Controlled test", kind: "message", requires_acknowledgment: true } as const;
+  const submissions: RequestInit[] = [];
+  const transport: typeof fetch = async (url, request) => {
+    assert.equal(url,"https://api.resend.com/emails");
+    submissions.push(request!);
+    return Response.json({ id: privateDraft });
+  };
+  assert.equal(await submitStaffEmail("fixture", input, transport), privateDraft);
+  assert.equal(await submitStaffEmail("fixture", input, transport), privateDraft);
+  assert.deepEqual(submissions[0]?.headers, submissions[1]?.headers);
+  const payload = JSON.parse(submissions[0]?.body as string);
+  assert.deepEqual(payload.to, ["delivered@resend.dev"]);
+  assert.match(payload.from, /noreply@mail\.pbknw\.com/);
+  assert.match(payload.text, /https:\/\/pbknw\.com\/admin\/staff-communications\?message=/);
+  const status = (last_event: string) => retrieveStaffEmailStatus("fixture",privateDraft,async () => Response.json({ last_event }));
+  assert.equal(await status("sent"), null);
+  assert.equal(await status("opened"), null);
+  assert.equal(await status("delivered"), "delivered");
+  assert.equal(await status("bounced"), "bounced");
+  await assert.rejects(submitStaffEmail("fixture", input, async () => Response.json({}, { status: 429 })),
+    (error: unknown) => error instanceof ResendSubmissionError && error.outcome === "retry");
+});

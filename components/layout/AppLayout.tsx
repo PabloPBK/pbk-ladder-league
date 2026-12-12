@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { Navigation } from "@/components/navigation/Navigation";
+import { StaffInboxNotice } from "@/components/navigation/StaffInboxNotice";
 import { WorkspaceBackLink, type WorkspaceBackLinkProps } from "./WorkspaceBackLink";
 
 type AppLayoutProps = {
@@ -13,6 +14,7 @@ type AppLayoutProps = {
   backLink?: WorkspaceBackLinkProps;
   children: ReactNode;
   showNavigation?: boolean;
+  showStaffInbox?: boolean;
 };
 
 function OperationsBrand() {
@@ -34,6 +36,7 @@ export function AppLayout({
   backLink,
   children,
   showNavigation = true,
+  showStaffInbox = false,
 }: AppLayoutProps) {
   if (!showNavigation) {
     return (
@@ -55,6 +58,7 @@ export function AppLayout({
             {headerAside}
           </div>
 
+          {showStaffInbox && <StaffInboxNotice showWhenRead />}
           {children}
         </section>
       </main>

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { communicationsPath } from "@/lib/data/staff-communications";
+import { staffUnreadPath } from "@/lib/data/staff-messaging";
 import { isCircuitTvPath } from "@/lib/data/tv-assignment";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
@@ -43,6 +44,7 @@ function isAnalyticsRequest(pathname: string) {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const personalCommunications = pathname === communicationsPath || (pathname === staffUnreadPath && request.method === "GET");
   if (isAnalyticsRequest(pathname)) return NextResponse.next();
 
   const sandbox = staffSandboxEnabled();
@@ -137,6 +139,7 @@ export async function proxy(request: NextRequest) {
       const context = data as StaffAccessContext | null;
       if (error || !context) return deny(403);
       if (context.suspended || (hub && !context.staff)) return deny(403);
+      if (personalCommunications && !context.staff) return deny(403);
       if (loginLocation) {
         if (!context.staff || (enforceFacilities && !context.owner && !context.facilities?.includes(loginLocation))) {
           return deny(403);
@@ -155,19 +158,17 @@ export async function proxy(request: NextRequest) {
       const isLanding = hub || pathname === "/login" || pathname === "/staff-access-check";
       const ratingOnly = enablePoulsboRating && isPoulsboRatingStaff(context);
       const ratingPath = isClubRatingWorkspace(pathname);
-      if (ratingOnly && (hub || pathname === "/login" || (protectedRoute && !ratingPath && !apiRoute))) {
+      if (ratingOnly && !personalCommunications && (hub || pathname === "/login" || (protectedRoute && !ratingPath && !apiRoute))) {
         const canOpenRating = canUseStaffRoute(context, { modules: ["club_rating"], level: "view" });
         const next = NextResponse.redirect(new URL(canOpenRating ? clubRatingWorkspacePath : "/staff-access-unavailable", request.url));
         response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
         return next;
       }
-      if (ratingOnly && !ratingPath && pathname !== "/login") return deny(403);
-      const isDirectoryAction = pathname === communicationsPath && request.method === "POST";
-      if (isDirectoryAction && (!context.staff || !context.owner)) return deny(403);
+      if (ratingOnly && !personalCommunications && !ratingPath && pathname !== "/login") return deny(403);
       const isAdministration = pathname === "/admin/programs/administration" || pathname === "/admin/staff-management";
       if (!isLanding && !canUseStaffRoute(context, staffRouteRule(pathname, request.method)) &&
-          !(context.staff && (probe || utility || isAdministration || isDirectoryAction))) return deny(403);
-      if (enforceFacilities && !isLanding && !probe && !isAdministration &&
+          !(context.staff && (probe || utility || isAdministration || personalCommunications))) return deny(403);
+      if (enforceFacilities && !isLanding && !probe && !isAdministration && !personalCommunications &&
           pathname !== "/api/staff-management/session" && pathname !== "/api/staff-management/access" &&
           !(ratingOnly && ratingPath) && !canUseFacilityWorkspace(context, pathname)) return deny(403);
     }
@@ -177,7 +178,7 @@ export async function proxy(request: NextRequest) {
     return new NextResponse(null, { status: 404 });
   }
 
-  if (sandbox && !isStaffSandboxPath(pathname, request.method) &&
+  if (sandbox && !personalCommunications && !isStaffSandboxPath(pathname, request.method) &&
       !(enablePoulsboRating && isClubRatingWorkspace(pathname) && pathname !== "/api/club-rating/email/process") &&
       !(enforceFacilities && isTournamentWorkspace(pathname)) && !(protectedRoute && !user)) {
     return new NextResponse("This route is unavailable in the staff sandbox.", { status: 404 });
@@ -199,7 +200,7 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  if (isFrontDesk(user) && !probe && !(enforceModules && utility)) {
+  if (isFrontDesk(user) && !personalCommunications && !probe && !(enforceModules && utility)) {
     if (pathname.startsWith("/api/") && !isFrontDeskApi(pathname, request.method)) {
       return NextResponse.json({ error: "This tool is outside your league workspace." }, { status: 403 });
     }

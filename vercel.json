@@ -1,3 +1,4 @@
+
 {
   "crons": [
     {
@@ -5,8 +6,8 @@
       "schedule": "*/15 * * * *"
     },
     {
-      "path": "/api/club-rating/email/process?scope=renewals",
-      "schedule": "*/15 * * * *"
+      "path": "/api/staff-communications/email/process",
+      "schedule": "7,22,37,52 * * * *"
     }
   ]
 }

@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
+import { useStaffUnread } from "@/components/auth/useStaffUnread";
 import { canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/lib/data/operations-navigation";
 import { rosterWorkspace } from "@/lib/data/league-directory";
 
@@ -181,6 +182,7 @@ export function Navigation() {
   const currentGroup = activeGroup(pathname);
   const frontDesk = useFrontDesk();
   const session = useOperationsStaffSession(frontDesk === false);
+  const unread = useStaffUnread();
 
   const [expanded, setExpanded] = useState<string[]>([currentGroup]);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -218,7 +220,7 @@ export function Navigation() {
   const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold";
 
   function renderGroups(viewport: "desktop" | "mobile") {
-    return (frontDesk === false ? groups : groups.filter(({ id }) => id === "league")).map((group) => {
+    return groups.filter(({ id }) => id === "communications" ? unread?.available : frontDesk === false || id === "league").map((group) => {
       if (group.id === "league") return (
         <Link key={group.id} href="/leagues" onClick={() => setMobileOpen(false)}
           aria-current={pathname === "/leagues" ? "page" : undefined}
@@ -236,6 +238,8 @@ export function Navigation() {
             className={`mb-1 flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-bold transition ${focusRing} ${selected ? currentLink : idleLink}`}>
             <NavIcon name={group.icon} />
             {group.label}
+            {group.id === "communications" && !!unread?.count && <span aria-label={`${unread.count} unread`}
+              className="ml-auto rounded-full bg-pbk-gold px-2 py-0.5 text-xs font-bold text-pbk-ink">{unread.count}</span>}
           </Link>
         );
       }

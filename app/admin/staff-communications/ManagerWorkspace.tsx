@@ -1,0 +1,233 @@
+import Link from "next/link";
+import { communicationPriorities } from "@/lib/data/staff-communications";
+import { staffFacilities } from "@/lib/data/staff-facilities";
+import { staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
+import { listManagedMessages } from "@/lib/server/staff-messaging";
+import { MessageBody, MessagePagination, PriorityLabel } from "./InboxWorkspace";
+import { MessagingForm } from "./MessagingForm";
+import { deleteMessageDraft, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
+import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
+
+export async function ManagedMessageList({ kind, page }: {
+  kind: "drafts" | "sent" | "archived" | "acknowledgments"; page: number;
+}) {
+  const messages = await listManagedMessages(kind, page);
+  const tab = kind === "archived" ? "archive" : kind;
+  const title = { drafts: "Drafts", sent: "Sent Messages", archived: "Archived Sent Messages", acknowledgments: "Acknowledgment Reports" }[kind];
+  return <section className={panelClass} aria-label={title}>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-xl font-bold">{title}</h2>
+      {kind === "drafts" && <Link href={staffMessageUrl({ tab, edit: "new" })} className={submitClass}>Compose Message</Link>}
+    </div>
+    {messages.length ? <ul className="divide-y divide-pbk-line">
+      {messages.map(message => <li key={message.id}>
+        <Link prefetch={false} href={staffMessageUrl(kind === "drafts" ? { tab, edit: message.id, page }
+          : kind === "archived" ? { tab, report: message.id, page } : { tab, message: message.id, page })}
+          className="flex flex-wrap items-center gap-2 py-3 hover:text-pbk-gold">
+          <span className="min-w-0 flex-1 break-words font-semibold">{message.subject}</span>
+          <PriorityLabel priority={message.priority} />
+          <span className="text-xs text-pbk-muted">{formatTime(message.sent_at ?? message.updated_at)}</span>
+        </Link>
+      </li>)}
+    </ul> : <p className="text-sm text-pbk-muted">No messages here yet.</p>}
+    <MessagePagination tab={tab} page={page} count={messages.length} />
+  </section>;
+}
+
+export function DraftEditor({ draft, audience, emailAvailable }: {
+  draft?: StaffMessage; audience: AudienceEmployee[]; emailAvailable: boolean;
+}) {
+  const positions = [...new Set([...audience.map(employee => employee.position), ...(draft?.audience_positions ?? [])])]
+    .filter(Boolean).sort((a, b) => a.localeCompare(b));
+  return <section className={panelClass} aria-label={draft ? "Edit Draft" : "Compose Message"}>
+    <h2 className="text-xl font-bold">{draft ? "Edit Draft" : "Compose Message"}</h2>
+    <MessagingForm key={draft?.revision ?? "new"} action={saveMessageDraft}>
+      {draft && <>
+        <input type="hidden" name="target" value={draft.id} />
+        <input type="hidden" name="revision" value={draft.revision} />
+      </>}
+      <label className="grid gap-1 text-sm font-semibold">Subject
+        <input name="subject" defaultValue={draft?.subject} required maxLength={180} className={inputClass} />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Message
+        <textarea name="body" defaultValue={draft?.body} required maxLength={20000} rows={6} className={inputClass} />
+      </label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1 text-sm font-semibold">Link (optional)
+          <input name="url" type="url" defaultValue={draft?.url ?? ""} maxLength={2048} className={inputClass} />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">Priority
+          <select name="priority" defaultValue={draft?.priority ?? "normal"} className={inputClass}>
+            {communicationPriorities.map(priority => <option key={priority} value={priority}>{priority[0].toUpperCase() + priority.slice(1)}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-4 text-sm">
+        <label className="flex items-center gap-2">
+          <input name="requires_acknowledgment" type="checkbox" defaultChecked={draft?.requires_acknowledgment} />Require acknowledgment
+        </label>
+        <label className="flex items-center gap-2">
+          <input name="notify_by_email" type="checkbox" defaultChecked={emailAvailable && draft?.notify_by_email}
+            disabled={!emailAvailable} />Notify by email
+        </label>
+      </div>
+      {!emailAvailable && <p className="text-sm text-pbk-muted">Email notifications are unavailable until application email is configured.</p>}
+      <fieldset className="space-y-3 rounded-lg border border-pbk-line p-3 text-sm">
+        <legend className="px-1 font-bold">Recipients</legend>
+        <label className="flex items-center gap-2 font-semibold">
+          <input name="audience_all" type="checkbox" defaultChecked={draft?.audience_all} />All active employees
+        </label>
+        <p className="text-pbk-muted">Select all employees or combine facilities, positions, and individuals. Each employee receives one copy.</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <fieldset className="space-y-2">
+            <legend className="mb-1 font-semibold">Facility</legend>
+            {staffFacilities.map(({ code, label }) => <label key={code} className="flex items-center gap-2">
+              <input name="facility" value={code} type="checkbox" defaultChecked={draft?.audience_facilities.includes(code)} />{label}
+            </label>)}
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="mb-1 font-semibold">Position</legend>
+            {positions.length ? positions.map(position => <label key={position} className="flex items-center gap-2">
+              <input name="position" value={position} type="checkbox" defaultChecked={draft?.audience_positions.includes(position)} />{position}
+            </label>) : <p className="text-pbk-muted">No positions available.</p>}
+          </fieldset>
+        </div>
+        <fieldset className="max-h-72 space-y-2 overflow-auto">
+          <legend className="mb-1 font-semibold">Individual employees</legend>
+          {audience.length ? audience.map(employee => <label key={employee.id} className="flex items-center gap-2">
+            <input name="employee" value={employee.id} type="checkbox" defaultChecked={draft?.audience_employees.includes(employee.id)} />
+            <span>{employee.name}{!employee.has_login && <small className="ml-2 text-pbk-muted">No connected staff login</small>}</span>
+          </label>) : <p className="text-pbk-muted">No employees available.</p>}
+        </fieldset>
+      </fieldset>
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" name="intent" value="save" className={secondaryClass}>Save Draft</button>
+        <button type="submit" name="intent" value="preview" className={submitClass}>Save and Preview</button>
+      </div>
+    </MessagingForm>
+    {draft && <MessagingForm action={deleteMessageDraft} confirm={`Delete the draft “${draft.subject}”?`}>
+      <input type="hidden" name="target" value={draft.id} />
+      <input type="hidden" name="revision" value={draft.revision} />
+      <button type="submit" className="rounded-lg border border-red-400/50 px-4 py-2 text-sm font-semibold text-red-300">Delete Draft</button>
+    </MessagingForm>}
+  </section>;
+}
+
+export function DraftPreview({ draft, recipients, emailAvailable }: {
+  draft: StaffMessage; recipients: AudienceEmployee[]; emailAvailable: boolean;
+}) {
+  const emails = recipients.filter(recipient => recipient.email_opted_in).length;
+  return <section className={panelClass} aria-label="Message Preview">
+    <h2 className="text-xl font-bold">Message Preview</h2>
+    <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
+    <MessageBody body={draft.body} url={draft.url} />
+    <p className="text-sm text-pbk-muted">
+      {draft.requires_acknowledgment ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "Inbox only"}
+    </p>
+    <div className="rounded-lg border border-pbk-line p-3">
+      <h3 className="font-semibold">{recipients.length} {recipients.length === 1 ? "recipient" : "recipients"}</h3>
+      <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm text-pbk-muted">
+        {recipients.map(recipient => <li key={recipient.id}>{recipient.name}{!recipient.has_login && " · No connected staff login"}</li>)}
+      </ul>
+    </div>
+    {draft.notify_by_email && !emailAvailable && <p className="text-sm text-red-300">Edit the draft to send without email until email is configured.</p>}
+    <div className="flex flex-wrap gap-3">
+      <Link href={staffMessageUrl({ tab: "drafts", edit: draft.id })} className={secondaryClass}>Back to Draft</Link>
+      <MessagingForm key={draft.revision} action={sendMessageDraft}>
+        <input type="hidden" name="target" value={draft.id} />
+        <input type="hidden" name="revision" value={draft.revision} />
+        {recipients.map(recipient => <input key={recipient.id} type="hidden" name="recipient" value={recipient.id} />)}
+        <button type="submit" className={submitClass} disabled={!recipients.length || (draft.notify_by_email && !emailAvailable)}>
+          Send to {recipients.length} {recipients.length === 1 ? "Recipient" : "Recipients"}
+        </button>
+      </MessagingForm>
+    </div>
+  </section>;
+}
+
+const submissionLabels = {
+  pending: "Queued", processing: "Submitting", submitted: "Submitted", failed: "Submission failed",
+  unconfirmed: "Submission unconfirmed", skipped: "Skipped",
+};
+const deliveryLabels = {
+  delivered: "Delivered", delivery_delayed: "Delivery delayed", bounced: "Bounced",
+  complained: "Complaint reported", suppressed: "Suppressed", failed: "Delivery failed",
+};
+
+function DeliveryDetail({ delivery }: { delivery: StaffEmailDelivery }) {
+  return <li>
+    <span>{delivery.kind === "reminder" ? "Reminder" : "Message"} · {submissionLabels[delivery.submission_status]}</span>
+    {delivery.delivery_status && <span> · {deliveryLabels[delivery.delivery_status]}</span>}
+    {delivery.submitted_at && <span className="block text-xs">Submitted {formatTime(delivery.submitted_at)}</span>}
+    {delivery.delivered_at && <span className="block text-xs">Delivery confirmed {formatTime(delivery.delivered_at)}</span>}
+    {delivery.last_error && <span className="block text-xs">{delivery.last_error}</span>}
+  </li>;
+}
+
+export function SentReport({ message, recipients, emailAvailable }: {
+  message: StaffMessage; recipients: StaffMessageRecipient[]; emailAvailable: boolean;
+}) {
+  const read = recipients.filter(recipient => recipient.read_at).length;
+  const acknowledged = recipients.filter(recipient => recipient.acknowledged_at).length;
+  const deliveries = recipients.flatMap(recipient => recipient.email);
+  const submitted = deliveries.filter(delivery => delivery.submission_status === "submitted").length;
+  const delivered = deliveries.filter(delivery => delivery.delivered_at).length;
+  const unconfirmed = deliveries.filter(delivery => delivery.submission_status === "unconfirmed").length;
+  const submissionFailures = deliveries.filter(delivery => delivery.submission_status === "failed").length;
+  const failures = deliveries.filter(delivery => delivery.delivery_status && ["bounced", "complained", "suppressed", "failed"].includes(delivery.delivery_status)).length;
+  const queued = deliveries.filter(delivery => delivery.submission_status === "pending" || delivery.submission_status === "processing").length;
+  return <article className={panelClass} aria-labelledby="sent-message-report">
+    <div className="flex flex-wrap items-center gap-2">
+      <h2 id="sent-message-report" className="min-w-0 break-words text-xl font-bold">{message.subject}</h2>
+      <PriorityLabel priority={message.priority} />
+    </div>
+    <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}</p>
+    <MessageBody body={message.body} url={message.url} />
+    <dl className="grid gap-3 rounded-lg border border-pbk-line p-3 text-sm sm:grid-cols-3">
+      <div><dt className="text-pbk-muted">Recipients</dt><dd className="font-semibold">{recipients.length}</dd></div>
+      <div><dt className="text-pbk-muted">Read / unread</dt><dd className="font-semibold">{read} / {recipients.length - read}</dd></div>
+      <div><dt className="text-pbk-muted">Acknowledged / pending</dt><dd className="font-semibold">{message.requires_acknowledgment ? `${acknowledged} / ${recipients.length - acknowledged}` : "Not required"}</dd></div>
+      <div><dt className="text-pbk-muted">Emails queued / submitted</dt><dd className="font-semibold">{queued} / {submitted}</dd></div>
+      <div><dt className="text-pbk-muted">Deliveries confirmed / delivery failures</dt><dd className="font-semibold">{delivered} / {failures}</dd></div>
+      <div><dt className="text-pbk-muted">Submission failures / unconfirmed</dt><dd className="font-semibold">{submissionFailures} / {unconfirmed}</dd></div>
+    </dl>
+    <div className="flex flex-wrap items-start gap-3">
+      {message.requires_acknowledgment && !message.archived_at && recipients.length > acknowledged && <MessagingForm action={remindMessageRecipients}>
+        <input type="hidden" name="target" value={message.id} />
+        {emailAvailable && message.notify_by_email && <label className="flex items-center gap-2 text-sm">
+          <input name="reminder_email" type="checkbox" />Also email opted-in recipients
+        </label>}
+        <button type="submit" className={submitClass}>Remind Pending Recipients</button>
+      </MessagingForm>}
+      {emailAvailable && submitted > delivered + failures && <MessagingForm action={updateProviderStatuses}>
+        <input type="hidden" name="target" value={message.id} />
+        <button type="submit" className={secondaryClass}>Refresh Email Statuses</button>
+      </MessagingForm>}
+      <MessagingForm action={updateSentArchive}>
+        <input type="hidden" name="target" value={message.id} />
+        <input type="hidden" name="archive" value={message.archived_at ? "restore" : "archive"} />
+        <button type="submit" className={secondaryClass}>{message.archived_at ? "Restore Sent Message" : "Archive Sent Message"}</button>
+      </MessagingForm>
+    </div>
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">Recipient status and timestamps</caption>
+        <thead className="text-pbk-muted"><tr>
+          {["Employee", "Read", "Acknowledged", "Reminded", "Inbox archive", "Email"].map(label => <th key={label} scope="col" className="p-2">{label}</th>)}
+        </tr></thead>
+        <tbody className="divide-y divide-pbk-line">
+          {recipients.map(recipient => <tr key={recipient.employee_id} className="align-top">
+            <th scope="row" className="p-2 font-semibold">{recipient.employee_name}</th>
+            <td className="p-2">{recipient.read_at ? formatTime(recipient.read_at) : "Unread"}</td>
+            <td className="p-2">{message.requires_acknowledgment ? (recipient.acknowledged_at ? formatTime(recipient.acknowledged_at) : "Pending") : "Not required"}</td>
+            <td className="p-2">{formatTime(recipient.reminded_at)}</td>
+            <td className="p-2">{formatTime(recipient.archived_at)}</td>
+            <td className="p-2">{recipient.email.length
+              ? <ul className="space-y-2">{recipient.email.map(delivery => <DeliveryDetail key={delivery.id} delivery={delivery} />)}</ul>
+              : "No email queued"}</td>
+          </tr>)}
+        </tbody>
+      </table>
+    </div>
+  </article>;
+}

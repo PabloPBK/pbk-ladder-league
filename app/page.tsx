@@ -7,6 +7,7 @@ import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffS
 import { NavIcon } from "@/components/navigation/programs";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
+import { StaffInboxNotice } from "@/components/navigation/StaffInboxNotice";
 
 type Department = {
   title: string;
@@ -114,6 +115,7 @@ export default function Home() {
       description="Your central hub for Pickleball Kingdom daily operations."
     >
       <div className="space-y-5">
+        <StaffInboxNotice />
         <section className="rounded-2xl border border-yellow-500/30 bg-gradient-to-r from-yellow-500/10 to-transparent p-5 sm:p-6">
           <p className="text-xs font-bold uppercase tracking-[0.2em] text-yellow-400">
             PICKLEBALL KINGDOM

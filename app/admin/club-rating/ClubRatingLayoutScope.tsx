@@ -11,5 +11,5 @@ export function ClubRatingLayoutScope({ isPoulsbo, children }: { isPoulsbo: bool
 
 export function ClubRatingAppLayout({ showNavigation = true, ...props }: ComponentProps<typeof AppLayout>) {
   const isPoulsbo = useContext(PoulsboWorkspace);
-  return <AppLayout {...props} showNavigation={showNavigation && !isPoulsbo} />;
+  return <AppLayout {...props} showNavigation={showNavigation && !isPoulsbo} showStaffInbox={isPoulsbo} />;
 }

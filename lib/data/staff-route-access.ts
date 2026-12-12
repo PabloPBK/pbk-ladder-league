@@ -1,4 +1,5 @@
 import type { StaffModule, StaffPermission } from "@/lib/data/staff-module-access";
+import { staffEmailWorkerPath } from "@/lib/data/staff-messaging";
 
 export type StaffRouteRule = {
   modules: readonly StaffModule[];
@@ -11,7 +12,7 @@ const publicReads = [
   /^\/api\/league-events\/active$/,
   /^\/api\/events\/[^/]+\/(?:match-center|current-round)$/,
 ];
-const workerRoutes = new Set(["/api/pb101/email/process", "/api/club-rating/email/process"]);
+const workerRoutes = new Set(["/api/pb101/email/process", "/api/club-rating/email/process", staffEmailWorkerPath]);
 
 export function isStaffRead(method: string) {
   return method === "GET" || method === "HEAD";
@@ -47,8 +48,6 @@ export function staffRouteRule(path: string, method: string): StaffRouteRule | n
     const sensitive = /^\/api\/club-rating\/(?:send-announcements|test-email)$/.test(path);
     return { modules: ["club_rating"], level: sensitive ? management : ordinary };
   }
-  // Initial read-only communications landing page uses existing staff module permissions.
-  if (path === "/admin/staff-communications" && read) return { modules: ["leagues", "facility", "open_play", "tv", "pb101", "players", "club_rating", "publishing", "revenue"], level: "view" };
   if (path === "/api/open-play-no-shows/daily-review") return { modules: ["open_play"], level: management };
   if (/^\/(?:admin|api)\/open-play-no-shows(?:\/|$)/.test(path)) return { modules: ["open_play"], level: ordinary };
   if (/^\/admin\/circuit-management(?:\/|$)/.test(path)) return { modules: ["publishing"], level: ordinary };

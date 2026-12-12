@@ -1,0 +1,68 @@
+import "server-only";
+
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { verify } from "@/lib/server/staff-messaging-query";
+import {
+  messagePageSize, type AudienceEmployee, type StaffEmailDelivery, type StaffInboxMessage,
+  type StaffMessage, type StaffMessageRecipient, type StaffUnread,
+} from "@/lib/data/staff-messaging";
+
+const messageFields = "id,revision,subject,body,url,priority,requires_acknowledgment,notify_by_email,audience_all,audience_facilities,audience_positions,audience_employees,sender_name,status,updated_at,sent_at,archived_at";
+
+export async function readStaffUnread(actor: string) {
+  const result = await supabaseAdmin.rpc("staff_communication_unread", { actor });
+  return verify(result) as StaffUnread;
+}
+
+export async function readStaffInbox(actor: string, archived: boolean, target: string | null, pageOffset: number) {
+  const result = await supabaseAdmin.rpc("staff_communication_inbox", { actor, archived, target, page_offset: pageOffset });
+  return (verify(result) ?? []) as StaffInboxMessage[];
+}
+
+export async function readStaffAudience(actor: string, target: string | null) {
+  const result = await supabaseAdmin.rpc("staff_communication_audience", { actor, target });
+  return (verify(result) ?? []) as AudienceEmployee[];
+}
+
+export async function listManagedMessages(kind: "drafts" | "sent" | "archived" | "acknowledgments", page: number) {
+  let query = supabaseAdmin.from("communication_messages")
+    .select("id,subject,priority,requires_acknowledgment,updated_at,sent_at,archived_at")
+    .eq("status", kind === "drafts" ? "draft" : "sent");
+  query = kind === "archived" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
+  if (kind === "acknowledgments") query = query.eq("requires_acknowledgment", true);
+  return verify(await query.order("updated_at", { ascending: false }).order("id")
+    .range(page * messagePageSize, (page + 1) * messagePageSize - 1)) ?? [];
+}
+
+export async function readManagedMessage(target: string, status: StaffMessage["status"]) {
+  return verify(await supabaseAdmin.from("communication_messages").select(messageFields).eq("id", target)
+    .eq("status", status).maybeSingle()) as StaffMessage | null;
+}
+
+export async function readMessageReport(target: string) {
+  const [recipients, deliveries] = await Promise.all([
+    readReportPages(async (start, end) => verify(await supabaseAdmin.from("communication_message_recipients")
+      .select("employee_id,employee_name,read_at,acknowledged_at,archived_at,reminded_at").eq("message_id", target)
+      .order("employee_name").order("employee_id").range(start, end)) ?? []),
+    readReportPages(async (start, end) => verify(await supabaseAdmin.from("communication_email_deliveries")
+      .select("id,employee_id,kind,submission_status,delivery_status,submitted_at,delivered_at,last_error")
+      .eq("message_id", target).order("send_day").order("id").range(start, end)) ?? []),
+  ]);
+  const emailByEmployee = new Map<string, StaffEmailDelivery[]>();
+  for (const delivery of deliveries as StaffEmailDelivery[]) {
+    const rows = emailByEmployee.get(delivery.employee_id) ?? [];
+    rows.push(delivery);
+    emailByEmployee.set(delivery.employee_id, rows);
+  }
+  return recipients.map(recipient => ({ ...recipient, email: emailByEmployee.get(recipient.employee_id) ?? [] })) as StaffMessageRecipient[];
+}
+
+async function readReportPages<Row>(load: (start: number, end: number) => Promise<Row[]>) {
+  const rows: Row[] = [];
+  const batchSize = 500;
+  for (let start = 0; ; start += batchSize) {
+    const batch = await load(start, start + batchSize - 1);
+    rows.push(...batch);
+    if (batch.length < batchSize) return rows;
+  }
+}

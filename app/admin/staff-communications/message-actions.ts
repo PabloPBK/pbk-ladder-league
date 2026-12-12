@@ -1,0 +1,128 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
+import { readDraft, receiptOperations, staffMessageUrl, type MessageActionResult, type ReceiptOperation } from "@/lib/data/staff-messaging";
+import { requireCommunicationsOwner } from "@/lib/server/communications-directory";
+import { requireStaffUser } from "@/lib/server/require-auth";
+import { refreshStaffEmailStatus, staffEmailAvailable } from "@/lib/server/staff-messaging-email";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+
+async function ownerId() {
+  try { return (await requireCommunicationsOwner()).id; }
+  catch { return null; }
+}
+const ownerRequired = { error: "Owner access is required." };
+
+export async function saveMessageDraft(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  const actor = await ownerId();
+  if (!actor) return ownerRequired;
+
+  let draft;
+  try { draft = readDraft(form); }
+  catch (error) { return { error: (error as Error).message }; }
+
+  const target = form.get("target");
+  const revision = form.get("revision");
+  const fields = { ...draft, revision: randomUUID(), updated_at: new Date().toISOString() };
+  if (target && (!isEmployeeId(target) || !isEmployeeId(revision))) return { error: "This draft is unavailable." };
+  const query = target
+    ? supabaseAdmin.from("communication_messages").update(fields)
+      .eq("id", target).eq("revision", revision).eq("status", "draft")
+    : supabaseAdmin.from("communication_messages").insert({ ...fields, author_id: actor });
+  const { data, error } = await query.select("id").maybeSingle();
+  if (error) return { error: "Unable to save the draft." };
+  if (!data) return { error: "This draft changed. Reload it before saving again." };
+  revalidatePath(communicationsPath);
+  if (form.get("intent") === "preview") redirect(staffMessageUrl({ tab: "drafts", preview: data.id }));
+  redirect(staffMessageUrl({ tab: "drafts", edit: data.id }));
+}
+
+export async function deleteMessageDraft(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  if (!await ownerId()) return ownerRequired;
+  const target = form.get("target");
+  const revision = form.get("revision");
+  if (!isEmployeeId(target) || !isEmployeeId(revision)) return { error: "This draft is unavailable." };
+  const { data, error } = await supabaseAdmin.from("communication_messages").delete()
+    .eq("id", target).eq("revision", revision).eq("status", "draft").select("id").maybeSingle();
+  if (error || !data) return { error: "Unable to delete the draft. Reload it and try again." };
+  revalidatePath(communicationsPath);
+  redirect(staffMessageUrl({ tab: "drafts" }));
+}
+
+export async function sendMessageDraft(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  const actor = await ownerId();
+  if (!actor) return ownerRequired;
+  const target = form.get("target");
+  const revision = form.get("revision");
+  const ids = [...new Set(form.getAll("recipient"))];
+  if (!isEmployeeId(target) || !isEmployeeId(revision) || !ids.length || !ids.every(isEmployeeId)) {
+    return { error: "Preview the draft and choose at least one recipient." };
+  }
+  const { error } = await supabaseAdmin.rpc("send_staff_communication", {
+    actor, target, expected_revision: revision, preview_ids: ids, email_available: staffEmailAvailable(),
+  });
+  if (error?.code === "40001") return { error: "The draft or its recipients changed. Reload the preview before sending." };
+  if (error?.code === "22023") return { error: "Email is unavailable. Turn off email notifications or try again once email is configured." };
+  if (error) return { error: "Unable to confirm the send. Check Sent Messages before retrying." };
+  revalidatePath(communicationsPath);
+  redirect(staffMessageUrl({ tab: "sent", message: target }));
+}
+
+export async function updateMessageReceipt(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  let actor;
+  try { actor = await requireStaffUser(); }
+  catch { return { error: "Staff sign-in is required." }; }
+  const target = form.get("target");
+  const operation = form.get("operation") as ReceiptOperation;
+  if (!isEmployeeId(target) || !receiptOperations.includes(operation)) return { error: "This message is unavailable." };
+  const { data, error } = await supabaseAdmin.rpc("update_staff_communication_receipt", { actor: actor.id, target, operation });
+  if (error || (!data && operation !== "open")) return { error: "Unable to update this message." };
+  if (data) revalidatePath(communicationsPath);
+  if (operation === "archive") redirect(staffMessageUrl());
+  if (operation === "restore") redirect(staffMessageUrl({ message: target }));
+  return operation === "acknowledge" ? { message: "Message acknowledged." } : {};
+}
+
+export async function remindMessageRecipients(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  const actor = await ownerId();
+  if (!actor) return ownerRequired;
+  const target = form.get("target");
+  if (!isEmployeeId(target)) return { error: "This message is unavailable." };
+  const { data, error } = await supabaseAdmin.rpc("remind_staff_communication", {
+    actor, target, use_email: staffEmailAvailable() && form.get("reminder_email") === "on",
+  });
+  if (error) return { error: "Unable to queue reminders for this message." };
+  revalidatePath(communicationsPath);
+  const count = Number(data);
+  return { message: count ? `Reminded ${count} ${count === 1 ? "recipient" : "recipients"}.` : "No recipients need another reminder today." };
+}
+
+export async function updateSentArchive(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  if (!await ownerId()) return ownerRequired;
+  const target = form.get("target");
+  const action = form.get("archive");
+  if (!isEmployeeId(target) || (action !== "archive" && action !== "restore")) return { error: "This message is unavailable." };
+  const { error, data } = await supabaseAdmin.from("communication_messages")
+    .update({ archived_at: action === "archive" ? new Date().toISOString() : null })
+    .eq("id", target).eq("status", "sent").select("id").maybeSingle();
+  if (error || !data) return { error: "Unable to move this message." };
+  revalidatePath(communicationsPath);
+  redirect(staffMessageUrl({ tab: action === "archive" ? "archive" : "sent" }));
+}
+
+export async function updateProviderStatuses(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  if (!await ownerId()) return ownerRequired;
+  const target = form.get("target");
+  if (!isEmployeeId(target) || !staffEmailAvailable()) return { error: "Email status lookup is unavailable." };
+  try {
+    const result = await refreshStaffEmailStatus(target);
+    revalidatePath(communicationsPath);
+    if (result.errors) return { error: "Some statuses could not be retrieved from Resend. Check the API key’s permissions." };
+    return { message: result.checked ? "Email statuses refreshed." : "No pending delivery statuses to refresh." };
+  } catch {
+    return { error: "Unable to refresh email statuses." };
+  }
+}
