@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import { Analytics } from "@vercel/analytics/next";
 
 import { LeagueProvider } from "@/components/providers/LeagueProvider";
 
@@ -33,6 +34,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen antialiased">
         <LeagueProvider>{children}</LeagueProvider>
+        <Analytics />
       </body>
     </html>
   );
