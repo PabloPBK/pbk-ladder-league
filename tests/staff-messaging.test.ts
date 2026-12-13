@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
+import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { readDraft, recipientModeFor, resolveMessageAudience, selectRecipientMode, type AudienceEmployee } from "../lib/data/staff-messaging";
 import { ResendSubmissionError, retrieveStaffEmailStatus, submitStaffEmail } from "../lib/server/staff-messaging-resend";
 
@@ -14,10 +15,12 @@ const privateDraft = "00000000-0000-4000-8000-000000000011";
 const revision = "00000000-0000-4000-8000-000000000020";
 
 test("staff communications scopes messages, freezes the preview, and safely tracks receipts, reminders and email jobs", async t => {
-  const db = new PGlite();
+  const db = new PGlite({ extensions: { pgcrypto } });
   t.after(() => db.close());
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
+    create schema extensions;
+    create extension pgcrypto with schema extensions;
     create schema auth;
     create table auth.users (
       id uuid primary key, email text, raw_app_meta_data jsonb default '{}', email_confirmed_at timestamptz,
@@ -102,6 +105,64 @@ test("staff communications scopes messages, freezes the preview, and safely trac
   assert.deepEqual(await inbox(coworker), []);
   assert.equal((await inbox(coworker,null,true)).length, 1);
   assert.deepEqual(await receipt(coworker,draft,"restore"), [{ changed: true }]);
+
+  await t.test("the Lynnwood station protects private messages and records acknowledgments", async () => {
+    await db.query("update auth.users set email='info@pickleballkingdomlynnwood.com' where id=$1", [shared]);
+    await db.exec(await readFile(new URL("../supabase/migrations/20261213182122_lynnwood_staff_message_station.sql", import.meta.url), "utf8"));
+    const call = async <T,>(name: string, args: unknown[] = []) => (await db.query<{ value: T }>(
+      "select public.staff_message_station_" + name + "(" + args.map((_, index) => "$" + (index + 1)).join(",") + ") as value",
+      args,
+    )).rows[0].value;
+    type Home = {
+      employees: { id: string; name: string; pinReady: boolean }[];
+      announcements: { id: string; title: string }[];
+    };
+    type Opened = { message?: { body: string; acknowledged_at: string }; locked?: boolean; error?: string };
+
+    assert.equal(await call("home", [reader]), null);
+    assert.equal(await call("pin", [shared, "654321"]), null);
+    assert.equal(await call("pin", [coworker, "654321"]), null);
+    assert.deepEqual(await call("pin", [reader, "123456"]), { configured: true });
+    assert.deepEqual((await call<Home>("home", [shared])).employees,
+      [{ id: reader, name: "Ana Employee", pinReady: true }]);
+    assert.equal(await call("unlock", [reader, reader, "123456"]), null);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      assert.equal(await call("unlock", [shared, reader, "000000"]), null);
+    }
+    assert.equal(await call("unlock", [shared, reader, "123456"]), null);
+    await db.exec("update staff_communications_private.station_attempts set window_start = now() - interval '16 minutes'");
+    const token = await call<string>("unlock", [shared, reader, "123456"]);
+    assert.match(token, /^[a-f0-9]{64}$/);
+    assert.deepEqual(await call("message", [reader, token, privateDraft, false]), { locked: true });
+    assert.deepEqual(await call("message", [shared, token, privateDraft, true]),
+      { error: "This message does not require acknowledgment." });
+    assert.equal((await call<Opened>("message", [shared, token, privateDraft, false])).message?.body,
+      "Only the selected employee may read this.");
+    assert.deepEqual((await call<Home>("home", [shared])).employees, []);
+    await db.query("update communication_message_recipients set acknowledged_at=null where message_id=$1 and employee_id=$2", [draft, employee]);
+    assert.equal((await call<Home>("home", [shared])).employees.length, 1);
+    assert.ok((await call<Opened>("message", [shared, token, draft, true])).message?.acknowledged_at);
+    const acknowledgment = await db.query<{ acknowledged_at: Date | null }>(
+      "select acknowledged_at from communication_message_recipients where message_id=$1 and employee_id=$2", [draft, employee],
+    );
+    assert.ok(acknowledgment.rows[0].acknowledged_at);
+    await call("session", [shared, token, true]);
+    assert.deepEqual(await call("message", [shared, token, draft, false]), { locked: true });
+    await db.query("update communication_message_recipients set acknowledged_at=null where message_id=$1 and employee_id=$2", [draft, employee]);
+    const expiringToken = await call<string>("unlock", [shared, reader, "123456"]);
+    await db.exec("update staff_communications_private.station_sessions set expires_at = now() - interval '1 second'");
+    assert.deepEqual(await call("message", [shared, expiringToken, draft, true]), { locked: true });
+    await receipt(reader,draft,"acknowledge");
+
+    await assert.rejects(call("announcement", [reader, "Board", "Staff-only publishing", null]), /owner required/);
+    const [announcement] = await call<Home["announcements"]>("announcement", [owner, "Court setup", "Use courts 3 and 4.", null]);
+    assert.equal((await call<Home>("home", [shared])).announcements[0].title, "Court setup");
+    await call("announcement", [owner, null, null, null, announcement.id]);
+    assert.deepEqual((await call<Home>("home", [shared])).announcements, []);
+    await db.exec("set role authenticated");
+    await assert.rejects(call("home", [shared]), /permission denied/);
+    await db.exec("reset role");
+  });
 
   assert.deepEqual((await db.query(`select kind,recipient_email,submission_status,delivery_status
     from public.communication_email_deliveries`)).rows,
