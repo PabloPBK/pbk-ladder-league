@@ -1,3 +1,5 @@
+import { normalizedStaffPosition } from "./staff-positions";
+
 export type StaffDirectoryEntry = {
   id: string;
   name: string;
@@ -6,7 +8,7 @@ export type StaffDirectoryEntry = {
   position: string | null;
   email: string;
   status: "Active" | "Invited" | "Unconfirmed" | "Suspended" | "Account unavailable";
-  role: "Owner / Super Admin" | "Existing staff" | "Front Desk Staff";
+  role: "Owner / Super Admin" | "Existing staff" | "Front Desk";
   facilityAccess: string;
   permissions: string[];
   createdAt: string | null;
@@ -71,10 +73,10 @@ export function buildStaffDirectory(
       name: [firstName, lastName].filter(Boolean).join(" "),
       firstName,
       lastName,
-      position: job_position ?? null,
+      position: job_position == null ? null : normalizedStaffPosition(job_position),
       email: account?.email ?? "",
       status,
-      role: owner ? "Owner / Super Admin" : frontDesk ? "Front Desk Staff" : "Existing staff",
+      role: owner ? "Owner / Super Admin" : frontDesk ? "Front Desk" : "Existing staff",
       facilityAccess: "Legacy access · facility assignment unavailable",
       permissions,
       createdAt: account?.created_at ?? created_at,

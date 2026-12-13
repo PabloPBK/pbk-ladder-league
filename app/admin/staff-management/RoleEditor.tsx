@@ -32,7 +32,7 @@ function EmployeePermissions({ entry, profile, templates }: {
           {assignedStaffRoles.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
-      {entry.role === "Front Desk Staff" && (
+      {entry.role === "Front Desk" && (
         <p className="text-sm text-pbk-muted">This account also has the legacy league-only restriction.</p>
       )}
       {defaults && (

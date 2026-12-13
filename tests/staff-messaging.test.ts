@@ -250,6 +250,23 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await assert.rejects(senderAccess(owner), /permission denied/);
     await db.exec("reset role");
   });
+
+  await t.test("both legacy front desk labels target one saved group", async () => {
+    await db.query("update staff_users set job_position='Front Desk Only' where user_id=$1", [reader]);
+    await db.query("update communication_employees set position='Front Desk Staff' where id=$1", [employee]);
+    const legacyDraft = "00000000-0000-4000-8000-000000000040";
+    await db.query(`insert into public.communication_messages(id,revision,author_id,subject,body,priority,audience_positions)
+      values ($1,$2,$3,'Front desk update','Draft body','normal',ARRAY['Front Desk Staff','Front Desk Only','Front Desk'])`,
+      [legacyDraft, revision, owner]);
+    await db.exec(await readFile(new URL("../supabase/migrations/20261213183735_unify_front_desk_staff_positions.sql", import.meta.url), "utf8"));
+    assert.deepEqual((await db.query("select job_position from staff_users where user_id=$1", [reader])).rows, [{ job_position: "Front Desk" }]);
+    const [saved] = (await db.query<{ audience_positions: string[]; revision: string }>(
+      "select audience_positions, revision from communication_messages where id=$1", [legacyDraft],
+    )).rows;
+    assert.deepEqual(saved.audience_positions, ["Front Desk"]);
+    assert.notEqual(saved.revision, revision);
+    assert.deepEqual((await audience(owner, legacyDraft)).map(item => item.id).sort(), [employee, secondEmployee].sort());
+  });
 });
 
 test("draft validation deduplicates selections and rejects unsafe links", () => {

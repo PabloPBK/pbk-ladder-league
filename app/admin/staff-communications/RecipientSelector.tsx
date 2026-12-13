@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { staffFacilities } from "@/lib/data/staff-facilities";
+import { normalizedStaffPosition } from "@/lib/data/staff-positions";
 import {
   isRecipientMode, recipientModeFor, recipientModes, resolveMessageAudience, selectRecipientMode,
   type AudienceEmployee, type AudienceSelection,
@@ -17,7 +18,7 @@ export function RecipientSelector({ audience, saved }: { audience: AudienceEmplo
   const mode = selection.audience_mode;
   const recipients = resolveMessageAudience(audience, selection);
   const emailCount = recipients.filter(employee => employee.email_opted_in).length;
-  const positions = [...new Set([...audience.map(employee => employee.position), ...selection.audience_positions])]
+  const positions = [...new Set([...audience.map(employee => normalizedStaffPosition(employee.position)), ...selection.audience_positions])]
     .filter(Boolean).sort((a, b) => a.localeCompare(b));
   const employeeIds = new Set(audience.map(employee => employee.id));
   const unavailableEmployees = selection.audience_employees.filter(id => !employeeIds.has(id));

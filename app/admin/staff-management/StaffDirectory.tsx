@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffPositionSelect } from "@/components/admin/StaffPositionSelect";
 import { startTransition, useActionState, useState } from "react";
 import { filterStaffDirectory, type StaffDirectoryEntry } from "@/lib/data/staff-directory";
 import { staffFacilities, type StaffFacility } from "@/lib/data/staff-facilities";
@@ -51,7 +52,7 @@ function StaffEditForm({ employee, profile, facilities, onClose, onSaved }: {
         <input name="last_name" autoComplete="off" className={input} defaultValue={initial.employee.lastName} maxLength={150} />
       </label>
       <label className="grid gap-1 font-semibold sm:col-span-2">Job position
-        <input name="job_position" autoComplete="off" className={input} defaultValue={initial.employee.position ?? ""} maxLength={150} />
+        <StaffPositionSelect name="job_position" className={input} position={initial.employee.position} />
       </label>
       {isOwner ? <p className="text-pbk-muted sm:col-span-2">Owner role and facility access are protected.</p> : <>
         <input type="hidden" name="revision" value={initial.profile?.revision ?? ""} />
@@ -71,7 +72,7 @@ function StaffEditForm({ employee, profile, facilities, onClose, onSaved }: {
             </label>)}
           </div>
         </fieldset>}
-        {employee.role === "Front Desk Staff" && <p className="text-pbk-muted sm:col-span-2">This account’s existing front desk restrictions still apply.</p>}
+        {employee.role === "Front Desk" && <p className="text-pbk-muted sm:col-span-2">This account’s existing front desk restrictions still apply.</p>}
       </>}
     </fieldset>
     <div className="flex flex-wrap gap-2">

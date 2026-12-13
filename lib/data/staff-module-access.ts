@@ -60,7 +60,7 @@ export const assignedStaffRoles = [
   },
   {
     "id": "front_desk",
-    "label": "Front Desk Staff"
+    "label": "Front Desk"
   },
   {
     "id": "read_only",

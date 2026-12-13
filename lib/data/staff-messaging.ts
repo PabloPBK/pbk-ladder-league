@@ -1,5 +1,6 @@
 import { communicationPriorities, isEmployeeId, optionalCommunicationUrl } from "@/lib/data/staff-communications";
 import { isStaffFacility, type StaffFacility } from "@/lib/data/staff-facilities";
+import { normalizedStaffPosition } from "./staff-positions";
 
 export const staffUnreadPath = "/api/staff-communications/unread";
 export const staffEmailWorkerPath = "/api/staff-communications/email/process";
@@ -88,18 +89,20 @@ export function selectRecipientMode(mode: RecipientMode, filters?: AudienceFilte
     audience_mode: mode,
     audience_all: mode === "all",
     audience_facilities: mode === "facility" || mode === "custom" ? filters?.audience_facilities ?? [] : [],
-    audience_positions: mode === "position" || mode === "custom" ? filters?.audience_positions ?? [] : [],
+    audience_positions: mode === "position" || mode === "custom"
+      ? [...new Set((filters?.audience_positions ?? []).map(normalizedStaffPosition))] : [],
     audience_employees: mode === "individual" || mode === "custom" ? filters?.audience_employees ?? [] : [],
   };
 }
 
 export function resolveMessageAudience(audience: AudienceEmployee[], filters: AudienceFilters) {
   const matches = new Map<string, AudienceEmployee>();
+  const positions = new Set(filters.audience_positions.map(normalizedStaffPosition));
   // The audience RPC supplies eligible employees. Sending recomputes this union in the database.
   for (const employee of audience) {
     if (filters.audience_all ||
         employee.facilities.some(facility => filters.audience_facilities.includes(facility)) ||
-        filters.audience_positions.includes(employee.position) || filters.audience_employees.includes(employee.id)) {
+        positions.has(normalizedStaffPosition(employee.position)) || filters.audience_employees.includes(employee.id)) {
       matches.set(employee.id, employee);
     }
   }
