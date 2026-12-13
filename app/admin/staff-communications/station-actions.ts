@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
 import { lynnwoodStationEmail, stationPinPattern } from "@/lib/data/staff-message-station";
-import { requireCommunicationsOwner } from "@/lib/server/communications-directory";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import {
   lockStation, readStationMessage, readStationPending, readStationPin, stationAnnouncements, unlockStation,
@@ -65,7 +64,7 @@ export async function endStationInbox(token: string) {
 
 export async function changeStationAnnouncement(_state: Status, form: FormData): Promise<Status> {
   try {
-    const actor = await requireCommunicationsOwner();
+    const actor = await requireStaffUser();
     const retire = form.get("retire");
     if (isEmployeeId(retire)) {
       await stationAnnouncements(actor.id, { retire_id: retire });

@@ -159,8 +159,25 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     assert.equal((await call<Home>("home", [shared])).announcements[0].title, "Court setup");
     await call("announcement", [owner, null, null, null, announcement.id]);
     assert.deepEqual((await call<Home>("home", [shared])).announcements, []);
+
+    await db.exec(await readFile(new URL("../supabase/migrations/20261213184322_staff_can_post_lynnwood_announcements.sql", import.meta.url), "utf8"));
+    type ManagedAnnouncement = Home["announcements"][number] & { can_remove: boolean };
+    const [staffPost] = await call<ManagedAnnouncement[]>("announcement", [reader, "Open play", "Setup starts at 5.", null]);
+    assert.equal(staffPost.can_remove, true);
+    assert.equal((await call<Home>("home", [shared])).announcements[0].title, "Open play");
+    assert.equal((await call<ManagedAnnouncement[]>("announcement", [coworker]))[0].can_remove, false);
+    await assert.rejects(call("announcement", [coworker, null, null, null, staffPost.id]), /removal is unavailable/);
+    await assert.rejects(call("announcement", [shared, "Blocked", "Shared account", null]), /individual staff account/);
+    await db.query("insert into staff_account_suspensions values ($1)", [coworker]);
+    await assert.rejects(call("announcement", [coworker, "Blocked", "Suspended account", null]), /individual staff account/);
+    await db.query("delete from staff_account_suspensions where user_id=$1", [coworker]);
+    assert.equal((await call<ManagedAnnouncement[]>("announcement", [owner]))[0].can_remove, true);
+    assert.deepEqual(await call("announcement", [reader, null, null, null, staffPost.id]), []);
+    const [secondPost] = await call<ManagedAnnouncement[]>("announcement", [coworker, "Court change", "Use court 4.", 1]);
+    assert.deepEqual(await call("announcement", [owner, null, null, null, secondPost.id]), []);
     await db.exec("set role authenticated");
     await assert.rejects(call("home", [shared]), /permission denied/);
+    await assert.rejects(call("announcement", [reader]), /permission denied/);
     await db.exec("reset role");
   });
 

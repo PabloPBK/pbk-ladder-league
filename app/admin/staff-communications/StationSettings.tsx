@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import type { StationAnnouncement } from "@/lib/data/staff-message-station";
+import type { ManagedStationAnnouncement } from "@/lib/data/staff-message-station";
 import { changeStationAnnouncement, saveStationPin } from "./station-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
@@ -32,7 +32,7 @@ export function StationPinSettings({ configured }: { configured: boolean }) {
   </details>;
 }
 
-export function StationAnnouncementSettings({ announcements }: { announcements: StationAnnouncement[] }) {
+export function StationAnnouncementSettings({ announcements }: { announcements: ManagedStationAnnouncement[] }) {
   const [state, submit, busy] = useActionState(changeStationAnnouncement, {});
   return <details className={panelClass}>
     <summary className="cursor-pointer font-bold">Lynnwood Front-Desk Announcements</summary>
@@ -62,9 +62,9 @@ export function StationAnnouncementSettings({ announcements }: { announcements: 
           <p className="break-words font-semibold">{item.title}</p>
           <p className="text-sm text-pbk-muted">{item.expires_at ? `Expires ${formatTime(item.expires_at)}` : "Displayed until removed"}</p>
         </div>
-        <form action={submit}>
+        {item.can_remove && <form action={submit}>
           <button name="retire" value={item.id} className={secondaryClass} disabled={busy}>Remove</button>
-        </form>
+        </form>}
       </li>)}
     </ul>}
   </details>;
