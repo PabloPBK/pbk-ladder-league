@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
@@ -139,13 +139,8 @@ const groups: NavGroup[] = [
     id: "administration",
     label: "Administration",
     icon: "settings",
-    links: [
-      {
-        href: "/admin",
-        label: "Admin Dashboard",
-        icon: "settings",
-      },
-    ],
+    href: "/admin/programs/administration",
+    links: [],
   },
 ];
 
@@ -157,7 +152,7 @@ function isActive(pathname: string, href: string) {
 }
 
 function activeGroup(pathname: string) {
-  if (pathname === "/admin/revenue") return "administration";
+  if (isActive(pathname, "/admin/revenue") || isActive(pathname, "/admin/staff-management")) return "administration";
   if (pathname === "/leagues" || pathname === "/admin" || pathname === rosterWorkspace || pathname === "/admin/leagues/new") return "league";
 
   const direct = groups.find(({ href }) => href && isActive(pathname, href));
@@ -186,26 +181,13 @@ export function Navigation() {
 
   const [expanded, setExpanded] = useState<string[]>([currentGroup]);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [revenueAllowed, setRevenueAllowed] = useState(false);
   const [navigationPath, setNavigationPath] = useState(pathname);
-  const administrationOpen = expanded.includes("administration");
 
   if (navigationPath !== pathname) {
     setNavigationPath(pathname);
     if (!expanded.includes(currentGroup)) setExpanded([...expanded, currentGroup]);
     setMobileOpen(false);
   }
-
-  useEffect(() => {
-    if (!administrationOpen || frontDesk !== false) return;
-    const abort = new AbortController();
-    void fetch("/api/league-revenue/access", { cache: "no-store", signal: abort.signal })
-      .then((response) => {
-        if (!abort.signal.aborted) setRevenueAllowed(response.ok);
-      })
-      .catch(() => {});
-    return () => abort.abort();
-  }, [administrationOpen, frontDesk]);
 
   function toggleGroup(id: string) {
     setExpanded((previous) =>
@@ -231,10 +213,11 @@ export function Navigation() {
       );
       const selected = currentGroup === group.id;
       if (group.href) {
-        if (group.id !== "general" && group.id !== "communications" && !canShowOperationsShortcut(session, group.href)) return null;
+        if (group.id !== "general" && group.id !== "communications" && group.id !== "administration" &&
+            !canShowOperationsShortcut(session, group.href)) return null;
         return (
           <Link key={group.id} href={group.href} prefetch={false} onClick={() => setMobileOpen(false)}
-            aria-current={selected ? "page" : undefined}
+            aria-current={selected ? (pathname === group.href ? "page" : "location") : undefined}
             className={`mb-1 flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-bold transition ${focusRing} ${selected ? currentLink : idleLink}`}>
             <NavIcon name={group.icon} />
             {group.label}
@@ -273,13 +256,6 @@ export function Navigation() {
               id={`nav-${viewport}-group-${group.id}`}
               className="mt-1 space-y-1 pl-2"
             >
-              {group.id === "administration" && revenueAllowed && (
-                <Link href="/admin/revenue" aria-current={pathname === "/admin/revenue" ? "page" : undefined}
-                  onClick={() => setMobileOpen(false)}
-                  className={`block rounded-lg px-3 py-2.5 text-sm font-medium ${focusRing} ${pathname === "/admin/revenue" ? currentLink : idleLink}`}>
-                  Revenue Details
-                </Link>
-              )}
               {group.links.map((link) => {
                 const active = isActive(pathname, link.href);
 
