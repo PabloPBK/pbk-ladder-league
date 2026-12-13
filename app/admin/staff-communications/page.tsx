@@ -120,7 +120,7 @@ export default async function StaffCommunicationsPage({ searchParams }: {
   const page = Math.min(1000, requestedPage);
   const [stationPin, announcements] = await Promise.all([
     tab === "inbox" && unread?.available ? readStationPin(user.id).catch(() => null) : null,
-    tab === "inbox" && canManage ? stationAnnouncements(user.id).catch(() => null) : null,
+    tab === "inbox" && unread?.available ? stationAnnouncements(user.id).catch(() => null) : null,
   ]);
 
   let content;

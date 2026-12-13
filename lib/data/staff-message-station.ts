@@ -12,6 +12,8 @@ export type StationAnnouncement = {
   expires_at: string | null;
 };
 
+export type ManagedStationAnnouncement = StationAnnouncement & { can_remove: boolean };
+
 export type StationEmployee = { id: string; name: string; pinReady: boolean };
 
 export type StationHome = {

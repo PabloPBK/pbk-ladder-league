@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { StationAnnouncement, StationHome, StationPendingMessage } from "@/lib/data/staff-message-station";
+import type { ManagedStationAnnouncement, StationHome, StationPendingMessage } from "@/lib/data/staff-message-station";
 import type { StaffInboxMessage } from "@/lib/data/staff-messaging";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { verify } from "./staff-messaging-query";
@@ -38,5 +38,5 @@ export async function readStationMessage(actor: string, token: string, id: strin
 export async function stationAnnouncements(actor: string, change?: {
   title?: string; body?: string; display_days?: number; retire_id?: string;
 }) {
-  return verify(await supabaseAdmin.rpc("staff_message_station_announcement", { actor, ...change })) as StationAnnouncement[];
+  return verify(await supabaseAdmin.rpc("staff_message_station_announcement", { actor, ...change })) as ManagedStationAnnouncement[];
 }
