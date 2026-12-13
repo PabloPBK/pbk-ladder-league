@@ -42,6 +42,7 @@ export function SentMessage({ message }: { message: StaffMessage }) {
       <PriorityLabel priority={message.priority} />
     </div>
     <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}</p>
+    {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Also posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
   </article>;
 }
@@ -80,6 +81,16 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
         </label>
       </div>
       {!emailAvailable && <p className="text-sm text-pbk-muted">Email notifications are unavailable until application email is configured.</p>}
+      <div className="space-y-1 rounded-lg border border-pbk-line p-3 text-sm">
+        <label className="flex min-h-10 items-center gap-2 font-semibold">
+          <input name="post_to_lynnwood_board" type="checkbox" aria-describedby="lynnwood-board-description"
+            defaultChecked={draft?.post_to_lynnwood_board} />Post to Lynnwood Employee Board
+        </label>
+        <p id="lynnwood-board-description" className="text-pbk-muted">
+          Displays the subject and message on the front-desk screen until the post is removed.
+          Board posts allow 120 characters for the subject and 1,200 for the message.
+        </p>
+      </div>
       <details className="text-sm">
         <summary className="cursor-pointer font-semibold">Priority</summary>
         <label className="mt-2 grid max-w-xs gap-1 font-semibold">Message priority
@@ -111,8 +122,11 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
     <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
     <MessageBody body={draft.body} url={draft.url} />
     <p className="text-sm text-pbk-muted">
-      {draft.requires_acknowledgment ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "Inbox only"}
+      {draft.requires_acknowledgment ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
     </p>
+    {draft.post_to_lynnwood_board && <p className="rounded-lg border border-pbk-gold/60 p-3 text-sm font-semibold">
+      The subject and message will also appear on the Lynnwood front-desk screen until the post is removed.
+    </p>}
     <div className="rounded-lg border border-pbk-line p-3">
       <h3 className="font-semibold">{recipients.length} {recipients.length === 1 ? "recipient" : "recipients"}</h3>
       <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm text-pbk-muted">
@@ -127,10 +141,11 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
         <input type="hidden" name="revision" value={draft.revision} />
         {recipients.map(recipient => <input key={recipient.id} type="hidden" name="recipient" value={recipient.id} />)}
         {canSend && <label className="flex min-h-10 items-center gap-2 text-sm">
-          <input type="checkbox" name="confirm_recipients" required />I confirm the recipient list above.
+          <input type="checkbox" name="confirm_recipients" required />
+          {draft.post_to_lynnwood_board ? "I confirm the recipient list and board posting above." : "I confirm the recipient list above."}
         </label>}
         <button type="submit" className={submitClass} disabled={!canSend}>
-          Send to {recipients.length} {recipients.length === 1 ? "Employee" : "Employees"}
+          Send to {recipients.length} {recipients.length === 1 ? "Employee" : "Employees"}{draft.post_to_lynnwood_board && " and Post to Board"}
         </button>
       </MessagingForm>
     </div>
@@ -174,6 +189,7 @@ export function SentReport({ message, recipients, emailAvailable }: {
       <PriorityLabel priority={message.priority} />
     </div>
     <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}</p>
+    {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Also posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
     <dl className="grid gap-3 rounded-lg border border-pbk-line p-3 text-sm sm:grid-cols-3">
       <div><dt className="text-pbk-muted">Recipients</dt><dd className="font-semibold">{recipients.length}</dd></div>

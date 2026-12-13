@@ -14,6 +14,7 @@ export type DraftFields = AudienceSelection & {
   priority: MessagePriority;
   requires_acknowledgment: boolean;
   notify_by_email: boolean;
+  post_to_lynnwood_board: boolean;
 };
 
 export type StaffMessage = DraftFields & {
@@ -148,6 +149,7 @@ export function readDraft(form: FormData): DraftFields {
   const employees = [...new Set(form.getAll("employee"))];
   const mode = form.get("recipient_mode");
   const rawUrl = form.get("url");
+  const postToBoard = form.get("post_to_lynnwood_board") === "on";
   if (!subject || subject.length > 180 || [...subject].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
       !body || body.length > 20_000 ||
       !communicationPriorities.some(value => value === priority) || !facilities.every(isStaffFacility) ||
@@ -155,6 +157,9 @@ export function readDraft(form: FormData): DraftFields {
       !employees.every(isEmployeeId) || (mode !== null && !isRecipientMode(mode)) ||
       (typeof rawUrl === "string" && rawUrl.length > 2048)) {
     throw new Error("Enter a subject and message, then check the priority, link, and audience.");
+  }
+  if (postToBoard && (subject.length > 120 || body.length > 1200)) {
+    throw new Error("For the employee board, keep the subject within 120 characters and the message within 1,200 characters.");
   }
   let url;
   try {
@@ -175,6 +180,7 @@ export function readDraft(form: FormData): DraftFields {
     subject, body, url, priority: priority as MessagePriority,
     requires_acknowledgment: form.get("requires_acknowledgment") === "on",
     notify_by_email: form.get("notify_by_email") === "on",
+    post_to_lynnwood_board: postToBoard,
   };
 }
 
