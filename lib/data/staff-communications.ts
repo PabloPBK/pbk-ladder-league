@@ -1,3 +1,5 @@
+import { normalizedStaffPosition } from "./staff-positions";
+
 export const communicationFacilities = ["lynnwood", "poulsbo"] as const;
 export type CommunicationFacility = typeof communicationFacilities[number];
 export const communicationPriorities = ["normal", "important", "urgent"] as const;
@@ -62,7 +64,7 @@ export function readEmployeeProfile(form: FormData) {
   const rawName = form.get("display_name");
   const rawPosition = form.get("position");
   const display_name = typeof rawName === "string" ? rawName.trim() : "";
-  const position = typeof rawPosition === "string" ? rawPosition.trim() : "";
+  const position = typeof rawPosition === "string" ? normalizedStaffPosition(rawPosition) : "";
   const preferred_email = normalizePreferredEmail(form.get("preferred_email"));
   const selected = new Set(form.getAll("facilities"));
   const facilities = communicationFacilities.filter(facility => selected.has(facility));

@@ -1,5 +1,6 @@
 "use client";
 
+import { StaffPositionSelect } from "@/components/admin/StaffPositionSelect";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef, useState, type ReactNode } from "react";
 import { staffFacilities } from "@/lib/data/staff-facilities";
@@ -42,7 +43,7 @@ function EmployeeFields({ employee }: { employee?: CommunicationEmployee }) {
         <input name="preferred_email" type="email" className={field} maxLength={254} required defaultValue={employee?.preferred_email} />
       </label>
       <label className="grid gap-1 text-sm font-semibold sm:col-span-2">Position
-        <input name="position" className={field} maxLength={150} defaultValue={employee?.position} />
+        <StaffPositionSelect name="position" className={field} position={employee?.position} />
       </label>
     </div>
     <fieldset className="flex flex-wrap gap-4">

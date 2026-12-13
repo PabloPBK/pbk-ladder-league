@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   communicationsPath, isEmployeeId, readEmployeeProfile, type EmployeeActionResult,
 } from "@/lib/data/staff-communications";
+import { isStaffPositionChoice, normalizedStaffPosition } from "@/lib/data/staff-positions";
 import { isConnectableStaffAccount, requireCommunicationsOwner } from "@/lib/server/communications-directory";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -37,6 +38,7 @@ export async function addEmployee(_state: EmployeeActionResult, form: FormData):
   return save(async ownerId => {
     const profile = readEmployeeProfile(form);
     if (!profile) return { error: "Enter a valid name and preferred email, and choose at least one facility." };
+    if (!isStaffPositionChoice(profile.position)) return { error: "Choose a position from the list." };
     const account = form.get("staff_user_id") || null;
     if (account !== null && (!isEmployeeId(account) || !await isConnectableStaffAccount(ownerId, account))) {
       return { error: "Choose a confirmed individual staff login." };
@@ -52,6 +54,11 @@ export async function editEmployee(_state: EmployeeActionResult, form: FormData)
     const id = form.get("id");
     const profile = readEmployeeProfile(form);
     if (!isEmployeeId(id) || !profile) return { error: "Enter a valid name and preferred email, and choose at least one facility." };
+    if (!isStaffPositionChoice(profile.position)) {
+      const { data, error } = await supabaseAdmin.from("communication_employees").select("position").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!data || normalizedStaffPosition(data.position) !== profile.position) return { error: "Choose a position from the list." };
+    }
     const { data, error } = await supabaseAdmin.from("communication_employees")
       .update(profile).eq("id", id).select("id").maybeSingle();
     return !error && !data ? { error: "Employee not found." } : databaseResult(error, "Employee updated.");

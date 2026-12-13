@@ -20,7 +20,7 @@ test("staff directory keeps existing grants separate and excludes non-staff acco
   assert.equal(owner.status, "Active");
   assert.deepEqual(owner.permissions, ["Staff workspace", "Facility Operations admin grant"]);
   const [desk] = filterStaffDirectory(directory, "DESK@example");
-  assert.equal(desk.role, "Front Desk Staff");
+  assert.equal(desk.role, "Front Desk");
   assert.equal(desk.status, "Suspended");
   assert.deepEqual(desk.permissions, ["League workspace", "League Revenue admin grant"]);
   assert.equal(directory.find(({ id }) => id === "invite")?.status, "Invited");

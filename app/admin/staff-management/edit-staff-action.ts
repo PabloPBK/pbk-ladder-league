@@ -6,6 +6,7 @@ import { communicationsPath } from "@/lib/data/staff-communications";
 import { isStaffFacility, staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
 import { staffLifecycleEnabled, type StaffActionResult } from "@/lib/data/staff-lifecycle";
 import { isAssignedStaffRole } from "@/lib/data/staff-module-access";
+import { isStaffPositionChoice, normalizedStaffPosition } from "@/lib/data/staff-positions";
 import { requireStaffManagementOwner } from "@/lib/server/staff-management";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -41,12 +42,23 @@ export async function editStaffMember(_previous: StaffActionResult, form: FormDa
     return { error: "Choose a valid system role and facilities." };
   }
 
+  const jobPosition = normalizedStaffPosition(position);
+  if (!isStaffPositionChoice(jobPosition)) {
+    const [staff, employee] = await Promise.all([
+      supabaseAdmin.from("staff_users").select("job_position").eq("user_id", target).maybeSingle(),
+      supabaseAdmin.from("communication_employees").select("position").eq("staff_user_id", target).maybeSingle(),
+    ]);
+    if (staff.error || employee.error) return { error: "Unable to verify the current position. Try again." };
+    const current = employee.data?.position ?? staff.data?.job_position ?? "";
+    if (normalizedStaffPosition(current) !== jobPosition) return { error: "Choose a position from the list." };
+  }
+
   const { error } = await supabaseAdmin.rpc("edit_staff_member", {
     actor: actor.id,
     target,
     new_first_name: firstName.trim(),
     new_last_name: lastName.trim(),
-    new_position: position.trim(),
+    new_position: jobPosition,
     new_role: role,
     expected_revision: revision,
     new_facilities: editFacilities ? [...new Set(facilities)].sort() : null,

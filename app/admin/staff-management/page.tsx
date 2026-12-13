@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { AccountActions } from "./AccountActions";
 import Link from "next/link";
 import { assignedStaffRoles, type StaffRoleProfile, type StaffRoleTemplate } from "@/lib/data/staff-module-access";
+import { normalizedStaffPosition } from "@/lib/data/staff-positions";
 import { splitStaffName } from "@/lib/data/staff-directory";
 import { RoleEditor } from "./RoleEditor";
 import { StaffDirectory } from "./StaffDirectory";
@@ -39,7 +40,7 @@ export default async function StaffManagementPage() {
       if (!linked) return entry;
       const [firstName, lastName] = entry.name === linked.display_name
         ? [entry.firstName, entry.lastName] : splitStaffName(linked.display_name);
-      return { ...entry, name: linked.display_name, firstName, lastName, position: linked.position };
+      return { ...entry, name: linked.display_name, firstName, lastName, position: normalizedStaffPosition(linked.position) };
     });
   }
   const locations = staffFacilitiesEnabled()
