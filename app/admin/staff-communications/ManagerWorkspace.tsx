@@ -42,7 +42,7 @@ export function SentMessage({ message }: { message: StaffMessage }) {
       <PriorityLabel priority={message.priority} />
     </div>
     <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}</p>
-    {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Also posted to the Lynnwood Employee Board.</p>}
+    {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
   </article>;
 }
@@ -87,7 +87,7 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
             defaultChecked={draft?.post_to_lynnwood_board} />Post to Lynnwood Employee Board
         </label>
         <p id="lynnwood-board-description" className="text-pbk-muted">
-          Displays the subject and message on the front-desk screen until the post is removed.
+          Leave recipients empty to post only to the board. The subject and message stay on the front-desk screen until removed.
           Board posts allow 120 characters for the subject and 1,200 for the message.
         </p>
       </div>
@@ -116,24 +116,28 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
   draft: StaffMessage; recipients: AudienceEmployee[]; emailAvailable: boolean;
 }) {
   const emails = recipients.filter(recipient => recipient.email_opted_in).length;
-  const canSend = recipients.length > 0 && (!draft.notify_by_email || emailAvailable);
+  const hasRecipients = recipients.length > 0;
+  const boardOnly = draft.post_to_lynnwood_board && !hasRecipients;
+  const emailRequested = hasRecipients && draft.notify_by_email;
+  const canSend = (hasRecipients || boardOnly) && (!emailRequested || emailAvailable);
   return <section className={panelClass} aria-label="Message Preview">
     <h2 className="text-xl font-bold">Message Preview</h2>
     <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
     <MessageBody body={draft.body} url={draft.url} />
-    <p className="text-sm text-pbk-muted">
+    {hasRecipients && <p className="text-sm text-pbk-muted">
       {draft.requires_acknowledgment ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
-    </p>
-    {draft.post_to_lynnwood_board && <p className="rounded-lg border border-pbk-gold/60 p-3 text-sm font-semibold">
-      The subject and message will also appear on the Lynnwood front-desk screen until the post is removed.
     </p>}
-    <div className="rounded-lg border border-pbk-line p-3">
+    {draft.post_to_lynnwood_board && <p className="rounded-lg border border-pbk-gold/60 p-3 text-sm font-semibold">
+      {boardOnly ? "Board-only post. " : ""}The subject and message will appear on the Lynnwood front-desk screen until removed.
+    </p>}
+    {hasRecipients && <div className="rounded-lg border border-pbk-line p-3">
       <h3 className="font-semibold">{recipients.length} {recipients.length === 1 ? "recipient" : "recipients"}</h3>
       <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm text-pbk-muted">
         {recipients.map(recipient => <li key={recipient.id}>{recipient.name}{!recipient.has_login && " · No connected staff login"}</li>)}
       </ul>
-    </div>
-    {draft.notify_by_email && !emailAvailable && <p className="text-sm text-red-300">Edit the draft to send without email until email is configured.</p>}
+    </div>}
+    {!hasRecipients && !boardOnly && <p className="text-sm text-red-300">Add a recipient or select the Employee Board.</p>}
+    {emailRequested && !emailAvailable && <p className="text-sm text-red-300">Edit the draft to send without email until email is configured.</p>}
     <div className="flex flex-wrap gap-3">
       <Link href={staffMessageUrl({ tab: "drafts", edit: draft.id })} className={secondaryClass}>Back to Draft</Link>
       <MessagingForm key={draft.revision + recipients.map(recipient => recipient.id).join()} action={sendMessageDraft}>
@@ -142,11 +146,13 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
         {recipients.map(recipient => <input key={recipient.id} type="hidden" name="recipient" value={recipient.id} />)}
         {canSend && <label className="flex min-h-10 items-center gap-2 text-sm">
           <input type="checkbox" name="confirm_recipients" required />
-          {draft.post_to_lynnwood_board ? "I confirm the recipient list and board posting above." : "I confirm the recipient list above."}
+          {boardOnly ? "I confirm this post will appear on the Employee Board."
+            : draft.post_to_lynnwood_board ? "I confirm the recipient list and board posting above." : "I confirm the recipient list above."}
         </label>}
-        <button type="submit" className={submitClass} disabled={!canSend}>
+        {boardOnly ? <button type="submit" className={submitClass}>Post to Employee Board</button>
+          : <button type="submit" className={submitClass} disabled={!canSend}>
           Send to {recipients.length} {recipients.length === 1 ? "Employee" : "Employees"}{draft.post_to_lynnwood_board && " and Post to Board"}
-        </button>
+        </button>}
       </MessagingForm>
     </div>
   </section>;
@@ -189,7 +195,7 @@ export function SentReport({ message, recipients, emailAvailable }: {
       <PriorityLabel priority={message.priority} />
     </div>
     <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}</p>
-    {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Also posted to the Lynnwood Employee Board.</p>}
+    {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
     <dl className="grid gap-3 rounded-lg border border-pbk-line p-3 text-sm sm:grid-cols-3">
       <div><dt className="text-pbk-muted">Recipients</dt><dd className="font-semibold">{recipients.length}</dd></div>

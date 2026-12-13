@@ -255,7 +255,9 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await makeDraft(delegatedDraft,reader);
     await makeDraft(unsentDraft,reader);
     await db.exec(await readFile(new URL("../supabase/migrations/20261213184924_optional_lynnwood_board_message_post.sql", import.meta.url), "utf8"));
-    const board = () => db.query("select author_id,title,body,expires_at from staff_communications_private.station_announcements where retired_at is null")
+    const board = () => db.query<{ author_id: string; title: string; body: string; expires_at: Date | null }>(
+      "select author_id,title,body,expires_at from staff_communications_private.station_announcements where retired_at is null",
+    )
       .then(result => result.rows);
     await db.query("update communication_messages set post_to_lynnwood_board=true where id=$1", [delegatedDraft]);
     assert.deepEqual(await board(), []);
@@ -269,6 +271,28 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     assert.deepEqual(await board(), [{ author_id: reader, title: "Delegation test", body: "Draft body", expires_at: null }]);
     assert.deepEqual((await db.query("select author_id,sender_name from public.communication_messages where id=$1",[delegatedDraft])).rows,
       [{ author_id: reader, sender_name: "Ana Employee" }]);
+    await db.exec(await readFile(new URL("../supabase/migrations/20261213193053_allow_board_only_staff_posts.sql", import.meta.url), "utf8"));
+    const boardOnlyDraft = "00000000-0000-4000-8000-000000000034";
+    const noDestinationDraft = "00000000-0000-4000-8000-000000000035";
+    await makeDraft(boardOnlyDraft,reader);
+    await makeDraft(noDestinationDraft,reader);
+    await db.query(`update communication_messages set audience_employees='{}',
+      post_to_lynnwood_board=(id=$1), notify_by_email=true, requires_acknowledgment=true
+      where id in ($1,$2)`, [boardOnlyDraft,noDestinationDraft]);
+    await db.query("update communication_messages set subject='Board only' where id=$1", [boardOnlyDraft]);
+    await assert.rejects(send(reader,noDestinationDraft,[],false), /No message destination selected/);
+    await assert.rejects(send(reader,boardOnlyDraft,[secondEmployee],false), /Recipients changed/);
+    await db.query("update communication_messages set audience_employees=ARRAY[$2]::uuid[] where id=$1", [boardOnlyDraft, secondEmployee]);
+    await assert.rejects(send(reader,boardOnlyDraft,[],false), /Recipients changed/);
+    await db.query("update communication_messages set audience_employees='{}' where id=$1", [boardOnlyDraft]);
+    assert.deepEqual(await send(reader,boardOnlyDraft,[],false), [{ count: 0 }]);
+    await assert.rejects(send(reader,boardOnlyDraft,[],false), /Draft changed/);
+    assert.deepEqual((await board()).filter(post => post.title === "Board only"),
+      [{ author_id: reader, title: "Board only", body: "Draft body", expires_at: null }]);
+    assert.deepEqual((await db.query("select employee_id from communication_message_recipients where message_id=$1", [boardOnlyDraft])).rows, []);
+    assert.deepEqual((await db.query("select employee_id from communication_email_deliveries where message_id=$1", [boardOnlyDraft])).rows, []);
+    assert.deepEqual((await db.query("select status,notify_by_email,requires_acknowledgment from communication_messages where id=$1", [boardOnlyDraft])).rows,
+      [{ status: "sent", notify_by_email: false, requires_acknowledgment: false }]);
     await assert.rejects(db.query("select public.remind_staff_communication($1,$2,false)",[reader,draft]), /owner required/);
     await savePermissions(owner, reader, '{"communications":"none"}', await profileRevision(reader));
     assert.deepEqual(await senderAccess(reader), { access: null });

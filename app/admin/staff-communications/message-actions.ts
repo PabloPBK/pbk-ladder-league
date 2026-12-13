@@ -74,15 +74,18 @@ export async function sendMessageDraft(_previous: MessageActionResult, form: For
   const target = form.get("target");
   const revision = form.get("revision");
   const ids = [...new Set(form.getAll("recipient"))];
-  if (!isEmployeeId(target) || !isEmployeeId(revision) || !ids.length || !ids.every(isEmployeeId)) {
-    return { error: "Preview the draft and choose at least one recipient." };
+  if (!isEmployeeId(target) || !isEmployeeId(revision) || !ids.every(isEmployeeId)) {
+    return { error: "Preview the draft before sending." };
   }
-  if (form.get("confirm_recipients") !== "on") return { error: "Confirm the recipient list before sending." };
+  if (form.get("confirm_recipients") !== "on") return { error: "Confirm the delivery shown in the preview." };
   const { error } = await supabaseAdmin.rpc("send_staff_communication", {
     actor: actor.id, target, expected_revision: revision, preview_ids: ids, email_available: staffEmailAvailable(),
   });
   if (error?.code === "42501") return senderRequired;
   if (error?.code === "40001") return { error: "The draft or its recipients changed. Reload the preview before sending." };
+  if (error?.code === "22023" && error.message === "No message destination selected.") {
+    return { error: "Add a recipient or select the Employee Board." };
+  }
   if (error?.code === "22023") return { error: "Email is unavailable. Turn off email notifications or try again once email is configured." };
   if (error) return { error: "Unable to confirm the send. Check Sent Messages before retrying." };
   revalidatePath(communicationsPath);
