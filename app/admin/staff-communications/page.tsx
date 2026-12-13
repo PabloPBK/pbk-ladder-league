@@ -3,15 +3,19 @@ import { redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
 import { messagePageSize, newStaffMessageUrl, resolveMessageAudience, staffMessageUrl } from "@/lib/data/staff-messaging";
+import { lynnwoodStationEmail } from "@/lib/data/staff-message-station";
 import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { loadCommunicationsDirectory } from "@/lib/server/communications-directory";
 import { requireStaffUser } from "@/lib/server/require-auth";
+import { readStationHome, readStationPin, stationAnnouncements } from "@/lib/server/staff-message-station";
 import { readManagedMessage, readMessageReport, readMessagingAccess, readStaffAudience, readStaffInbox, readStaffUnread } from "@/lib/server/staff-messaging";
 import { staffEmailAvailable } from "@/lib/server/staff-messaging-email";
 import { EmployeeDirectory } from "./EmployeeDirectory";
 import { InboxWorkspace } from "./InboxWorkspace";
 import { DraftEditor, DraftPreview, ManagedMessageList, SentMessage, SentReport } from "./ManagerWorkspace";
 import { panelClass, submitClass } from "./messaging-styles";
+import { MessageStation } from "./MessageStation";
+import { StationAnnouncementSettings, StationPinSettings } from "./StationSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -96,6 +100,14 @@ export default async function StaffCommunicationsPage({ searchParams }: {
     redirect("/");
   }
 
+  if (user.email?.toLowerCase() === lynnwoodStationEmail) {
+    const station = await readStationHome(user.id).catch(() => null);
+    return <AppLayout title="Lynnwood Staff Message Station">
+      {station ? <MessageStation station={station} />
+        : <Unavailable>The Lynnwood message station is unavailable.</Unavailable>}
+    </AppLayout>;
+  }
+
   const [access, unread, params] = await Promise.all([
     readMessagingAccess(user.id).catch(() => null),
     readStaffUnread(user.id).catch(() => null),
@@ -106,6 +118,10 @@ export default async function StaffCommunicationsPage({ searchParams }: {
   const tab = visibleTabs.find(item => item.id === params.tab)?.id ?? "inbox";
   const requestedPage = typeof params.page === "string" && /^\d+$/.test(params.page) ? Number(params.page) : 0;
   const page = Math.min(1000, requestedPage);
+  const [stationPin, announcements] = await Promise.all([
+    tab === "inbox" && unread?.available ? readStationPin(user.id).catch(() => null) : null,
+    tab === "inbox" && canManage ? stationAnnouncements(user.id).catch(() => null) : null,
+  ]);
 
   let content;
   if (!unread) {
@@ -132,6 +148,8 @@ export default async function StaffCommunicationsPage({ searchParams }: {
           {item.id === "inbox" && unread.count > 0 ? ` (${unread.count})` : ""}
         </Link>)}
       </nav>}
+      {stationPin && <StationPinSettings configured={stationPin.configured} />}
+      {announcements && <StationAnnouncementSettings announcements={announcements} />}
       {content}
     </div>
   </AppLayout>;
