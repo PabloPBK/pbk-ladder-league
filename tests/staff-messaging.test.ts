@@ -188,6 +188,19 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.exec("set role authenticated");
     await assert.rejects(senderAccess(owner), /permission denied/);
     await db.exec("reset role");
+
+    await db.exec(await readFile(new URL("../supabase/migrations/20261213180726_default_personal_staff_messaging.sql", import.meta.url), "utf8"));
+    assert.deepEqual(await senderAccess(owner), { access: "owner" });
+    assert.deepEqual(await senderAccess(reader), { access: null });
+    assert.deepEqual(await senderAccess(shared), { access: null });
+    await savePermissions(owner, reader, "{}", await profileRevision(reader));
+    assert.deepEqual(await senderAccess(reader), { access: "sender" });
+    await db.query("update auth.users set raw_app_meta_data = '{\"operations_role\":\"front_desk\"}' where id=$1", [coworker]);
+    assert.deepEqual(await senderAccess(coworker), { access: "sender" });
+    await assert.rejects(send(coworker,unsentDraft,[secondEmployee]), /Draft changed/);
+    assert.deepEqual(await send(reader,unsentDraft,[secondEmployee],false), [{ count: 1 }]);
+    await db.query("insert into public.staff_account_suspensions values ($1)", [coworker]);
+    assert.deepEqual(await senderAccess(coworker), { access: null });
   });
 });
 
