@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
 import { canUseStaffRoute, type StaffAccessContext } from "@/lib/data/staff-access-context";
-import type { StaffRouteRule } from "@/lib/data/staff-route-access";
+import { staffRouteRule, type StaffRouteRule } from "@/lib/data/staff-route-access";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function requireStaffUser(rule?: StaffRouteRule, facility?: StaffFacility) {
@@ -51,6 +51,12 @@ export async function requireStaffUser(rule?: StaffRouteRule, facility?: StaffFa
   }
 
   return user;
+}
+
+export async function requireStaffRoute(path: string, method = "GET") {
+  const rule = staffRouteRule(path, method);
+  if (!rule) throw new Error("STAFF_ACCESS_DENIED");
+  return requireStaffUser(rule);
 }
 
 export async function readStaffAccessContext() {

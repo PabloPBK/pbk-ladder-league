@@ -25,7 +25,7 @@ export type OperationsStaffSession = {
   legacyFacilityAdmin?: boolean;
 };
 
-export function canShowOperationsShortcut(session: OperationsStaffSession | null, href: string, method: "GET" | "POST" = "GET"): boolean {
+export function canShowOperationsShortcut(session: OperationsStaffSession | null, href: string, method = "GET"): boolean {
   if (!session?.activeStaffSession) return false;
   const { context, facilityAccessEnabled } = session;
   if (context && (!context.staff || context.suspended)) return false;

@@ -2,7 +2,8 @@ import "server-only";
 
 import { notFound, redirect } from "next/navigation";
 import { NextResponse } from "next/server";
-import { permitsStaffOperation, type StaffPermission } from "@/lib/data/staff-module-access";
+import type { StaffPermission } from "@/lib/data/staff-module-access";
+import { canUseStaffRoute } from "@/lib/data/staff-access-context";
 import type { StaffFacility } from "@/lib/data/staff-facilities";
 import { isFrontDesk } from "@/lib/data/operations-role";
 import { readStaffAccessContext, requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
@@ -11,12 +12,14 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 export async function requireFacilityAdmin(
   module?: "tv" | "open_play", level: Exclude<StaffPermission, "none"> = "view", facility?: StaffFacility,
 ) {
-  const user = await requireStaffUser(undefined, facility);
+  const user = await requireStaffUser(undefined, facility ?? (module ? "lynnwood" : undefined));
   if (isFrontDesk(user)) throw new Error("FACILITY_ADMIN_ACCESS_DENIED");
 
   const context = await readStaffAccessContext();
   if (context?.managed && module) {
-    if (permitsStaffOperation(context.permissions?.[module], level)) return user;
+    if (canUseStaffRoute(context, {
+      modules: [module], level, program: module === "tv" ? "tv_tools" : "no_show_tools",
+    })) return user;
     throw new Error("FACILITY_ADMIN_ACCESS_DENIED");
   }
 

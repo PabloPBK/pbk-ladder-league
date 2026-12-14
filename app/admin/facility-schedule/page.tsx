@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
+import { canShowOperationsShortcut } from "@/lib/data/operations-navigation";
 import { WorkspaceBackLink } from "@/components/layout/WorkspaceBackLink";
 import { getActiveLeagueEvent, type LeagueEventRecord } from "@/lib/data/events";
 import { getEventRound } from "@/lib/data/currentRound";
@@ -263,6 +265,9 @@ export default function FacilitySchedulePage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [dirty, setDirty] = useState(false);
   const [openEvents, setOpenEvents] = useState<number[]>([]);
+  const staffSession = useOperationsStaffSession();
+  const canManageColors = canShowOperationsShortcut(staffSession, "/admin/facility-schedule/colors") &&
+    canShowOperationsShortcut(staffSession, "/api/facility-wristband-colors", "POST");
   const [wristbandColors, setWristbandColors] = useState<WristbandColor[]>([]);
   const [colorsError, setColorsError] = useState("");
   const [showEventSetup, setShowEventSetup] = useState(false);
@@ -325,7 +330,7 @@ export default function FacilitySchedulePage() {
 
     async function loadWristbandColors() {
       try {
-        const response = await fetch("/api/facility-wristband-colors", {
+        const response = await fetch("/api/facility-schedule/wristband-palette", {
           cache: "no-store",
         });
         if (!response.ok) throw new Error("Unable to load wristband colors");
@@ -672,13 +677,13 @@ export default function FacilitySchedulePage() {
           <p className="mt-2 text-zinc-400">
             Pickleball Kingdom Lynnwood · 12 Courts
           </p>
-          <Link href="/admin/facility-schedule/colors" prefetch={false}
+          {canManageColors && <Link href="/admin/facility-schedule/colors" prefetch={false}
             onNavigate={(event) => {
               if (leaveConfirmation && !window.confirm(leaveConfirmation)) event.preventDefault();
             }}
             className="mt-3 inline-block text-sm font-semibold text-blue-400 hover:text-blue-300">
             Manage Wristband Colors →
-          </Link>
+          </Link>}
           {colorsError && <p className="mt-2 text-sm text-red-300">{colorsError}. Existing assignments remain unchanged; reload to retry.</p>}
         </header>
 

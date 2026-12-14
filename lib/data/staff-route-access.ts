@@ -1,9 +1,15 @@
 import type { StaffModule, StaffPermission } from "@/lib/data/staff-module-access";
 import { staffEmailWorkerPath } from "@/lib/data/staff-messaging";
 
+// These programs share an override only when the workbook assigns identical
+// role rules across the entire group (the no-show programs and the TV tools).
+export type StaffProgram = "create_league" | "partnered_leagues" | "wristband_colors" | "no_show_tools" | "tv_tools";
+
 export type StaffRouteRule = {
   modules: readonly StaffModule[];
   level: Exclude<StaffPermission, "none">;
+  program?: StaffProgram;
+  alternatives?: readonly StaffRouteRule[];
 };
 
 const leagueEvent = /^\/api\/events\/[^/]+/;
@@ -48,19 +54,29 @@ export function staffRouteRule(path: string, method: string): StaffRouteRule | n
     const sensitive = /^\/api\/club-rating\/(?:send-announcements|test-email)$/.test(path);
     return { modules: ["club_rating"], level: sensitive ? management : ordinary };
   }
-  if (path === "/api/open-play-no-shows/daily-review") return { modules: ["open_play"], level: management };
-  if (/^\/(?:admin|api)\/open-play-no-shows(?:\/|$)/.test(path)) return { modules: ["open_play"], level: ordinary };
+  if (/^\/(?:admin|api)\/open-play-no-shows(?:\/|$)/.test(path)) {
+    return { modules: ["open_play"], level: path.endsWith("/daily-review") ? management : ordinary, program: "no_show_tools" };
+  }
   if (/^\/admin\/circuit-management(?:\/|$)/.test(path)) return { modules: ["publishing"], level: ordinary };
+  if (path === "/admin/leagues/new" || path === "/api/leagues/create") {
+    return { modules: ["leagues"], level: path === "/admin/leagues/new" ? "view" : management, program: "create_league" };
+  }
   if (path === "/admin/tv-manager/rosters" || /^\/api\/roster-(?:events|players|teams|import|logo)$/.test(path)) {
-    return { modules: ["leagues"], level: ordinary };
+    return { modules: ["leagues"], level: ordinary, program: "partnered_leagues" };
   }
   if (/^\/admin\/tv-manager(?:\/|$)/.test(path) || /^\/api\/tv-/.test(path)) {
     const operator = path === "/api/tv-refresh" || /^\/api\/tv-screens\/[^/]+\/launch$/.test(path);
-    return { modules: ["tv"], level: operator ? ordinary : management };
+    return { modules: ["tv"], level: operator ? ordinary : management, program: "tv_tools" };
+  }
+  if (path === "/admin/facility-schedule/colors" || path === "/api/facility-wristband-colors") {
+    return { modules: ["facility"], level: management, program: "wristband_colors" };
+  }
+  if (path === "/api/facility-schedule/wristband-palette") {
+    return { modules: ["facility"], level: "view" };
   }
   if (/^\/admin\/facility-schedule(?:\/|$)/.test(path) ||
-      /^\/api\/facility-(?:schedule|wristband-colors|branding)$/.test(path)) {
-    const settings = path.endsWith("/announcements") || path.endsWith("/branding") || path.endsWith("-colors");
+      /^\/api\/facility-(?:schedule|branding)$/.test(path)) {
+    const settings = path.endsWith("/announcements") || path.endsWith("/branding");
     return { modules: ["facility"], level: settings ? management : ordinary };
   }
   if (/^\/admin\/revenue(?:\/|$)|^\/api\/league-revenue(?:\/|$)|^\/api\/(?:events|seasons)\/[^/]+\/revenue$/.test(path)) {
@@ -79,7 +95,16 @@ export function staffRouteRule(path: string, method: string): StaffRouteRule | n
   if (/^\/admin\/(?:players|player-directory|programs\/players)(?:\/|$)|^\/(?:api\/)?players(?:\/|$)/.test(path)) {
     return { modules: ["players"], level: ordinary };
   }
-  if (path === "/admin/programs/facility") return { modules: ["facility", "open_play", "tv"], level: "view" };
+  if (path === "/admin/programs/facility") {
+    return {
+      modules: ["facility"], level: "view",
+      alternatives: [
+        { modules: ["facility"], level: "view", program: "wristband_colors" },
+        { modules: ["open_play"], level: "view", program: "no_show_tools" },
+        { modules: ["tv"], level: "view", program: "tv_tools" },
+      ],
+    };
+  }
   if (/^\/api\/history\/[^/]+\/dupr-export$/.test(path)) return { modules: ["leagues"], level: "operate" };
   if (path === "/api/session-backup") return { modules: ["leagues"], level: "view" };
   if (leagueEvent.test(path) ||
@@ -87,7 +112,7 @@ export function staffRouteRule(path: string, method: string): StaffRouteRule | n
       /^\/(?:leagues|history|walking|setup|stats)(?:\/|$)/.test(path) ||
       /^\/admin(?:$|\/(?:scores|leagues)(?:\/|$))/.test(path)) {
     const settings = /\/(?:cancel|prize-money)$/.test(path) ||
-      /^\/api\/(?:history|leagues|seasons)(?:\/|$)/.test(path) || path === "/admin/leagues/new";
+      /^\/api\/(?:history|leagues|seasons)(?:\/|$)/.test(path);
     return { modules: ["leagues"], level: settings ? management : ordinary };
   }
   return null;

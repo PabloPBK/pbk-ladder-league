@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireStaffRoute } from "@/lib/server/require-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +63,7 @@ function getDatabase() {
 
 export async function POST(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-import", "POST");
 
     const body = await request.json().catch(() => null);
 

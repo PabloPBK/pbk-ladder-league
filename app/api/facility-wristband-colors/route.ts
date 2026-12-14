@@ -1,7 +1,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireStaffRoute } from "@/lib/server/require-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -65,6 +65,7 @@ function validHex(value: unknown): value is string {
 
 export async function GET() {
   try {
+    await requireStaffRoute("/api/facility-wristband-colors");
     const db = getDatabase();
 
     const { data, error } = await db
@@ -86,7 +87,7 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/facility-wristband-colors", "POST");
 
     const body: ColorInput | null =
       await request.json().catch(() => null);
@@ -141,7 +142,7 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/facility-wristband-colors", "PATCH");
 
     const body = await request.json().catch(() => null);
     const id = body?.id;
