@@ -44,15 +44,11 @@ export const staffModules = [
 export const assignedStaffRoles = [
   {
     "id": "full_admin",
-    "label": "Full Administrator"
+    "label": "Admin"
   },
   {
     "id": "shift_manager",
-    "label": "Shift Manager"
-  },
-  {
-    "id": "module_manager",
-    "label": "Module Manager"
+    "label": "Manager"
   },
   {
     "id": "coach",
@@ -81,7 +77,7 @@ export type AssignedStaffRole = typeof assignedStaffRoles[number]["id"];
 export type StaffPermissionMap = Record<StaffModule, StaffPermission>;
 export type StaffPermissionOverrides = Partial<StaffPermissionMap>;
 export type StaffRoleProfile = {
-  user_id: string; role: AssignedStaffRole; overrides: StaffPermissionOverrides; revision: string;
+  user_id: string; role: AssignedStaffRole | null; overrides: StaffPermissionOverrides; revision: string;
 };
 export type StaffRoleTemplate = { role: AssignedStaffRole; defaults: StaffPermissionMap };
 

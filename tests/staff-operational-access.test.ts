@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { NextRequest } from "next/server";
-import { type StaffPermissionMap } from "../lib/data/staff-module-access";
+import { assignedStaffRoles, type StaffPermissionMap } from "../lib/data/staff-module-access";
 import { proxy } from "../proxy";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -13,7 +13,6 @@ const databaseRef = "qllhlomelmzucvdevmzp";
 const roles = {
   full_admin: "mmmmmmmmm",
   shift_manager: "ooooovvvn",
-  module_manager: "nnnnnnnnn",
   coach: "vvnnnvonn",
   front_desk: "onnnnnnnn",
   read_only: "vvnvvvvvn",
@@ -79,6 +78,27 @@ test("the actual request guard enforces each database role on staff pages and AP
     await db.exec(await readFile(new URL("../supabase/migrations/" + migration, import.meta.url), "utf8"));
   }
   await db.query("insert into public.staff_lifecycle_owner(owner_id) values ($1)", [owner]);
+  await db.query("select public.save_staff_module_profile($1,$2,'module_manager',$3,null)", [
+    owner, employee, { tv: "manage", revenue: "view" },
+  ]);
+  const effectivePermissions = async (id: string) => {
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
+    return (await db.query<{ permissions: StaffPermissionMap }>(
+      "select public.current_staff_module_permissions() as permissions",
+    )).rows[0].permissions;
+  };
+  const previous = await effectivePermissions(employee);
+  await db.exec(await readFile(new URL("../supabase/migrations/20261214214328_consolidate_staff_system_roles.sql", import.meta.url), "utf8"));
+  assert.deepEqual(assignedStaffRoles.map(role => role.label), ["Admin", "Manager", "Coach", "Front Desk", "Read Only"]);
+  const storedRoles = (await db.query<{ role: string }>("select role from public.staff_module_role_templates")).rows;
+  assert.deepEqual(storedRoles.map(entry => entry.role).sort(), assignedStaffRoles.map(role => role.id).sort());
+  assert.deepEqual(await effectivePermissions(employee), previous);
+  const migrated = (await db.query<{ role: string; overrides: StaffPermissionMap }>(
+    "select role,overrides from public.staff_module_profiles where user_id=$1", [employee],
+  )).rows[0];
+  assert.equal(migrated.role, "shift_manager");
+  assert.equal(migrated.overrides.tv, "manage");
+  assert.equal(migrated.overrides.revenue, "view");
 
   // Exercise the actual Next proxy and Supabase SSR cookie path with a fixture
   // Auth service. Role resolution is out of the same SQL migration as deployment.
@@ -138,9 +158,9 @@ test("the actual request guard enforces each database role on staff pages and AP
   }
 
   await db.query(`
-    update public.staff_module_profiles set role='module_manager', overrides='{"tv":"manage","revenue":"view"}'
+    update public.staff_module_profiles set role='shift_manager', overrides=$2
     where user_id=$1
-  `, [employee]);
+  `, [employee, migrated.overrides]);
   await check("/admin/tv-manager", "GET", true);
   await check("/api/tv-screens", "PATCH", true);
   await check("/api/events/8844/revenue", "GET", true);
@@ -159,10 +179,19 @@ test("the actual request guard enforces each database role on staff pages and AP
   assert.equal((await proxy(signedRequest("/api/pb101/email/process", "GET"))).status, 200);
 
   const newStaff = "00000000-0000-4000-8000-000000000004";
+  await db.query("insert into auth.users(id,email) values ($1,'new-staff@example.invalid')", [newStaff]);
   await db.query("insert into staff_users values ($1)", [newStaff]);
+  assert.deepEqual((await db.query("select role from public.staff_module_profiles where user_id=$1", [newStaff])).rows,
+    [{ role: null }]);
   await check("/admin/scores", "GET", false, newStaff);
   await db.query("select set_config('request.jwt.claim.sub', $1, false)", [newStaff]);
   await db.exec("set role authenticated");
   assert.equal((await db.query("select * from public.tournaments")).rows.length, 0);
   await assert.rejects(db.query("insert into public.tournaments values (2)"), /row-level security/);
+  await db.exec("reset role");
+  const { rows } = await db.query<{ revision: string }>(
+    "select revision from public.staff_module_profiles where user_id=$1", [newStaff],
+  );
+  await db.query("select public.save_staff_module_profile($1,$2,'shift_manager','{}',$3)", [owner, newStaff, rows[0].revision]);
+  assert.equal((await effectivePermissions(newStaff)).leagues, "operate");
 });

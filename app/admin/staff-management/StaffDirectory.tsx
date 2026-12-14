@@ -58,7 +58,7 @@ function StaffEditForm({ employee, profile, facilities, onClose, onSaved }: {
         <input type="hidden" name="revision" value={initial.profile?.revision ?? ""} />
         <label className="grid gap-1 font-semibold">System role
           <select name="role" className={input} defaultValue={initial.profile?.role ?? ""}>
-            {!initial.profile && <option value="">Keep existing access</option>}
+            {!initial.profile?.role && <option value="">Keep existing access</option>}
             {assignedStaffRoles.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
           </select>
         </label>
