@@ -164,7 +164,8 @@ export async function proxy(request: NextRequest) {
         response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
         return next;
       }
-      if (ratingOnly && !personalCommunications && !ratingPath && pathname !== "/login") return deny(403);
+      if (ratingOnly && !personalCommunications && !ratingPath && pathname !== "/login" &&
+          !(utility && pathname === "/api/staff-management/session")) return deny(403);
       const isAdministration = pathname === "/admin/programs/administration" || pathname === "/admin/staff-management";
       if (!isLanding && !canUseStaffRoute(context, staffRouteRule(pathname, request.method)) &&
           !(context.staff && (probe || utility || isAdministration || personalCommunications))) return deny(403);

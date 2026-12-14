@@ -31,3 +31,33 @@ test("publishing shortcuts follow module permissions and the existing facility b
   assert.equal(canShowOperationsShortcut(null, circuit), false);
   assert.equal(canShowOperationsShortcut({ activeStaffSession: true, facilityAccessEnabled: false, context: null }, events), true);
 });
+
+test("hub links and submenu items require their own module permission", () => {
+  const session = staff({ permissions: { facility: "view", players: "view" } as StaffPermissionMap });
+  for (const href of ["/admin/programs/facility", "/admin/facility-schedule", "/admin/programs/players", "/admin/player-directory"]) {
+    assert.equal(canShowOperationsShortcut(session, href), true, href);
+  }
+  for (const href of ["/leagues", "/admin", "/admin/tv-manager", "/admin/open-play-no-shows",
+    "/admin/pb101", "/admin/club-rating", "/admin/programs/administration", "/admin/staff-management", "/admin/revenue", events, circuit]) {
+    assert.equal(canShowOperationsShortcut(session, href), false, href);
+  }
+  assert.equal(canShowOperationsShortcut(staff({ permissions: { tv: "view" } as StaffPermissionMap }), "/admin/tv-manager"), true);
+  assert.equal(canShowOperationsShortcut(session, "/admin/facility-schedule", "POST"), false);
+  assert.equal(canShowOperationsShortcut(staff({ permissions: { facility: "operate" } as StaffPermissionMap }), "/admin/facility-schedule", "POST"), true);
+  assert.equal(canShowOperationsShortcut(staff({ permissions: { revenue: "view" } as StaffPermissionMap }), "/admin/programs/administration"), true);
+  assert.equal(canShowOperationsShortcut({ ...staff(), staffManagement: true }, "/admin/programs/administration"), true);
+  assert.equal(canShowOperationsShortcut(null, "/leagues"), false);
+});
+
+test("navigation respects legacy grants, the front desk workspace, and Poulsbo rating scope", () => {
+  const legacy = staff({ managed: false, permissions: null });
+  assert.equal(canShowOperationsShortcut(legacy, "/admin/tv-manager"), false);
+  assert.equal(canShowOperationsShortcut({ ...legacy, legacyFacilityAdmin: true }, "/admin/tv-manager"), true);
+  assert.equal(canShowOperationsShortcut({ ...legacy, legacyRevenue: true }, "/admin/revenue"), true);
+  const frontDesk = { ...legacy, frontDesk: true };
+  assert.equal(canShowOperationsShortcut(frontDesk, "/leagues"), true);
+  assert.equal(canShowOperationsShortcut(frontDesk, "/admin/facility-schedule"), false);
+  const rating = { ...staff({ facilities: ["poulsbo"], permissions: { club_rating: "view", publishing: "view" } as StaffPermissionMap }), poulsboRatingOnly: true };
+  assert.equal(canShowOperationsShortcut(rating, "/admin/club-rating/players"), true);
+  assert.equal(canShowOperationsShortcut(rating, events), false);
+});
