@@ -15,12 +15,13 @@ import { InboxWorkspace } from "./InboxWorkspace";
 import { DraftEditor, DraftPreview, ManagedMessageList, SentMessage, SentReport } from "./ManagerWorkspace";
 import { panelClass, submitClass } from "./messaging-styles";
 import { MessageStation } from "./MessageStation";
-import { StationAnnouncementSettings, StationPinSettings } from "./StationSettings";
+import { EmployeeBoard, StationPinSettings } from "./StationSettings";
 
 export const dynamic = "force-dynamic";
 
 const tabs = [
   { id: "inbox", label: "Inbox" },
+  { id: "board", label: "Employee Board" },
   { id: "sent", label: "Sent Messages", access: "sender" },
   { id: "drafts", label: "Drafts", access: "sender" },
   { id: "acknowledgments", label: "Acknowledgment Reports", access: "owner" },
@@ -39,6 +40,8 @@ async function StaffMessagingContent({ actor, tab, params, page, canManage }: {
   const messageId = isEmployeeId(params.message) ? params.message : null;
   const emailAvailable = staffEmailAvailable();
   const author = canManage ? null : actor;
+
+  if (tab === "board") return <EmployeeBoard announcements={await stationAnnouncements(actor)} />;
 
   if (tab === "directory") {
     const directory = await loadCommunicationsDirectory();
@@ -94,7 +97,8 @@ export default async function StaffCommunicationsPage({ searchParams }: {
   } catch (error) {
     if (error instanceof Error && error.message === "AUTH_REQUIRED") {
       const params = await searchParams;
-      const next = staffMessageUrl({ message: isEmployeeId(params.message) ? params.message : undefined });
+      const next = staffMessageUrl({ tab: params.tab === "board" ? "board" : undefined,
+        message: isEmployeeId(params.message) ? params.message : undefined });
       redirect("/login?next=" + encodeURIComponent(next));
     }
     redirect("/");
@@ -118,10 +122,7 @@ export default async function StaffCommunicationsPage({ searchParams }: {
   const tab = visibleTabs.find(item => item.id === params.tab)?.id ?? "inbox";
   const requestedPage = typeof params.page === "string" && /^\d+$/.test(params.page) ? Number(params.page) : 0;
   const page = Math.min(1000, requestedPage);
-  const [stationPin, announcements] = await Promise.all([
-    tab === "inbox" && unread?.available ? readStationPin(user.id).catch(() => null) : null,
-    tab === "inbox" && unread?.available ? stationAnnouncements(user.id).catch(() => null) : null,
-  ]);
+  const stationPin = tab === "inbox" && unread?.available ? await readStationPin(user.id).catch(() => null) : null;
 
   let content;
   if (!unread) {
@@ -149,7 +150,6 @@ export default async function StaffCommunicationsPage({ searchParams }: {
         </Link>)}
       </nav>}
       {stationPin && <StationPinSettings configured={stationPin.configured} />}
-      {announcements && <StationAnnouncementSettings announcements={announcements} />}
       {content}
     </div>
   </AppLayout>;

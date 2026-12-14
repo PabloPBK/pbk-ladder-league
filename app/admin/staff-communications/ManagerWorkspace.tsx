@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { boardDisplayDurationLabel } from "@/lib/data/staff-message-station";
 import { communicationPriorities } from "@/lib/data/staff-communications";
 import { newStaffMessageUrl, staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
 import { listManagedMessages } from "@/lib/server/staff-messaging";
 import { MessageBody, MessagePagination, PriorityLabel } from "./InboxWorkspace";
 import { MessagingForm } from "./MessagingForm";
 import { RecipientSelector } from "./RecipientSelector";
+import { MessageBoardOptions } from "./StationSettings";
 import { deleteMessageDraft, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
@@ -81,16 +83,7 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
         </label>
       </div>
       {!emailAvailable && <p className="text-sm text-pbk-muted">Email notifications are unavailable until application email is configured.</p>}
-      <div className="space-y-1 rounded-lg border border-pbk-line p-3 text-sm">
-        <label className="flex min-h-10 items-center gap-2 font-semibold">
-          <input name="post_to_lynnwood_board" type="checkbox" aria-describedby="lynnwood-board-description"
-            defaultChecked={draft?.post_to_lynnwood_board} />Post to Lynnwood Employee Board
-        </label>
-        <p id="lynnwood-board-description" className="text-pbk-muted">
-          Leave recipients empty to post only to the board. The subject and message stay on the front-desk screen until removed.
-          Board posts allow 120 characters for the subject and 1,200 for the message.
-        </p>
-      </div>
+      <MessageBoardOptions selected={draft?.post_to_lynnwood_board} days={draft?.lynnwood_board_display_days} />
       <details className="text-sm">
         <summary className="cursor-pointer font-semibold">Priority</summary>
         <label className="mt-2 grid max-w-xs gap-1 font-semibold">Message priority
@@ -127,9 +120,11 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
     {hasRecipients && <p className="text-sm text-pbk-muted">
       {draft.requires_acknowledgment ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
     </p>}
-    {draft.post_to_lynnwood_board && <p className="rounded-lg border border-pbk-gold/60 p-3 text-sm font-semibold">
-      {boardOnly ? "Board-only post. " : ""}The subject and message will appear on the Lynnwood front-desk screen until removed.
-    </p>}
+    {draft.post_to_lynnwood_board && <div className="space-y-1 rounded-lg border border-pbk-gold/60 p-3 text-sm">
+      <p className="font-semibold">{boardOnly ? "Board-only post" : "Lynnwood Employee Board"}</p>
+      <p>The subject and message will appear on the Lynnwood front-desk screen {draft.lynnwood_board_display_days
+        ? `for ${boardDisplayDurationLabel(draft.lynnwood_board_display_days)}` : "until removed"}.</p>
+    </div>}
     {hasRecipients && <div className="rounded-lg border border-pbk-line p-3">
       <h3 className="font-semibold">{recipients.length} {recipients.length === 1 ? "recipient" : "recipients"}</h3>
       <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm text-pbk-muted">

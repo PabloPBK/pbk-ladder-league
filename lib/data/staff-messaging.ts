@@ -1,6 +1,7 @@
 import { communicationPriorities, isEmployeeId, optionalCommunicationUrl } from "@/lib/data/staff-communications";
 import { isStaffFacility, type StaffFacility } from "@/lib/data/staff-facilities";
 import { normalizedStaffPosition } from "./staff-positions";
+import { readBoardDisplayDays, type BoardDisplayDays } from "./staff-message-station";
 
 export const staffUnreadPath = "/api/staff-communications/unread";
 export const staffEmailWorkerPath = "/api/staff-communications/email/process";
@@ -15,6 +16,7 @@ export type DraftFields = AudienceSelection & {
   requires_acknowledgment: boolean;
   notify_by_email: boolean;
   post_to_lynnwood_board: boolean;
+  lynnwood_board_display_days: BoardDisplayDays;
 };
 
 export type StaffMessage = DraftFields & {
@@ -150,6 +152,7 @@ export function readDraft(form: FormData): DraftFields {
   const mode = form.get("recipient_mode");
   const rawUrl = form.get("url");
   const postToBoard = form.get("post_to_lynnwood_board") === "on";
+  const boardDisplayDays = readBoardDisplayDays(form.get("lynnwood_board_display_days") ?? "indefinite");
   if (!subject || subject.length > 180 || [...subject].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127) ||
       !body || body.length > 20_000 ||
       !communicationPriorities.some(value => value === priority) || !facilities.every(isStaffFacility) ||
@@ -161,6 +164,7 @@ export function readDraft(form: FormData): DraftFields {
   if (postToBoard && (subject.length > 120 || body.length > 1200)) {
     throw new Error("For the employee board, keep the subject within 120 characters and the message within 1,200 characters.");
   }
+  if (postToBoard && boardDisplayDays === undefined) throw new Error("Choose a valid Employee Board display duration.");
   let url;
   try {
     url = optionalCommunicationUrl(rawUrl);
@@ -181,6 +185,7 @@ export function readDraft(form: FormData): DraftFields {
     requires_acknowledgment: form.get("requires_acknowledgment") === "on",
     notify_by_email: form.get("notify_by_email") === "on",
     post_to_lynnwood_board: postToBoard,
+    lynnwood_board_display_days: postToBoard ? boardDisplayDays ?? null : null,
   };
 }
 
