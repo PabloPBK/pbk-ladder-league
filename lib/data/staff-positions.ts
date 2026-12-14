@@ -4,7 +4,6 @@ export const staffPositions = [
   "Front Desk",
   "General Manager",
   "Manager",
-  "Staff Access",
 ] as const;
 
 export function normalizedStaffPosition(value: string) {

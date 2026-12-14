@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isStaffPositionChoice } from "../lib/data/staff-positions";
 import { readEmployeeProfile } from "../lib/data/staff-communications";
 
 function details() {
@@ -17,7 +18,7 @@ function details() {
 test("employee profile normalizes email, persists both facilities, and keeps login separate", () => {
   assert.deepEqual(readEmployeeProfile(details()), {
     display_name: "Sample Employee", preferred_email: "contact@example.org",
-    position: "Front desk", facilities: ["lynnwood", "poulsbo"], active: true, email_notifications: false,
+    position: "Front Desk", facilities: ["lynnwood", "poulsbo"], active: true, email_notifications: false,
   });
 });
 
@@ -33,4 +34,10 @@ test("employee profile rejects unknown facilities and records opt-in independent
   assert.equal(readEmployeeProfile(form)?.active, false);
   form.set("preferred_email", "bad address");
   assert.equal(readEmployeeProfile(form), null);
+});
+
+test("Staff Access is retired as a position", () => {
+  assert.equal(isStaffPositionChoice("Staff Access"), false);
+  assert.equal(isStaffPositionChoice("Front Desk"), true);
+  assert.equal(isStaffPositionChoice(""), true);
 });
