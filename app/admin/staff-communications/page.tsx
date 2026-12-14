@@ -7,10 +7,11 @@ import { lynnwoodStationEmail } from "@/lib/data/staff-message-station";
 import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { loadCommunicationsDirectory } from "@/lib/server/communications-directory";
 import { requireStaffUser } from "@/lib/server/require-auth";
-import { readStationHome, readStationPin, stationAnnouncements } from "@/lib/server/staff-message-station";
+import { readBoardAcknowledgments, readStationHome, readStationPin, stationAnnouncements } from "@/lib/server/staff-message-station";
 import { readManagedMessage, readMessageReport, readMessagingAccess, readStaffAudience, readStaffInbox, readStaffUnread } from "@/lib/server/staff-messaging";
 import { staffEmailAvailable } from "@/lib/server/staff-messaging-email";
 import { EmployeeDirectory } from "./EmployeeDirectory";
+import { BoardAcknowledgmentAlert } from "./BoardAcknowledgmentAlert";
 import { InboxWorkspace } from "./InboxWorkspace";
 import { DraftEditor, DraftPreview, ManagedMessageList, SentMessage, SentReport } from "./ManagerWorkspace";
 import { panelClass, submitClass } from "./messaging-styles";
@@ -41,7 +42,15 @@ async function StaffMessagingContent({ actor, tab, params, page, canManage }: {
   const emailAvailable = staffEmailAvailable();
   const author = canManage ? null : actor;
 
-  if (tab === "board") return <EmployeeBoard announcements={await stationAnnouncements(actor)} />;
+  if (tab === "board") {
+    const [announcements, alert] = await Promise.all([
+      stationAnnouncements(actor), readBoardAcknowledgments(actor).catch(() => null),
+    ]);
+    return <div className="grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <EmployeeBoard announcements={announcements} />
+      <BoardAcknowledgmentAlert alert={alert} />
+    </div>;
+  }
 
   if (tab === "directory") {
     const directory = await loadCommunicationsDirectory();
@@ -105,9 +114,11 @@ export default async function StaffCommunicationsPage({ searchParams }: {
   }
 
   if (user.email?.toLowerCase() === lynnwoodStationEmail) {
-    const station = await readStationHome(user.id).catch(() => null);
+    const [station, alert] = await Promise.all([
+      readStationHome(user.id).catch(() => null), readBoardAcknowledgments(user.id).catch(() => null),
+    ]);
     return <AppLayout title="Lynnwood Staff Message Station">
-      {station ? <MessageStation station={station} />
+      {station ? <MessageStation station={station} acknowledgmentAlert={alert} />
         : <Unavailable>The Lynnwood message station is unavailable.</Unavailable>}
     </AppLayout>;
   }

@@ -2,14 +2,15 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { stationSessionMs, type StationEmployee, type StationHome, type StationPendingMessage } from "@/lib/data/staff-message-station";
+import { stationSessionMs, type BoardAcknowledgmentAlert as BoardAlert, type StationEmployee, type StationHome, type StationPendingMessage } from "@/lib/data/staff-message-station";
 import type { StaffInboxMessage } from "@/lib/data/staff-messaging";
 import { beginStationInbox, endStationInbox, openStationMessage } from "./station-actions";
+import { BoardAcknowledgmentAlert } from "./BoardAcknowledgmentAlert";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
 type OpenInbox = { name: string; token: string; messages: StationPendingMessage[]; deadline: number };
 
-export function MessageStation({ station }: { station: StationHome }) {
+export function MessageStation({ station, acknowledgmentAlert }: { station: StationHome; acknowledgmentAlert: BoardAlert | null }) {
   const router = useRouter();
   const [employee, setEmployee] = useState<StationEmployee | null>(null);
   const [inbox, setInbox] = useState<OpenInbox | null>(null);
@@ -130,6 +131,7 @@ export function MessageStation({ station }: { station: StationHome }) {
     </section>
 
     <section className={panelClass} aria-labelledby="station-inbox">
+      <BoardAcknowledgmentAlert alert={acknowledgmentAlert} station={!employee && !inbox} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="station-inbox" className="text-2xl font-bold">{inbox ? inbox.name : "Pending Messages"}</h2>
         {(employee || inbox) && <button type="button" className={secondaryClass} onClick={done}>Done / Lock</button>}

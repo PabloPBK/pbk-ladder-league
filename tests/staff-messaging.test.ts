@@ -109,6 +109,10 @@ test("staff communications scopes messages, freezes the preview, and safely trac
   await t.test("the Lynnwood station protects private messages and records acknowledgments", async () => {
     await db.query("update auth.users set email='info@pickleballkingdomlynnwood.com' where id=$1", [shared]);
     await db.exec(await readFile(new URL("../supabase/migrations/20261213182122_lynnwood_staff_message_station.sql", import.meta.url), "utf8"));
+    await db.exec(await readFile(new URL("../supabase/migrations/20261214164205_employee_board_acknowledgment_alert.sql", import.meta.url), "utf8"));
+    const boardAlert = async (actor: string) => (await db.query<{ alert: { count: number; messageId: string | null } | null }>(
+      "select public.staff_message_board_acknowledgments($1) as alert", [actor],
+    )).rows[0].alert;
     const call = async <T,>(name: string, args: unknown[] = []) => (await db.query<{ value: T }>(
       "select public.staff_message_station_" + name + "(" + args.map((_, index) => "$" + (index + 1)).join(",") + ") as value",
       args,
@@ -140,8 +144,17 @@ test("staff communications scopes messages, freezes the preview, and safely trac
       "Only the selected employee may read this.");
     assert.deepEqual((await call<Home>("home", [shared])).employees, []);
     await db.query("update communication_message_recipients set acknowledged_at=null where message_id=$1 and employee_id=$2", [draft, employee]);
+    assert.deepEqual(await boardAlert(shared), { count: 0, messageId: null });
+    await db.query("update communication_messages set audience_all=true where id in ($1,$2)", [draft, privateDraft]);
+    assert.deepEqual(await boardAlert(shared), { count: 1, messageId: null });
+    assert.deepEqual(await boardAlert(reader), { count: 1, messageId: draft });
+    assert.deepEqual(await boardAlert(owner), { count: 1, messageId: null });
+    assert.equal(await boardAlert(privateDraft), null);
     assert.equal((await call<Home>("home", [shared])).employees.length, 1);
     assert.ok((await call<Opened>("message", [shared, token, draft, true])).message?.acknowledged_at);
+    assert.deepEqual(await boardAlert(shared), { count: 0, messageId: null });
+    assert.deepEqual(await boardAlert(reader), { count: 0, messageId: null });
+    await db.query("update communication_messages set audience_all=false where id in ($1,$2)", [draft, privateDraft]);
     const acknowledgment = await db.query<{ acknowledged_at: Date | null }>(
       "select acknowledged_at from communication_message_recipients where message_id=$1 and employee_id=$2", [draft, employee],
     );
@@ -178,6 +191,7 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.exec("set role authenticated");
     await assert.rejects(call("home", [shared]), /permission denied/);
     await assert.rejects(call("announcement", [reader]), /permission denied/);
+    await assert.rejects(boardAlert(reader), /permission denied/);
     await db.exec("reset role");
   });
 

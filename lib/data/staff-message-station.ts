@@ -27,6 +27,7 @@ export type StationAnnouncement = {
 };
 
 export type ManagedStationAnnouncement = StationAnnouncement & { can_remove: boolean };
+export type BoardAcknowledgmentAlert = { count: number; messageId: string | null };
 
 export type StationEmployee = { id: string; name: string; pinReady: boolean };
 
