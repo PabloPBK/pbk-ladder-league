@@ -1,6 +1,6 @@
 
 import { NextResponse } from "next/server";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireStaffRoute } from "@/lib/server/require-auth";
 import { getTVDatabase } from "@/lib/server/tv-database";
 
 export const dynamic = "force-dynamic";
@@ -92,7 +92,7 @@ function validateEventDate(
 // GET: Retrieve all events
 export async function GET() {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-events", "GET");
 
     const db = getTVDatabase();
 
@@ -121,7 +121,7 @@ export async function GET() {
 // POST: Create a new event
 export async function POST(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-events", "POST");
 
     const body = await request.json().catch(() => null);
 
@@ -190,7 +190,7 @@ export async function POST(request: Request) {
 // PATCH: Update an existing event's rating method
 export async function PATCH(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-events", "PATCH");
 
     const body = await request.json().catch(() => null);
 

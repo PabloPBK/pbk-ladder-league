@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
+import { canUseStaffRoute } from "@/lib/data/staff-access-context";
+import { staffRouteRule } from "@/lib/data/staff-route-access";
+import { readStaffAccessContext } from "@/lib/server/require-auth";
 import { requireFacilityAdminPage } from "@/lib/server/require-facility-admin";
 
 const managerSections = [
@@ -25,6 +28,9 @@ const managerSections = [
 
 export default async function TVManagerPage() {
   await requireFacilityAdminPage("/admin/tv-manager");
+  const context = await readStaffAccessContext();
+  const visibleSections = managerSections.filter(({ href }) =>
+    !context || canUseStaffRoute(context, staffRouteRule(href, "GET")));
 
   return (
     <AppLayout
@@ -44,7 +50,7 @@ export default async function TVManagerPage() {
           </p>
 
           <div className="mt-6 grid gap-4 md:grid-cols-3">
-            {managerSections.map((item) => (
+            {visibleSections.map((item) => (
               <Link
                 key={item.title}
                 href={item.href}

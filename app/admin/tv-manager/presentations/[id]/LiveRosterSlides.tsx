@@ -3,6 +3,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
+import { canShowOperationsShortcut } from "@/lib/data/operations-navigation";
 import { liveRosterSlideLabels, roundOneSlideType, type LiveRosterSlideType } from "@/lib/data/tv-roster-slides";
 
 type RosterEvent = {
@@ -17,7 +19,13 @@ type Props = {
   disabled?: boolean;
 };
 
-export default function LiveRosterSlides({
+export default function LiveRosterSlides(props: Props) {
+  const session = useOperationsStaffSession();
+  if (!canShowOperationsShortcut(session, "/admin/tv-manager/rosters")) return null;
+  return <RosterSlideEditor {...props} />;
+}
+
+function RosterSlideEditor({
   presentationId,
   onSlideAdded,
   disabled = false,

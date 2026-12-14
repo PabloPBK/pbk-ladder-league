@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { readLeaguePlan } from "@/lib/data/league-plan";
-import { getStaffApiDenial } from "@/lib/server/require-auth";
+import { requireStaffRoute, staffApiDenial } from "@/lib/server/require-auth";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function POST(request: Request) {
-  const denial = await getStaffApiDenial();
-  if (denial) return denial;
+  try {
+    await requireStaffRoute("/api/leagues/create", "POST");
+  } catch (error) {
+    return staffApiDenial(error);
+  }
 
   let plan;
   try {

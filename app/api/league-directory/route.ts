@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { buildLeagueDirectory } from "@/lib/data/league-directory";
-import { getStaffApiDenial } from "@/lib/server/require-auth";
+import { canUseStaffRoute } from "@/lib/data/staff-access-context";
+import { staffRouteRule } from "@/lib/data/staff-route-access";
+import { getStaffApiDenial, readStaffAccessContext, staffApiDenial } from "@/lib/server/require-auth";
 import { getTVDatabase } from "@/lib/server/tv-database";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -15,10 +17,17 @@ export async function GET() {
   const denial = await getStaffApiDenial();
   if (denial) return denial;
 
+  let context;
+  try {
+    context = await readStaffAccessContext();
+  } catch (error) {
+    return staffApiDenial(error);
+  }
+  const showPartnered = !context || canUseStaffRoute(context, staffRouteRule("/admin/tv-manager/rosters", "GET"));
   try {
     const [leagues, events] = await Promise.all([
       supabaseAdmin.from("leagues").select("id, name, active, seasons(id, name, status, start_date, end_date)"),
-      getTVDatabase().from("roster_events").select("id, name, event_date"),
+      showPartnered ? getTVDatabase().from("roster_events").select("id, name, event_date") : { data: [], error: null },
     ]);
     if (leagues.error || events.error) throw leagues.error ?? events.error;
 

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { lynnwoodClock } from "@/lib/data/member-schedule";
 import { FACILITY_ID, getTVDatabase, readFacilitySchedule, type ScheduleData, type ScheduleRow } from "@/lib/server/facility-schedule";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireStaffRoute } from "@/lib/server/require-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -93,7 +93,7 @@ export async function GET() {
 // Staff-only schedule editing.
 export async function PUT(request: NextRequest) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/facility-schedule", "PUT");
 
     const body = await request.json().catch(() => null);
     const scheduleData = body?.schedule_data;

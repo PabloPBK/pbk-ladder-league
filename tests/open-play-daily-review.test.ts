@@ -20,8 +20,8 @@ test("daily history defaults to the previous 30 Pacific dates and can navigate t
     start: "2026-12-03", end: "2027-01-01", older: "2026-12-02", newer: "2027-01-31",
   });
   assert.equal(dailyReviewRange("2027-02-01", "2027-02-02").end, "2027-01-31");
-  assert.deepEqual(staffRouteRule("/api/open-play-no-shows/daily-review", "POST"), { modules: ["open_play"], level: "manage" });
-  assert.deepEqual(staffRouteRule("/api/open-play-no-shows/import", "POST"), { modules: ["open_play"], level: "operate" });
+  assert.deepEqual(staffRouteRule("/api/open-play-no-shows/daily-review", "POST"), { modules: ["open_play"], level: "manage", program: "no_show_tools" });
+  assert.deepEqual(staffRouteRule("/api/open-play-no-shows/import", "POST"), { modules: ["open_play"], level: "operate", program: "no_show_tools" });
 });
 
 test("daily review tracks uploads and audited state transitions without touching charge records", async (t) => {

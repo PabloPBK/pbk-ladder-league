@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
+import { canShowOperationsShortcut } from "@/lib/data/operations-navigation";
 import { useFrontDesk } from "@/components/auth/useFrontDesk";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ProgramCard, ProgramCardGrid, ProgramOverview } from "@/components/layout/ProgramDashboard";
@@ -21,6 +23,8 @@ const leagueTools = [
 
 export default function LeaguesPage() {
   const frontDesk = useFrontDesk();
+  const session = useOperationsStaffSession();
+  const visibleTools = leagueTools.filter(({ href }) => canShowOperationsShortcut(session, href));
   const [directory, setDirectory] = useState<LeagueDirectory>();
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -61,7 +65,7 @@ export default function LeaguesPage() {
         {entries.map(({ href, label }) => (
           <div key={href} className="grid grid-rows-[1fr_auto] gap-2">
             <ProgramCard href={href} prefetch={false} title={label} action="Open league" />
-            {frontDesk === false && href.startsWith("/admin?") && href.includes("seasonId=") && (
+            {frontDesk === false && canShowOperationsShortcut(session, "/api/seasons", "PATCH") && href.startsWith("/admin?") && href.includes("seasonId=") && (
               <button type="button" disabled={closing} onClick={() => void completeSeason(href, label)}
                 className="justify-self-end text-sm text-zinc-400 underline disabled:opacity-50">
                 Complete Season
@@ -94,11 +98,11 @@ export default function LeaguesPage() {
             </details>
           </section>
         )}
-        {frontDesk === false && (
+        {frontDesk === false && visibleTools.length > 0 && (
           <section className="space-y-4">
             <h2 className="text-xl font-bold text-white">League tools</h2>
             <ProgramCardGrid>
-              {leagueTools.map((tool) => <ProgramCard key={tool.href} {...tool} />)}
+              {visibleTools.map((tool) => <ProgramCard key={tool.href} {...tool} />)}
             </ProgramCardGrid>
           </section>
         )}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireStaffRoute } from "@/lib/server/require-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -93,7 +93,7 @@ async function getEvent(
 // GET: Teams, rankings, and free agents
 export async function GET(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-teams", "GET");
 
     const eventId = new URL(request.url).searchParams.get(
       "event_id"
@@ -208,7 +208,7 @@ export async function GET(request: Request) {
 // POST: Create a partnership
 export async function POST(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-teams", "POST");
 
     const body = await request.json().catch(() => null);
 
@@ -319,7 +319,7 @@ export async function POST(request: Request) {
 // DELETE: Remove a partnership, keeping both players
 export async function DELETE(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-teams", "DELETE");
 
     const body = await request.json().catch(() => null);
 

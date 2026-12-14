@@ -1,14 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireStaffRoute, staffApiDenial } from "@/lib/server/require-auth";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const validId = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 function db() { return createClient(process.env.TV_SUPABASE_URL!, process.env.TV_SUPABASE_SECRET_KEY!, {auth:{persistSession:false,autoRefreshToken:false}}); }
 export async function POST(request: NextRequest) {
  try {
-  await requireStaffUser();
+  try {
+    await requireStaffRoute("/api/roster-logo", "POST");
+  } catch (error) {
+    return staffApiDenial(error);
+  }
   const form = await request.formData();
   const eventId = form.get("event_id"), file = form.get("file");
   if (!validId(eventId))

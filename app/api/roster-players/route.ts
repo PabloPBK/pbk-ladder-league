@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { requireStaffUser } from "@/lib/server/require-auth";
+import { requireStaffRoute } from "@/lib/server/require-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -163,7 +163,7 @@ function validateChanges(
 // GET /api/roster-players?event_id=UUID
 export async function GET(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-players", "GET");
 
     const url = new URL(request.url);
     const eventId = url.searchParams.get("event_id");
@@ -198,7 +198,7 @@ export async function GET(request: Request) {
 // Manually add a player to an event.
 export async function POST(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-players", "POST");
 
     const body = await request.json().catch(() => null);
 
@@ -274,7 +274,7 @@ export async function POST(request: Request) {
 // Edit an existing player's details or ratings.
 export async function PATCH(request: Request) {
   try {
-    await requireStaffUser();
+    await requireStaffRoute("/api/roster-players", "PATCH");
 
     const body = await request.json().catch(() => null);
 
@@ -374,7 +374,7 @@ export async function PATCH(request: Request) {
  // Players assigned to teams must be unassigned first.
  export async function DELETE(request: Request) {
    try {
-     await requireStaffUser();
+     await requireStaffRoute("/api/roster-players", "DELETE");
 
      const body = await request.json().catch(() => null);
 
