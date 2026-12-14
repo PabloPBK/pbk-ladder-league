@@ -4,7 +4,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { useFrontDesk } from "@/components/auth/useFrontDesk";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
 import { useStaffUnread } from "@/components/auth/useStaffUnread";
@@ -36,8 +35,9 @@ const groups: NavGroup[] = [
   { id: "communications", label: "Staff Communications", icon: "mail", href: "/admin/staff-communications", links: [] },
   {
     id: "league",
-    label: "League Management",
+    label: "Leagues",
     icon: "trophy",
+    href: "/leagues",
     links: [],
   },
   {
@@ -175,8 +175,7 @@ function activeGroup(pathname: string) {
 export function Navigation() {
   const pathname = usePathname();
   const currentGroup = activeGroup(pathname);
-  const frontDesk = useFrontDesk();
-  const session = useOperationsStaffSession(frontDesk === false);
+  const session = useOperationsStaffSession();
   const unread = useStaffUnread();
 
   const [expanded, setExpanded] = useState<string[]>([currentGroup]);
@@ -202,19 +201,12 @@ export function Navigation() {
   const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold";
 
   function renderGroups(viewport: "desktop" | "mobile") {
-    return groups.filter(({ id }) => id === "communications" ? unread?.available : frontDesk === false || id === "league").map((group) => {
-      if (group.id === "league") return (
-        <Link key={group.id} href="/leagues" onClick={() => setMobileOpen(false)}
-          aria-current={pathname === "/leagues" ? "page" : undefined}
-          className={`mb-2 flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-bold ${focusRing} ${currentGroup === group.id ? currentLink : idleLink}`}>
-          <NavIcon name={group.icon} />
-          Leagues
-        </Link>
-      );
+    return groups.map((group) => {
+      const links = group.links.filter(({ href }) => canShowOperationsShortcut(session, href));
       const selected = currentGroup === group.id;
       if (group.href) {
-        if (group.id !== "general" && group.id !== "communications" && group.id !== "administration" &&
-            !canShowOperationsShortcut(session, group.href)) return null;
+        const visible = group.id === "communications" ? unread?.available : canShowOperationsShortcut(session, group.href);
+        if (!visible) return null;
         return (
           <Link key={group.id} href={group.href} prefetch={false} onClick={() => setMobileOpen(false)}
             aria-current={selected ? (pathname === group.href ? "page" : "location") : undefined}
@@ -226,6 +218,7 @@ export function Navigation() {
           </Link>
         );
       }
+      if (!links.length) return null;
       const open = expanded.includes(group.id);
 
       return (
@@ -256,7 +249,7 @@ export function Navigation() {
               id={`nav-${viewport}-group-${group.id}`}
               className="mt-1 space-y-1 pl-2"
             >
-              {group.links.map((link) => {
+              {links.map((link) => {
                 const active = isActive(pathname, link.href);
 
                 return (

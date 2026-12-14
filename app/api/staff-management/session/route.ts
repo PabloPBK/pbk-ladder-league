@@ -1,10 +1,28 @@
 import { NextResponse } from "next/server";
 import { staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
-import { getStaffApiDenial, readStaffAccessContext } from "@/lib/server/require-auth";
+import { isFrontDesk } from "@/lib/data/operations-role";
+import { readStaffAccessContext, requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 
 export async function GET() {
-  const denial = await getStaffApiDenial();
-  if (denial) return denial;
-  const context = await readStaffAccessContext();
-  return NextResponse.json({ activeStaffSession: true, context, facilityAccessEnabled: staffFacilitiesEnabled() }, { headers: { "Cache-Control": "private, no-store" } });
+  try {
+    const user = await requireStaffUser();
+    const context = await readStaffAccessContext();
+    const frontDesk = isFrontDesk(user);
+    const [facility, revenue] = !context?.managed && !frontDesk ? await Promise.all([
+      supabaseAdmin.from("facility_operations_admins").select("user_id").eq("user_id", user.id).maybeSingle(),
+      supabaseAdmin.from("league_revenue_admins").select("user_id").eq("user_id", user.id).maybeSingle(),
+    ]) : [null, null];
+    return NextResponse.json({
+      activeStaffSession: true,
+      context,
+      facilityAccessEnabled: staffFacilitiesEnabled(),
+      frontDesk,
+      staffManagement: !frontDesk && user.id === process.env.PBK_STAFF_MANAGEMENT_OWNER_ID,
+      legacyFacilityAdmin: !facility?.error && !!facility?.data,
+      legacyRevenue: !revenue?.error && !!revenue?.data,
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    return staffApiDenial(error);
+  }
 }

@@ -6,7 +6,7 @@ import { canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/l
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
 import { NavIcon } from "@/components/navigation/programs";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { useFrontDesk } from "@/components/auth/useFrontDesk";
+import { useStaffUnread } from "@/components/auth/useStaffUnread";
 import { StaffInboxNotice } from "@/components/navigation/StaffInboxNotice";
 
 type Department = {
@@ -27,14 +27,14 @@ const departments: Department[] = [
   },
   {
     title: "Staff Communications",
-    description: "Staff messages, employee directory and acknowledgments.",
+    description: "Staff messages and acknowledgments.",
     icon: "mail",
     href: "/admin/staff-communications",
     color: "border-cyan-500/40",
   },
   {
     title: "Facility Operations",
-    description: "Court scheduling and facility tools.",
+    description: "Tools for your club’s daily operations.",
     icon: "calendar",
     href: "/admin/programs/facility",
     color: "border-blue-500/40",
@@ -91,24 +91,18 @@ const dailyTasks = [
 ];
 
 export default function Home() {
-  const frontDesk = useFrontDesk();
-  const session = useOperationsStaffSession(frontDesk === false);
-  const facilityScope = session?.facilityAccessEnabled ? session.context : null;
+  const session = useOperationsStaffSession();
+  const inbox = useStaffUnread();
+  const poulsboOnly = session?.facilityAccessEnabled && !session.context?.owner &&
+    session.context?.facilities?.includes("poulsbo") && !session.context.facilities.includes("lynnwood");
+  const visibleDepartments = departments.filter(({ href }) =>
+    href === "/admin/staff-communications" ? inbox?.available : canShowOperationsShortcut(session, href)
+  ).map(department => poulsboOnly && department.href === eventWorkspace.href ? {
+    ...department, title: "Poulsbo Tournaments", href: "/admin/events/tournaments",
+    description: "Find and manage tournaments at Pickleball Kingdom Poulsbo.",
+  } : department);
+  const visibleTasks = session?.frontDesk ? [] : dailyTasks.filter(({ href }) => canShowOperationsShortcut(session, href, "POST"));
 
-  const limited = facilityScope && !facilityScope.owner && !facilityScope.facilities?.includes("lynnwood");
-  const forPoulsbo = limited && facilityScope.facilities?.includes("poulsbo");
-  const hasTournaments = forPoulsbo && canShowOperationsShortcut(session, eventWorkspace.href);
-  const visibleDepartments = limited
-    ? hasTournaments ? [{
-        title: "Poulsbo Tournaments",
-        description: "Find and manage tournaments at Pickleball Kingdom Poulsbo.",
-        icon: "trophy",
-        href: "/admin/events/tournaments",
-        color: "border-yellow-500/40",
-      }] : []
-    : frontDesk === false ? departments.filter(({ href }) =>
-        (href !== eventWorkspace.href && href !== circuitWorkspace.href) || canShowOperationsShortcut(session, href))
-      : departments.slice(0, 1);
   return (
     <AppLayout
       title="PBK Northwest"
@@ -126,17 +120,17 @@ export default function Home() {
           </h2>
 
           <p className="mt-2 text-sm text-zinc-400">
-            {limited && !visibleDepartments.length
-              ? "Ask the Operations Hub owner to verify your facility and module access."
-              : frontDesk ? "Open Leagues to run a session." : "Select a department to access your tools."}
+            {visibleDepartments.length ? "Select a department to access your tools."
+              : session ? "No departments are available to this account."
+                : "Checking access…"}
           </p>
         </section>
 
-        {frontDesk === false && !limited && (
+        {visibleTasks.length > 0 && (
           <section aria-labelledby="daily-tasks" className="space-y-3">
             <h2 id="daily-tasks" className="text-lg font-bold">Common tasks</h2>
             <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {dailyTasks.map(({ title, href, icon }) => (
+              {visibleTasks.map(({ title, href, icon }) => (
                 <li key={href}>
                   <Link href={href} prefetch={false}
                     className="flex h-full min-h-12 items-center gap-3 rounded-xl border border-pbk-line bg-pbk-panel p-3 text-sm font-bold hover:border-pbk-gold hover:text-pbk-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold">
