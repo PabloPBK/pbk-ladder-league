@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
-import type { ManagedStationAnnouncement } from "@/lib/data/staff-message-station";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useState } from "react";
+import { boardDisplayDurations, type BoardDisplayDays, type ManagedStationAnnouncement } from "@/lib/data/staff-message-station";
 import { changeStationAnnouncement, saveStationPin } from "./station-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
@@ -32,40 +33,68 @@ export function StationPinSettings({ configured }: { configured: boolean }) {
   </details>;
 }
 
-export function StationAnnouncementSettings({ announcements }: { announcements: ManagedStationAnnouncement[] }) {
+function BoardDurationSelect({ name, days, disabled }: {
+  name: string; days?: BoardDisplayDays; disabled?: boolean;
+}) {
+  return <label className="block max-w-xs space-y-1 text-sm font-semibold"><span>Display duration</span>
+    <select name={name} className={inputClass} defaultValue={String(days ?? "indefinite")} disabled={disabled}>
+      {boardDisplayDurations.map(({ days, label }) =>
+        <option key={label} value={String(days ?? "indefinite")}>{label}</option>)}
+    </select>
+  </label>;
+}
+
+export function MessageBoardOptions({ selected, days }: { selected?: boolean; days?: BoardDisplayDays }) {
+  const [checked, setChecked] = useState(selected ?? false);
+  return <div className="space-y-2 rounded-lg border border-pbk-line p-3 text-sm">
+    <label className="flex min-h-10 items-center gap-2 font-semibold">
+      <input name="post_to_lynnwood_board" type="checkbox" aria-describedby="lynnwood-board-description"
+        checked={checked} onChange={event => setChecked(event.target.checked)} />Post to Lynnwood Employee Board
+    </label>
+    <p id="lynnwood-board-description" className="text-pbk-muted">
+      Leave recipients empty to post only to the board. Board posts allow 120 characters for the subject and 1,200 for the message.
+    </p>
+    <div hidden={!checked}>
+      <BoardDurationSelect name="lynnwood_board_display_days" days={days} disabled={!checked} />
+    </div>
+  </div>;
+}
+
+export function EmployeeBoard({ announcements }: { announcements: ManagedStationAnnouncement[] }) {
+  const router = useRouter();
   const [state, submit, busy] = useActionState(changeStationAnnouncement, {});
-  return <details className={panelClass}>
-    <summary className="cursor-pointer font-bold">Lynnwood Front-Desk Announcements</summary>
+  useEffect(() => {
+    const refresh = window.setInterval(() => router.refresh(), 30_000);
+    return () => window.clearInterval(refresh);
+  }, [router]);
+  return <section className={panelClass} aria-labelledby="employee-board-heading">
+    <h2 id="employee-board-heading" className="text-xl font-bold">Lynnwood Employee Board</h2>
     <p className="text-sm text-pbk-muted">Announcements are visible to anyone who can see the front-desk screen.</p>
-    <form action={submit} className="space-y-3">
-      <label className="block space-y-1 text-sm font-semibold"><span>Title</span>
-        <input name="title" className={inputClass} maxLength={120} required disabled={busy} />
-      </label>
-      <label className="block space-y-1 text-sm font-semibold"><span>Announcement</span>
-        <textarea name="body" className={inputClass} rows={3} maxLength={1200} required disabled={busy} />
-      </label>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="block space-y-1 text-sm font-semibold"><span>Display duration</span>
-          <select name="duration" className={inputClass} defaultValue="indefinite" disabled={busy}>
-            <option value="indefinite">Until removed</option>
-            <option value="1">24 hours</option>
-            <option value="7">7 days</option>
-          </select>
+    <details className="space-y-3 rounded-lg border border-pbk-line p-3">
+      <summary className="cursor-pointer font-semibold">Post an announcement</summary>
+      <form action={submit} className="space-y-3">
+        <label className="block space-y-1 text-sm font-semibold"><span>Title</span>
+          <input name="title" className={inputClass} maxLength={120} required disabled={busy} />
         </label>
-        <button className={submitClass} disabled={busy}>{busy ? "Saving…" : "Post Announcement"}</button>
-      </div>
-    </form>
-    <Feedback state={state} />
-    {announcements.length > 0 && <ul className="divide-y divide-pbk-line">
-      {announcements.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-        <div className="min-w-0">
-          <p className="break-words font-semibold">{item.title}</p>
-          <p className="text-sm text-pbk-muted">{item.expires_at ? `Expires ${formatTime(item.expires_at)}` : "Displayed until removed"}</p>
+        <label className="block space-y-1 text-sm font-semibold"><span>Announcement</span>
+          <textarea name="body" className={inputClass} rows={3} maxLength={1200} required disabled={busy} />
+        </label>
+        <div className="flex flex-wrap items-end gap-3">
+          <BoardDurationSelect name="duration" disabled={busy} />
+          <button className={submitClass} disabled={busy}>{busy ? "Saving…" : "Post Announcement"}</button>
         </div>
+      </form>
+    </details>
+    <Feedback state={state} />
+    {announcements.length ? <ul className="divide-y divide-pbk-line">
+      {announcements.map(item => <li key={item.id} className="space-y-2 py-3">
+        <h3 className="break-words font-semibold">{item.title}</h3>
+        <p className="whitespace-pre-wrap break-words text-sm">{item.body}</p>
+        <p className="text-sm text-pbk-muted">{item.expires_at ? `Expires ${formatTime(item.expires_at)}` : "Displayed until removed"}</p>
         {item.can_remove && <form action={submit}>
           <button name="retire" value={item.id} className={secondaryClass} disabled={busy}>Remove</button>
         </form>}
       </li>)}
-    </ul>}
-  </details>;
+    </ul> : <p className="text-sm text-pbk-muted">There are no active announcements.</p>}
+  </section>;
 }

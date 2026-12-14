@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
-import { lynnwoodStationEmail, stationPinPattern } from "@/lib/data/staff-message-station";
+import { lynnwoodStationEmail, readBoardDisplayDays, stationPinPattern } from "@/lib/data/staff-message-station";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import {
   lockStation, readStationMessage, readStationPending, readStationPin, stationAnnouncements, unlockStation,
@@ -71,12 +71,11 @@ export async function changeStationAnnouncement(_state: Status, form: FormData):
     } else {
       const title = String(form.get("title") ?? "").trim();
       const body = String(form.get("body") ?? "").trim();
-      const duration = form.get("duration");
-      if (!title || title.length > 120 || !body || body.length > 1200 ||
-          (duration !== "1" && duration !== "7" && duration !== "indefinite")) {
+      const duration = readBoardDisplayDays(form.get("duration"));
+      if (!title || title.length > 120 || !body || body.length > 1200 || duration === undefined) {
         return { error: "Enter a title, announcement, and display duration." };
       }
-      await stationAnnouncements(actor.id, { title, body, display_days: duration === "indefinite" ? undefined : Number(duration) });
+      await stationAnnouncements(actor.id, { title, body, display_days: duration ?? undefined });
     }
     revalidatePath(communicationsPath);
     return { message: retire ? "Announcement removed." : "Announcement posted to the Lynnwood front desk." };

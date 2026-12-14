@@ -272,6 +272,7 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     assert.deepEqual((await db.query("select author_id,sender_name from public.communication_messages where id=$1",[delegatedDraft])).rows,
       [{ author_id: reader, sender_name: "Ana Employee" }]);
     await db.exec(await readFile(new URL("../supabase/migrations/20261213193053_allow_board_only_staff_posts.sql", import.meta.url), "utf8"));
+    await db.exec(await readFile(new URL("../supabase/migrations/20261214162959_staff_message_board_display_duration.sql", import.meta.url), "utf8"));
     const boardOnlyDraft = "00000000-0000-4000-8000-000000000034";
     const noDestinationDraft = "00000000-0000-4000-8000-000000000035";
     await makeDraft(boardOnlyDraft,reader);
@@ -279,7 +280,7 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.query(`update communication_messages set audience_employees='{}',
       post_to_lynnwood_board=(id=$1), notify_by_email=true, requires_acknowledgment=true
       where id in ($1,$2)`, [boardOnlyDraft,noDestinationDraft]);
-    await db.query("update communication_messages set subject='Board only' where id=$1", [boardOnlyDraft]);
+    await db.query("update communication_messages set subject='Board only', lynnwood_board_display_days=7 where id=$1", [boardOnlyDraft]);
     await assert.rejects(send(reader,noDestinationDraft,[],false), /No message destination selected/);
     await assert.rejects(send(reader,boardOnlyDraft,[secondEmployee],false), /Recipients changed/);
     await db.query("update communication_messages set audience_employees=ARRAY[$2]::uuid[] where id=$1", [boardOnlyDraft, secondEmployee]);
@@ -287,8 +288,15 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.query("update communication_messages set audience_employees='{}' where id=$1", [boardOnlyDraft]);
     assert.deepEqual(await send(reader,boardOnlyDraft,[],false), [{ count: 0 }]);
     await assert.rejects(send(reader,boardOnlyDraft,[],false), /Draft changed/);
-    assert.deepEqual((await board()).filter(post => post.title === "Board only"),
-      [{ author_id: reader, title: "Board only", body: "Draft body", expires_at: null }]);
+    assert.deepEqual((await db.query(`select author_id, title, body,
+      expires_at - posted_at = interval '7 days' as expires_in_seven_days
+      from staff_communications_private.station_announcements where title='Board only'`)).rows,
+    [{ author_id: reader, title: "Board only", body: "Draft body", expires_in_seven_days: true }]);
+    await db.exec("update staff_communications_private.station_announcements set expires_at=now() where title='Board only'");
+    const visibleBoard = await db.query<{ announcements: { title: string }[] }>(
+      "select public.staff_message_station_announcement($1) as announcements", [reader],
+    );
+    assert.deepEqual(visibleBoard.rows[0].announcements.map(post => post.title), ["Delegation test"]);
     assert.deepEqual((await db.query("select employee_id from communication_message_recipients where message_id=$1", [boardOnlyDraft])).rows, []);
     assert.deepEqual((await db.query("select employee_id from communication_email_deliveries where message_id=$1", [boardOnlyDraft])).rows, []);
     assert.deepEqual((await db.query("select status,notify_by_email,requires_acknowledgment from communication_messages where id=$1", [boardOnlyDraft])).rows,
@@ -340,10 +348,18 @@ test("draft validation deduplicates selections and rejects unsafe links", () => 
   assert.equal(single.post_to_lynnwood_board, false);
   data.set("post_to_lynnwood_board", "on");
   assert.equal(readDraft(data).post_to_lynnwood_board, true);
+  assert.equal(readDraft(data).lynnwood_board_display_days, null);
+  data.set("lynnwood_board_display_days", "1");
+  assert.equal(readDraft(data).lynnwood_board_display_days, 1);
+  data.set("lynnwood_board_display_days", "2");
+  assert.throws(() => readDraft(data), /valid Employee Board display duration/);
+  data.set("lynnwood_board_display_days", "7");
+  assert.equal(readDraft(data).lynnwood_board_display_days, 7);
   data.set("body", "A".repeat(1201));
   assert.throws(() => readDraft(data), /1,200 characters/);
   data.delete("post_to_lynnwood_board");
   assert.equal(readDraft(data).body.length, 1201);
+  assert.equal(readDraft(data).lynnwood_board_display_days, null);
   data.set("url","javascript:alert(1)");
   assert.throws(() => readDraft(data), /valid HTTP/);
 });
