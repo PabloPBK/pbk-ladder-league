@@ -21,22 +21,28 @@ function Feedback({ state }: { state: { error?: string; message?: string } }) {
 
 export function StationPinSettings({ configured }: { configured: boolean }) {
   const [state, submit, busy] = useActionState(saveStationPin, {});
-  return <details className={panelClass}>
-    <summary className="cursor-pointer font-bold">Front-Desk PIN</summary>
-    <p className="text-sm text-pbk-muted">Use your own six-digit PIN to open your pending messages on the Lynnwood front-desk computer.</p>
-    <form action={submit} className="grid max-w-xl gap-3 sm:grid-cols-2">
-      <label className="space-y-1 text-sm font-semibold"><span>{configured ? "New PIN" : "Choose a PIN"}</span>
-        <input name="pin" className={inputClass} type="password" inputMode="numeric" autoComplete="new-password"
-          pattern="[0-9]{6}" maxLength={6} required disabled={busy} />
-      </label>
-      <label className="space-y-1 text-sm font-semibold"><span>Confirm PIN</span>
-        <input name="confirm_pin" className={inputClass} type="password" inputMode="numeric" autoComplete="new-password"
-          pattern="[0-9]{6}" maxLength={6} required disabled={busy} />
-      </label>
-      <button className={submitClass} disabled={busy}>{busy ? "Saving…" : "Save PIN"}</button>
-    </form>
-    <Feedback state={state} />
-  </details>;
+  return <section className={`${panelClass}${configured ? "" : " border-pbk-gold/60"}`} aria-label="Front-Desk PIN">
+    {!configured && <p className="text-sm">
+      Set a six-digit PIN to open and acknowledge your pending messages at either Lynnwood front desk.
+    </p>}
+    <details className="space-y-3">
+      <summary className={configured ? "cursor-pointer font-bold" : `${submitClass} inline-flex cursor-pointer items-center`}>
+        {configured ? "Change Front-Desk PIN" : "Set Front-Desk PIN"}
+      </summary>
+      <form action={submit} className="grid max-w-xl gap-3 sm:grid-cols-2">
+        <label className="space-y-1 text-sm font-semibold"><span>{configured ? "New PIN" : "Choose a PIN"}</span>
+          <input name="pin" className={inputClass} type="password" inputMode="numeric" autoComplete="new-password"
+            pattern="[0-9]{6}" maxLength={6} required disabled={busy} />
+        </label>
+        <label className="space-y-1 text-sm font-semibold"><span>Confirm PIN</span>
+          <input name="confirm_pin" className={inputClass} type="password" inputMode="numeric" autoComplete="new-password"
+            pattern="[0-9]{6}" maxLength={6} required disabled={busy} />
+        </label>
+        <button className={submitClass} disabled={busy}>{busy ? "Saving…" : "Save PIN"}</button>
+      </form>
+      <Feedback state={state} />
+    </details>
+  </section>;
 }
 
 function BoardDurationSelect({ name, days, disabled }: {
