@@ -1,3 +1,4 @@
+import type { StaffSidebarProfile } from "./staff-sidebar-profile";
 import { canUseStaffRoute, type StaffAccessContext } from "./staff-access-context";
 import { canUseFacilityWorkspace } from "./staff-facilities";
 import { staffRouteRule } from "./staff-route-access";
@@ -21,6 +22,7 @@ export type OperationsStaffSession = {
   facilityAccessEnabled: boolean;
   frontDesk?: boolean;
   staffManagement?: boolean;
+  profile?: StaffSidebarProfile;
   legacyRevenue?: boolean;
   legacyFacilityAdmin?: boolean;
 };

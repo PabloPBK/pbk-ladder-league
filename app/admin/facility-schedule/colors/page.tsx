@@ -1,6 +1,7 @@
 
 "use client";
 
+import { OperationsShell } from "@/components/layout/OperationsShell";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
@@ -199,7 +200,8 @@ export default function WristbandColorsPage() {
   );
 
   return (
-    <main className="min-h-screen bg-zinc-950 px-5 py-8 text-white">
+    <OperationsShell>
+    <div className="min-h-screen bg-zinc-950 px-5 py-8 text-white">
       <div className="mx-auto max-w-5xl space-y-6">
         <header>
           <Link
@@ -486,6 +488,7 @@ export default function WristbandColorsPage() {
           )}
         </section>
       </div>
-    </main>
+    </div>
+    </OperationsShell>
   );
 }

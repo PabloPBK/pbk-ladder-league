@@ -1,6 +1,7 @@
 
 "use client";
 
+import { OperationsShell } from "@/components/layout/OperationsShell";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 
@@ -198,7 +199,8 @@ export default function ClubRatingRestorationsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-zinc-950 px-4 py-8 text-white">
+    <OperationsShell>
+    <div className="min-h-screen bg-zinc-950 px-4 py-8 text-white">
       <div className="mx-auto max-w-5xl space-y-6">
         <div>
           <Link
@@ -339,6 +341,7 @@ export default function ClubRatingRestorationsPage() {
           remains stored in Supabase throughout the process.
         </p>
       </div>
-    </main>
+    </div>
+    </OperationsShell>
   );
 }

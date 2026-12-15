@@ -1,5 +1,6 @@
 "use client";
 
+import { OperationsShell } from "@/components/layout/OperationsShell";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
@@ -650,24 +651,25 @@ export default function FacilitySchedulePage() {
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-zinc-950 p-8 text-white">
-        Loading daily schedule...
-      </main>
+      <OperationsShell>
+        <div className="p-8 text-white">Loading daily schedule...</div>
+      </OperationsShell>
     );
   }
 
   if (!schedule) {
     return (
-      <main className="min-h-screen bg-zinc-950 p-8 text-white">
-        {errorMessage || "Schedule unavailable"}
-      </main>
+      <OperationsShell>
+        <div className="p-8 text-white">{errorMessage || "Schedule unavailable"}</div>
+      </OperationsShell>
     );
   }
 
   const leaveConfirmation = dirty ? "Leave without publishing your schedule changes?" : undefined;
 
   return (
-    <main className="min-h-screen bg-zinc-950 p-6 text-white">
+    <OperationsShell leaveConfirmation={leaveConfirmation}>
+    <div className="min-h-screen bg-zinc-950 p-6 text-white">
       <div className="mx-auto max-w-6xl space-y-6">
         <header>
           <WorkspaceBackLink href="/admin/programs/facility" label="Facility Operations" confirmation={leaveConfirmation} />
@@ -1345,6 +1347,7 @@ export default function FacilitySchedulePage() {
           </div>
         </div>
       </div>
-    </main>
+    </div>
+    </OperationsShell>
   );
 }

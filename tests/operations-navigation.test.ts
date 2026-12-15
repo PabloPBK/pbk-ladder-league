@@ -1,3 +1,4 @@
+import { staffSidebarProfile } from "../lib/data/staff-sidebar-profile";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canShowOperationsShortcut, circuitWorkspace, eventWorkspace, type OperationsStaffSession } from "../lib/data/operations-navigation";
@@ -57,4 +58,23 @@ test("navigation respects legacy grants and the front desk workspace", () => {
   const frontDesk = { ...legacy, frontDesk: true };
   assert.equal(canShowOperationsShortcut(frontDesk, "/leagues"), true);
   assert.equal(canShowOperationsShortcut(frontDesk, "/admin/facility-schedule"), false);
+});
+
+test("the sidebar uses the linked employee profile, with the staff account's facility assignments", () => {
+  const login = { email: "login@example.org", user_metadata: {} };
+  const staff = { first_name: "Mia", last_name: "Lee", job_position: "Coach" };
+  const employee = { display_name: "Mia Lee-Garcia", position: "Front Desk", facilities: ["poulsbo"] } as const;
+  assert.deepEqual(staffSidebarProfile(login, staff, { ...employee, facilities: ["poulsbo"] }, { facilities: ["lynnwood"] }), {
+    name: "Mia Lee-Garcia", initials: "ML", position: "Front Desk", facilities: ["Lynnwood"],
+  });
+  assert.deepEqual(staffSidebarProfile(login, staff, null, { owner: true }).facilities, ["Lynnwood", "Poulsbo"]);
+  assert.deepEqual(staffSidebarProfile(login, staff, { ...employee, facilities: ["poulsbo"] }, { facilities: [] }).facilities, []);
+});
+
+test("the sidebar falls back to the signed-in account and then its login email", () => {
+  const login = { email: "court.staff@example.org", user_metadata: {} };
+  assert.deepEqual(staffSidebarProfile(login, null, null, null), {
+    name: "court.staff@example.org", initials: "CS", position: null, facilities: [],
+  });
+  assert.equal(staffSidebarProfile(login, { first_name: "Lin", last_name: "Wong", job_position: "Coach" }, null, null).name, "Lin Wong");
 });

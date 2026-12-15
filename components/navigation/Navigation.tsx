@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { StaffSidebarProfile } from "@/components/navigation/StaffSidebarProfile";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
 import { useStaffUnread } from "@/components/auth/useStaffUnread";
@@ -48,7 +49,7 @@ function isActive(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function Navigation() {
+export function Navigation({ leaveConfirmation }: { leaveConfirmation?: string }) {
   const pathname = usePathname();
   const session = useOperationsStaffSession();
   const unread = useStaffUnread();
@@ -62,14 +63,20 @@ export function Navigation() {
 
   const visibleLinks = links.filter(({ href }) =>
     href === communicationsPath ? unread?.available : canShowOperationsShortcut(session, href));
+  const profile = session?.profile;
   const activeLink = links.find(({ href, sections }) =>
     isActive(pathname, href) || sections?.some(section => isActive(pathname, section)));
+
+  function handleNavigation(event: { preventDefault(): void }) {
+    if (leaveConfirmation && !window.confirm(leaveConfirmation)) event.preventDefault();
+    else setMobileOpen(false);
+  }
 
   function renderLinks() {
     return visibleLinks.map(({ href, label, icon }) => {
       const selected = activeLink?.href === href;
       return (
-        <Link key={href} href={href} prefetch={false} onClick={() => setMobileOpen(false)}
+        <Link key={href} href={href} prefetch={false} onNavigate={handleNavigation}
           aria-current={selected ? (pathname === href ? "page" : "location") : undefined}
           className={`mb-1 flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold ${selected ? "bg-pbk-blue text-white" : "text-[#b4c5db] hover:bg-[#19283d] hover:text-white"}`}>
           <NavIcon name={icon} />
@@ -83,30 +90,42 @@ export function Navigation() {
 
   return (
     <>
-      <nav
-        aria-label="Primary navigation"
-        className="hidden flex-col md:flex"
-      >
-        {renderLinks()}
-      </nav>
+      <div className="hidden min-h-0 flex-1 overflow-y-auto p-3 [scrollbar-color:#33465d_#111e32] [scrollbar-width:thin] md:block">
+        <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#b4c5db]">
+          Navigation
+        </p>
+        <nav aria-label="Primary navigation" className="flex flex-col">{renderLinks()}</nav>
+      </div>
 
-      <div className="fixed bottom-0 left-0 right-0 z-50 border-t border-[#33465d] bg-[#111e32] md:hidden">
+      <div className="hidden shrink-0 space-y-2 border-t border-[#33465d] p-4 md:block">
+        {profile && <StaffSidebarProfile profile={profile} />}
+        <div className="rounded-xl border border-[#33465d] bg-[#19283d] px-3 py-3">
+          <div className="flex items-center gap-2">
+            <span className="h-2 w-2 rounded-full bg-green-400" />
+            <p className="text-xs font-semibold text-zinc-300">Operations system ready</p>
+          </div>
+          <SignOutButton />
+        </div>
+      </div>
+
+      <div className="fixed bottom-0 left-0 right-0 z-50 flex max-h-dvh flex-col border-t border-[#33465d] bg-[#111e32] md:hidden">
         {mobileOpen && (
           <>
             <nav id="mobile-operations-navigation" aria-label="Mobile navigation"
-              className="max-h-[min(70dvh,calc(100dvh_-_8rem))] overflow-y-auto border-b border-[#33465d] p-3">
+              className="min-h-0 max-h-[70dvh] overflow-y-auto border-b border-[#33465d] p-3">
               {renderLinks()}
             </nav>
-            <div className="border-b border-[#33465d] px-4 pb-3">
+            <div className="shrink-0 border-b border-[#33465d] px-4 py-3">
+              {profile && <StaffSidebarProfile profile={profile} />}
               <SignOutButton />
             </div>
           </>
         )}
 
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <div className="flex shrink-0 items-center justify-between gap-3 px-4 py-3">
           <Link
             href="/"
-            onClick={() => setMobileOpen(false)}
+            onNavigate={handleNavigation}
             className="flex items-center gap-2 text-sm font-bold text-[#ffdf00]"
           >
             <NavIcon name="home" small /> Home

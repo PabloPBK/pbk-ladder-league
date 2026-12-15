@@ -1,3 +1,4 @@
+import { OperationsShell } from "@/components/layout/OperationsShell";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "@/lib/data/league-listings";
@@ -52,7 +53,8 @@ export default async function ClubRatingPlayerPage({ params }: { params: Promise
   const latestScoredSession = sessions.find((session) => session.games.length > 0)?.key;
 
   return (
-    <main className="min-h-screen bg-zinc-950 px-4 py-8 text-white">
+    <OperationsShell>
+    <div className="min-h-screen bg-zinc-950 px-4 py-8 text-white">
       <div className="mx-auto max-w-6xl space-y-6">
         <div>
           <Link href={directory} className="text-sm text-zinc-400 hover:text-white">← Club Rating Players</Link>
@@ -103,6 +105,7 @@ export default async function ClubRatingPlayerPage({ params }: { params: Promise
           ))}
         </section>
       </div>
-    </main>
+    </div>
+    </OperationsShell>
   );
 }

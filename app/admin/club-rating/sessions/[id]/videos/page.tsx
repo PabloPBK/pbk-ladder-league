@@ -1,6 +1,7 @@
 
 "use client";
 
+import { OperationsShell } from "@/components/layout/OperationsShell";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
@@ -330,9 +331,7 @@ export default function PBVisionScoresPage() {
 
   if (loading) {
     return (
-      <div className="p-6 text-gray-300">
-        Loading players...
-      </div>
+      <OperationsShell><p className="p-6 text-gray-300">Loading players...</p></OperationsShell>
     );
   }
 
@@ -347,6 +346,7 @@ export default function PBVisionScoresPage() {
     );
 
   return (
+    <OperationsShell>
     <div className="mx-auto max-w-4xl px-4 py-8 text-white sm:px-6">
       <a
         href={`/admin/club-rating/sessions/${sessionId}`}
@@ -616,5 +616,6 @@ export default function PBVisionScoresPage() {
         </div>
       )}
     </div>
+    </OperationsShell>
   );
 }

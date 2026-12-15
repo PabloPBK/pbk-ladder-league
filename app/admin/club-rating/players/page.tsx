@@ -1,6 +1,7 @@
 
 "use client";
 
+import { OperationsShell } from "@/components/layout/OperationsShell";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { countOverdueClubRatings, isClubRatingOverdue, type PodPlayRenewalTask } from "@/lib/data/club-rating-overdue";
@@ -79,7 +80,8 @@ export default function ClubRatingPlayersPage() {
   }, [players, search]);
 
   return (
-    <main className="min-h-screen bg-zinc-950 px-4 py-8 text-white">
+    <OperationsShell>
+    <div className="min-h-screen bg-zinc-950 px-4 py-8 text-white">
       <div className="mx-auto max-w-6xl space-y-8">
         <div>
           <Link
@@ -334,6 +336,7 @@ export default function ClubRatingPlayersPage() {
           </>
         )}
       </div>
-    </main>
+    </div>
+    </OperationsShell>
   );
 }
