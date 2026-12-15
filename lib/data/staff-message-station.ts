@@ -1,6 +1,5 @@
 import type { StaffInboxMessage } from "./staff-messaging";
 
-export const lynnwoodStationEmail = "info@pickleballkingdomlynnwood.com";
 export const stationPinPattern = /^[0-9]{6}$/;
 export const stationSessionMs = 120_000;
 export const boardDisplayDurations = [

@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
 import { messagePageSize, newStaffMessageUrl, resolveMessageAudience, staffMessageUrl } from "@/lib/data/staff-messaging";
-import { lynnwoodStationEmail } from "@/lib/data/staff-message-station";
 import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { loadCommunicationsDirectory } from "@/lib/server/communications-directory";
 import { requireStaffUser } from "@/lib/server/require-auth";
@@ -113,19 +112,19 @@ export default async function StaffCommunicationsPage({ searchParams }: {
     redirect("/");
   }
 
-  if (user.email?.toLowerCase() === lynnwoodStationEmail) {
-    const [station, alert] = await Promise.all([
-      readStationHome(user.id).catch(() => null), readBoardAcknowledgments(user.id).catch(() => null),
-    ]);
-    return <AppLayout title="Lynnwood Staff Message Station">
-      {station ? <MessageStation station={station} acknowledgmentAlert={alert} />
-        : <Unavailable>The Lynnwood message station is unavailable.</Unavailable>}
-    </AppLayout>;
+  const unread = await readStaffUnread(user.id).catch(() => null);
+  if (!unread?.available) {
+    const station = await readStationHome(user.id).catch(() => null);
+    if (station) {
+      const alert = await readBoardAcknowledgments(user.id).catch(() => null);
+      return <AppLayout title="Lynnwood Staff Message Station">
+        <MessageStation station={station} acknowledgmentAlert={alert} />
+      </AppLayout>;
+    }
   }
 
-  const [access, unread, params] = await Promise.all([
+  const [access, params] = await Promise.all([
     readMessagingAccess(user.id).catch(() => null),
-    readStaffUnread(user.id).catch(() => null),
     searchParams,
   ]);
   const canManage = access === "owner";

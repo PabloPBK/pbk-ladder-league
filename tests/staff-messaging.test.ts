@@ -10,6 +10,7 @@ const owner = "00000000-0000-4000-8000-000000000001";
 const reader = "00000000-0000-4000-8000-000000000002";
 const coworker = "00000000-0000-4000-8000-000000000003";
 const shared = "00000000-0000-4000-8000-000000000004";
+const secondStation = "00000000-0000-4000-8000-000000000005";
 const draft = "00000000-0000-4000-8000-000000000010";
 const privateDraft = "00000000-0000-4000-8000-000000000011";
 const revision = "00000000-0000-4000-8000-000000000020";
@@ -110,6 +111,10 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.query("update auth.users set email='info@pickleballkingdomlynnwood.com' where id=$1", [shared]);
     await db.exec(await readFile(new URL("../supabase/migrations/20261213182122_lynnwood_staff_message_station.sql", import.meta.url), "utf8"));
     await db.exec(await readFile(new URL("../supabase/migrations/20261214164205_employee_board_acknowledgment_alert.sql", import.meta.url), "utf8"));
+    await db.exec(await readFile(new URL("../supabase/migrations/20261215180030_enable_second_lynnwood_message_station.sql", import.meta.url), "utf8"));
+    await db.query("insert into auth.users(id,email,email_confirmed_at) values ($1,'fd2@pickleballkingdomlynnwood.com',now())", [secondStation]);
+    await db.query("insert into public.staff_users values ($1,'Front Desk','2','Front Desk',true)", [secondStation]);
+    await db.query("insert into public.communication_employees(staff_user_id,display_name,preferred_email,position,facilities,active,email_notifications) values ($1,'Front Desk 2','fd2@pickleballkingdomlynnwood.com','Front Desk',array['lynnwood'],true,false)", [secondStation]);
     const boardAlert = async (actor: string) => (await db.query<{ alert: { count: number; messageId: string | null } | null }>(
       "select public.staff_message_board_acknowledgments($1) as alert", [actor],
     )).rows[0].alert;
@@ -124,6 +129,14 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     type Opened = { message?: { body: string; acknowledged_at: string }; locked?: boolean; error?: string };
 
     assert.equal(await call("home", [reader]), null);
+    assert.equal(await call("home", [secondStation]), null);
+    await db.query("insert into staff_facility_assignments values ($1,'lynnwood')", [secondStation]);
+    assert.equal((await audience(owner,null)).some(r => r.name === "Front Desk 2"), false);
+    assert.deepEqual(await inbox(secondStation), []);
+    assert.deepEqual(await call("home", [secondStation]), await call("home", [shared]));
+    await db.query("insert into staff_account_suspensions values ($1)", [secondStation]);
+    assert.equal(await call("home", [secondStation]), null);
+    await db.query("delete from staff_account_suspensions where user_id=$1", [secondStation]);
     assert.equal(await call("pin", [shared, "654321"]), null);
     assert.equal(await call("pin", [coworker, "654321"]), null);
     assert.deepEqual(await call("pin", [reader, "123456"]), { configured: true });
@@ -137,6 +150,11 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.exec("update staff_communications_private.station_attempts set window_start = now() - interval '16 minutes'");
     const token = await call<string>("unlock", [shared, reader, "123456"]);
     assert.match(token, /^[a-f0-9]{64}$/);
+    assert.deepEqual(await call("message", [secondStation, token, privateDraft, false]), { locked: true });
+    assert.equal(await call("unlock", [secondStation, reader, "654321"]), null);
+    const secondToken = await call<string>("unlock", [secondStation, reader, "123456"]);
+    assert.match(secondToken, /^[a-f0-9]{64}$/);
+    assert.deepEqual(await call("message", [shared, secondToken, privateDraft, false]), { locked: true });
     assert.deepEqual(await call("message", [reader, token, privateDraft, false]), { locked: true });
     assert.deepEqual(await call("message", [shared, token, privateDraft, true]),
       { error: "This message does not require acknowledgment." });
@@ -147,6 +165,7 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     assert.deepEqual(await boardAlert(shared), { count: 0, messageId: null });
     await db.query("update communication_messages set audience_all=true where id in ($1,$2)", [draft, privateDraft]);
     assert.deepEqual(await boardAlert(shared), { count: 1, messageId: null });
+    assert.deepEqual(await boardAlert(secondStation), { count: 1, messageId: null });
     assert.deepEqual(await boardAlert(reader), { count: 1, messageId: draft });
     assert.deepEqual(await boardAlert(owner), { count: 1, messageId: null });
     assert.equal(await boardAlert(privateDraft), null);
@@ -170,6 +189,7 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await assert.rejects(call("announcement", [reader, "Board", "Staff-only publishing", null]), /owner required/);
     const [announcement] = await call<Home["announcements"]>("announcement", [owner, "Court setup", "Use courts 3 and 4.", null]);
     assert.equal((await call<Home>("home", [shared])).announcements[0].title, "Court setup");
+    assert.deepEqual(await call("home", [secondStation]), await call("home", [shared]));
     await call("announcement", [owner, null, null, null, announcement.id]);
     assert.deepEqual((await call<Home>("home", [shared])).announcements, []);
 

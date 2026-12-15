@@ -2,19 +2,13 @@
 
 import { revalidatePath } from "next/cache";
 import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
-import { lynnwoodStationEmail, readBoardDisplayDays, stationPinPattern } from "@/lib/data/staff-message-station";
+import { readBoardDisplayDays, stationPinPattern } from "@/lib/data/staff-message-station";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import {
   lockStation, readStationMessage, readStationPending, readStationPin, stationAnnouncements, unlockStation,
 } from "@/lib/server/staff-message-station";
 
 type Status = { error?: string; message?: string };
-
-async function stationActor() {
-  const user = await requireStaffUser();
-  if (user.email?.toLowerCase() !== lynnwoodStationEmail) throw new Error("Station access required.");
-  return user.id;
-}
 
 export async function saveStationPin(_state: Status, form: FormData): Promise<Status> {
   const pin = form.get("pin");
@@ -36,7 +30,7 @@ export async function beginStationInbox(employee: string, pin: string) {
     return { error: "Enter your six-digit PIN." };
   }
   try {
-    const actor = await stationActor();
+    const { id: actor } = await requireStaffUser();
     const token = await unlockStation(actor, employee, pin);
     if (!token) return { error: "Unable to unlock. Check your PIN. After several failed attempts, wait 15 minutes." };
     return { token, messages: await readStationPending(actor, token) };
@@ -48,7 +42,7 @@ export async function beginStationInbox(employee: string, pin: string) {
 export async function openStationMessage(token: string, id: string, acknowledge = false) {
   if (typeof token !== "string" || !isEmployeeId(id)) return { error: "Message unavailable." };
   try {
-    return await readStationMessage(await stationActor(), token, id, acknowledge === true);
+    return await readStationMessage((await requireStaffUser()).id, token, id, acknowledge === true);
   } catch {
     return { error: "Unable to open this message. Try again." };
   }
@@ -56,7 +50,7 @@ export async function openStationMessage(token: string, id: string, acknowledge 
 
 export async function endStationInbox(token: string) {
   try {
-    if (typeof token === "string") await lockStation(await stationActor(), token);
+    if (typeof token === "string") await lockStation((await requireStaffUser()).id, token);
   } catch {
     // The server session also expires automatically.
   }

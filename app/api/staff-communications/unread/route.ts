@@ -1,4 +1,3 @@
-import { lynnwoodStationEmail } from "@/lib/data/staff-message-station";
 import { requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
 import { readStationHome } from "@/lib/server/staff-message-station";
 import { readStaffUnread } from "@/lib/server/staff-messaging";
@@ -13,10 +12,11 @@ export async function GET() {
     return staffApiDenial(error);
   }
   try {
-    const unread = actor.email?.toLowerCase() === lynnwoodStationEmail
-      ? { available: !!await readStationHome(actor.id), count: 0 }
-      : await readStaffUnread(actor.id);
-    return Response.json(unread, { headers: { "Cache-Control": "private, no-store" } });
+    const unread = await readStaffUnread(actor.id);
+    const result = !unread.available && await readStationHome(actor.id)
+      ? { available: true, count: 0 }
+      : unread;
+    return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return Response.json({ error: "Unread count unavailable." }, { status: 503 });
   }
