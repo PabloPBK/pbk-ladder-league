@@ -103,6 +103,26 @@ export async function sendMessageDraft(_previous: MessageActionResult, form: For
   redirect(staffMessageUrl({ tab: "sent", message: target }));
 }
 
+export async function editSentMessage(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  const actor = await authorizedSender();
+  if (!actor) return senderRequired;
+  const target = form.get("target");
+  const revision = form.get("revision");
+  if (!isEmployeeId(target) || !isEmployeeId(revision)) return { error: "This message is unavailable." };
+  let fields;
+  try { fields = readDraft(form); }
+  catch (error) { return { error: (error as Error).message }; }
+  const { error } = await supabaseAdmin.rpc("edit_staff_sent_message", {
+    actor: actor.id, target, expected_revision: revision,
+    new_subject: fields.subject, new_body: fields.body, new_url: fields.url, new_priority: fields.priority,
+  });
+  if (error?.code === "40001") return { error: "This message changed. Reload before editing again." };
+  if (error?.code === "23514") return { error: "For board posts, use up to 120 characters for the subject and 1,200 for the message." };
+  if (error) return { error: "Unable to edit this message." };
+  revalidatePath(communicationsPath);
+  redirect(staffMessageUrl({ tab: "sent", message: target }));
+}
+
 export async function updateMessageReceipt(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
   let actor;
   try { actor = await requireStaffUser(); }

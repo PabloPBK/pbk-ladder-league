@@ -39,7 +39,11 @@ export type StationAnnouncement = {
   expires_at: string | null;
 };
 
-export type ManagedStationAnnouncement = StationAnnouncement & { can_remove: boolean };
+export type ManagedStationAnnouncement = StationAnnouncement & {
+  can_remove: boolean;
+  revision: string;
+  message_id: string | null;
+};
 export type BoardAcknowledgmentAlert = { count: number; messageId: string | null };
 
 export type StationBroadcast = {

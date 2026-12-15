@@ -1,13 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { boardDisplayDurations, boardUrgencyLevels, type BoardDisplayDays, type ManagedStationAnnouncement } from "@/lib/data/staff-message-station";
-import type { AudienceEmployee } from "@/lib/data/staff-messaging";
+import { staffMessageUrl, type AudienceEmployee } from "@/lib/data/staff-messaging";
 import { RecipientSelector } from "./RecipientSelector";
 import { saveMessageDraft } from "./message-actions";
 import { PriorityLabel } from "./InboxWorkspace";
-import { changeStationAnnouncement, saveStationPin } from "./station-actions";
+import { MessagingForm } from "./MessagingForm";
+import { changeStationAnnouncement, editBoardAnnouncement, saveStationPin } from "./station-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
 function Feedback({ state }: { state: { error?: string; message?: string } }) {
@@ -62,6 +64,28 @@ export function MessageBoardOptions({ selected, days }: { selected?: boolean; da
       <BoardDurationSelect name="lynnwood_board_display_days" days={days} disabled={!checked} />
     </div>
   </div>;
+}
+
+function AnnouncementEditor({ item }: { item: ManagedStationAnnouncement }) {
+  return <details className="space-y-3 rounded-lg border border-pbk-line p-3">
+    <summary className="cursor-pointer font-semibold">Edit Announcement</summary>
+    <MessagingForm action={editBoardAnnouncement}>
+      <input type="hidden" name="target" value={item.id} />
+      <input type="hidden" name="revision" value={item.revision} />
+      <label className="block space-y-1 text-sm font-semibold"><span>Title</span>
+        <input name="title" defaultValue={item.title} className={inputClass} maxLength={120} required />
+      </label>
+      <label className="block space-y-1 text-sm font-semibold"><span>Announcement</span>
+        <textarea name="body" defaultValue={item.body} className={inputClass} rows={3} maxLength={1200} required />
+      </label>
+      <label className="block max-w-xs space-y-1 text-sm font-semibold"><span>Urgency</span>
+        <select name="urgency" className={inputClass} defaultValue={item.urgency}>
+          {boardUrgencyLevels.map(level => <option key={level.id} value={level.id}>{level.label}</option>)}
+        </select>
+      </label>
+      <button className={submitClass}>Save Changes</button>
+    </MessagingForm>
+  </details>;
 }
 
 export function EmployeeBoard({ announcements, audience, emailAvailable }: {
@@ -127,16 +151,21 @@ export function EmployeeBoard({ announcements, audience, emailAvailable }: {
     </details>
     <Feedback state={sendToEmployees ? deliveryState : state} />
     {announcements.length ? <ul className="divide-y divide-pbk-line">
-      {announcements.map(item => <li key={item.id} className="space-y-2 py-3">
+      {announcements.map(item => <li key={item.revision ?? item.id} className="space-y-2 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="break-words font-semibold">{item.title}</h3>
           <PriorityLabel priority={item.urgency} />
         </div>
         <p className="whitespace-pre-wrap break-words text-sm">{item.body}</p>
         <p className="text-sm text-pbk-muted">{item.expires_at ? `Expires ${formatTime(item.expires_at)}` : "Displayed until removed"}</p>
-        {item.can_remove && <form action={submit}>
-          <button name="retire" value={item.id} className={secondaryClass} disabled={busy}>Remove</button>
-        </form>}
+        {item.can_remove && <>
+          {item.message_id ? audience !== null && <Link className={secondaryClass}
+            href={staffMessageUrl({ tab: "sent", message: item.message_id, edit: item.message_id })}>Edit Message</Link>
+            : <AnnouncementEditor item={item} />}
+          <form action={submit}>
+            <button name="retire" value={item.id} className={secondaryClass} disabled={busy}>Remove</button>
+          </form>
+        </>}
       </li>)}
     </ul> : <p className="text-sm text-pbk-muted">There are no active announcements.</p>}
   </section>;

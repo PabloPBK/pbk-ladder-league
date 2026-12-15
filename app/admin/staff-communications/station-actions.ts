@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
 import { readBoardDisplayDays, readBoardUrgency, stationPinPattern } from "@/lib/data/staff-message-station";
 import { requireStaffUser } from "@/lib/server/require-auth";
+import { supabaseAdmin } from "@/lib/supabase-admin";
 import {
   lockStation, readStationMessage, readStationPending, readStationPin, stationAnnouncements, unlockStation,
 } from "@/lib/server/staff-message-station";
@@ -77,5 +78,27 @@ export async function changeStationAnnouncement(_state: Status, form: FormData):
     return { message: retire ? "Announcement removed." : "Announcement posted to the Lynnwood front desk." };
   } catch {
     return { error: "Unable to update the Lynnwood announcement board." };
+  }
+}
+
+export async function editBoardAnnouncement(_state: Status, form: FormData): Promise<Status> {
+  const target = form.get("target");
+  const revision = form.get("revision");
+  const title = String(form.get("title") ?? "").trim();
+  const body = String(form.get("body") ?? "").trim();
+  const urgency = readBoardUrgency(form.get("urgency"));
+  if (!isEmployeeId(target) || !isEmployeeId(revision) || !title || title.length > 120 ||
+      !body || body.length > 1200 || !urgency) return { error: "Enter a valid title, announcement, and urgency." };
+  try {
+    const actor = await requireStaffUser();
+    const { error } = await supabaseAdmin.rpc("edit_staff_board_announcement", {
+      actor: actor.id, target, expected_revision: revision, new_title: title, new_body: body, new_urgency: urgency,
+    });
+    if (error?.code === "40001") return { error: "This announcement changed. Reload before editing again." };
+    if (error) return { error: "Unable to edit this announcement." };
+    revalidatePath(communicationsPath);
+    return { message: "Announcement updated." };
+  } catch {
+    return { error: "Unable to edit this announcement." };
   }
 }

@@ -478,6 +478,58 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     assert.deepEqual(await receipt(reader,target,"acknowledge"), [{changed:true}]);
   });
 
+  await t.test("authors and owners can edit published content without replacing recipients or their receipts", async () => {
+    await db.exec(await readFile(new URL("../supabase/migrations/20261215183247_edit_staff_communications.sql", import.meta.url), "utf8"));
+    const announcements = async () => (await db.query<{ items: { id: string; revision: string; title: string; body: string; message_id: string | null; expires_at: string }[] }>(
+      "select public.staff_message_station_announcement($1) as items", [owner],
+    )).rows[0].items;
+    await db.query("select public.staff_message_station_announcement($1,'Standalone post','Initial board text',7)", [reader]);
+    const post = (await announcements()).find(item => item.title === "Standalone post");
+    assert.ok(post);
+    const editPost = (actor: string, expected: string) => db.query(
+      "select public.edit_staff_board_announcement($1,$2,$3,'Updated board title','Updated board text','urgent')",
+      [actor,post.id,expected],
+    );
+    await assert.rejects(editPost(coworker,post.revision), /editing is unavailable/);
+    await assert.rejects(editPost(shared,post.revision), /individual staff account/);
+    await editPost(reader,post.revision);
+    await assert.rejects(editPost(owner,post.revision), /changed/);
+    const revised = (await announcements()).find(item => item.id === post.id);
+    assert.equal(revised?.title,"Updated board title");
+    assert.equal(revised?.expires_at,post.expires_at);
+
+    const sentId = "00000000-0000-4000-8000-000000000045";
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,
+      requires_acknowledgment,notify_by_email,post_to_lynnwood_board,audience_employees)
+      values ($1,$2,$3,'First version','Initial content','important',true,true,true,array[$4]::uuid[])`,
+      [sentId,revision,owner,employee]);
+    assert.deepEqual(await send(owner,sentId,[employee]),[{count:1}]);
+    await receipt(reader,sentId,"open");
+    await receipt(reader,sentId,"acknowledge");
+    const receiptBefore = await db.query("select * from communication_message_recipients where message_id=$1",[sentId]);
+    const emailsBefore = await db.query("select * from communication_email_deliveries where message_id=$1",[sentId]);
+    const boardCopy = (await announcements()).find(item => item.message_id===sentId);
+    assert.ok(boardCopy);
+    await assert.rejects(db.query("select public.edit_staff_board_announcement($1,$2,$3,'Wrong path','Body','normal')",
+      [owner,boardCopy.id,boardCopy.revision]), /editing is unavailable/);
+    const editMessage = (actor: string, subject: string) => db.query(
+      "select public.edit_staff_sent_message($1,$2,$3,$4,'Updated message body',null,'urgent')", [actor,sentId,revision,subject],
+    );
+    await assert.rejects(editMessage(reader,"Unauthorized change"), /sending permission required|editing is unavailable/);
+    await assert.rejects(editMessage(owner,"x".repeat(121)), /check constraint/);
+    assert.deepEqual(await inbox(reader,sentId), [{subject:"First version",body:"Initial content"}]);
+    await editMessage(owner,"Updated message title");
+    await assert.rejects(editMessage(owner,"Stale attempt"), /changed/);
+    assert.deepEqual(await inbox(reader,sentId), [{subject:"Updated message title",body:"Updated message body"}]);
+    assert.equal((await announcements()).find(item => item.id===boardCopy.id)?.title,"Updated message title");
+    assert.deepEqual((await db.query("select * from communication_message_recipients where message_id=$1",[sentId])).rows,receiptBefore.rows);
+    assert.deepEqual((await db.query("select * from communication_email_deliveries where message_id=$1",[sentId])).rows,emailsBefore.rows);
+    assert.deepEqual((await db.query("select previous_content->>'subject' as subject from staff_communications_private.content_edits where message_id=$1",[sentId])).rows,[{subject:"First version"}]);
+    await db.exec("set role authenticated");
+    await assert.rejects(editMessage(owner,"Direct call"), /permission denied/);
+    await db.exec("reset role");
+  });
+
 });
 
 test("draft validation deduplicates selections and rejects unsafe links", () => {

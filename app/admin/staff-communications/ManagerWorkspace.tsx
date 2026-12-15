@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { boardDisplayDurationLabel } from "@/lib/data/staff-message-station";
+import { boardDisplayDurationLabel, boardUrgencyLevels } from "@/lib/data/staff-message-station";
 import { communicationPriorities } from "@/lib/data/staff-communications";
 import { newStaffMessageUrl, staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
 import { listManagedMessages } from "@/lib/server/staff-messaging";
@@ -7,7 +7,7 @@ import { MessageBody, MessagePagination, PriorityLabel } from "./InboxWorkspace"
 import { MessagingForm } from "./MessagingForm";
 import { RecipientSelector } from "./RecipientSelector";
 import { MessageBoardOptions } from "./StationSettings";
-import { deleteMessageDraft, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
+import { deleteMessageDraft, editSentMessage, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
 export async function ManagedMessageList({ kind, page, author }: {
@@ -37,15 +37,53 @@ export async function ManagedMessageList({ kind, page, author }: {
   </section>;
 }
 
+function SentEditLink({ message }: { message: StaffMessage }) {
+  return !message.archived_at && <Link className={secondaryClass} prefetch={false}
+    href={staffMessageUrl({ tab: "sent", message: message.id, edit: message.id })}>Edit Message</Link>;
+}
+
+export function SentMessageEditor({ message }: { message: StaffMessage }) {
+  return <section className={panelClass} aria-label="Edit Sent Message">
+    <h2 className="text-xl font-bold">Edit Sent Message</h2>
+    <p className="text-sm text-pbk-muted">Updates apply to the existing message. Recipient, acknowledgment, and email history are kept.</p>
+    <MessagingForm key={message.revision} action={editSentMessage}>
+      <input type="hidden" name="target" value={message.id} />
+      <input type="hidden" name="revision" value={message.revision} />
+      {message.post_to_lynnwood_board && <input type="hidden" name="post_to_lynnwood_board" value="on" />}
+      <label className="grid gap-1 text-sm font-semibold">Subject
+        <input className={inputClass} name="subject" defaultValue={message.subject} maxLength={message.post_to_lynnwood_board ? 120 : 180} required />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Message
+        <textarea className={inputClass} name="body" defaultValue={message.body} maxLength={message.post_to_lynnwood_board ? 1200 : 20000} rows={5} required />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Link (optional)
+        <input className={inputClass} name="url" type="url" defaultValue={message.url ?? ""} maxLength={2048} />
+      </label>
+      <label className="grid max-w-xs gap-1 text-sm font-semibold">Urgency
+        <select className={inputClass} name="priority" defaultValue={message.priority}>
+          {boardUrgencyLevels.map(level => <option key={level.id} value={level.id}>{level.label}</option>)}
+        </select>
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button className={submitClass}>Save Changes</button>
+        <Link className={secondaryClass} href={staffMessageUrl({ tab: "sent", message: message.id })}>Cancel</Link>
+      </div>
+    </MessagingForm>
+  </section>;
+}
+
 export function SentMessage({ message }: { message: StaffMessage }) {
   return <article className={panelClass} aria-labelledby="sent-message-summary">
     <div className="flex flex-wrap items-center gap-2">
       <h2 id="sent-message-summary" className="min-w-0 break-words text-xl font-bold">{message.subject}</h2>
       <PriorityLabel priority={message.priority} />
     </div>
-    <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}</p>
+    <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}
+      {message.sent_at && message.updated_at !== message.sent_at && <> · Updated {formatTime(message.updated_at)}</>}
+    </p>
     {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
+    <SentEditLink message={message} />
   </article>;
 }
 
@@ -195,7 +233,9 @@ export function SentReport({ message, recipients, emailAvailable }: {
       <h2 id="sent-message-report" className="min-w-0 break-words text-xl font-bold">{message.subject}</h2>
       <PriorityLabel priority={message.priority} />
     </div>
-    <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}</p>
+    <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}
+      {message.sent_at && message.updated_at !== message.sent_at && <> · Updated {formatTime(message.updated_at)}</>}
+    </p>
     {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
     <dl className="grid gap-3 rounded-lg border border-pbk-line p-3 text-sm sm:grid-cols-3">
@@ -207,6 +247,7 @@ export function SentReport({ message, recipients, emailAvailable }: {
       <div><dt className="text-pbk-muted">Submission failures / unconfirmed</dt><dd className="font-semibold">{submissionFailures} / {unconfirmed}</dd></div>
     </dl>
     <div className="flex flex-wrap items-start gap-3">
+      <SentEditLink message={message} />
       {message.requires_acknowledgment && !message.archived_at && recipients.length > acknowledged && <MessagingForm action={remindMessageRecipients}>
         <input type="hidden" name="target" value={message.id} />
         {emailAvailable && message.notify_by_email && <label className="flex items-center gap-2 text-sm">

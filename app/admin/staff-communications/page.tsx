@@ -12,7 +12,7 @@ import { staffEmailAvailable } from "@/lib/server/staff-messaging-email";
 import { EmployeeDirectory } from "./EmployeeDirectory";
 import { BoardAcknowledgmentAlert } from "./BoardAcknowledgmentAlert";
 import { InboxWorkspace } from "./InboxWorkspace";
-import { DraftEditor, DraftPreview, ManagedMessageList, SentMessage, SentReport } from "./ManagerWorkspace";
+import { DraftEditor, DraftPreview, ManagedMessageList, SentMessage, SentMessageEditor, SentReport } from "./ManagerWorkspace";
 import { panelClass, submitClass } from "./messaging-styles";
 import { MessageStation } from "./MessageStation";
 import { EmployeeBoard, StationPinSettings } from "./StationSettings";
@@ -90,6 +90,9 @@ async function StaffMessagingContent({ actor, tab, params, page, canManage, canS
   }
 
   const message = messageId ? await readManagedMessage(messageId, "sent", author) : null;
+  if (tab === "sent" && message && !message.archived_at && params.edit === message.id) {
+    return <SentMessageEditor message={message} />;
+  }
   return <>
     <ManagedMessageList kind={tab} page={page} author={author} />
     {message && canManage && <SentReport message={message} recipients={await readMessageReport(message.id)} emailAvailable={emailAvailable} />}
