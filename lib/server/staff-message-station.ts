@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { BoardAcknowledgmentAlert, ManagedStationAnnouncement, StationBroadcast, StationHome, StationPendingMessage } from "@/lib/data/staff-message-station";
+import type { BoardAcknowledgmentAlert, BoardUrgency, ManagedStationAnnouncement, StationBroadcast, StationHome, StationPendingMessage } from "@/lib/data/staff-message-station";
 import type { StaffInboxMessage } from "@/lib/data/staff-messaging";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { verify } from "./staff-messaging-query";
@@ -44,7 +44,13 @@ export async function readStationMessage(actor: string, token: string, id: strin
 }
 
 export async function stationAnnouncements(actor: string, change?: {
-  title?: string; body?: string; display_days?: number; retire_id?: string;
+  title?: string; body?: string; display_days?: number; retire_id?: string; urgency?: BoardUrgency;
 }) {
-  return verify(await supabaseAdmin.rpc("staff_message_station_announcement", { actor, ...change })) as ManagedStationAnnouncement[];
+  const result = change?.urgency
+    ? await supabaseAdmin.rpc("staff_message_station_announcement_with_urgency", {
+      actor, title: change.title, body: change.body, display_days: change.display_days ?? null,
+      retire_id: null, urgency_level: change.urgency,
+    })
+    : await supabaseAdmin.rpc("staff_message_station_announcement", { actor, ...change });
+  return verify(result) as ManagedStationAnnouncement[];
 }

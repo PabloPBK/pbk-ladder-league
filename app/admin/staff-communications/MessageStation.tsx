@@ -10,7 +10,8 @@ import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from 
 
 type OpenInbox = { name: string; token: string; messages: StationPendingMessage[]; deadline: number };
 
-const broadcastBorder = {
+const urgencyBorder = {
+  low: "border-pbk-line",
   urgent: "border-red-500/80",
   important: "border-pbk-gold/60",
   normal: "border-pbk-line",
@@ -142,7 +143,7 @@ export function MessageStation({ station, broadcasts }: { station: StationHome; 
         </p>
         <ul aria-live="polite" className="grid gap-3 sm:grid-cols-2">
           {broadcasts.map(message => <li key={message.id}
-            className={`rounded-xl border border-l-4 bg-pbk-sidebar p-4 ${broadcastBorder[message.priority]}`}>
+            className={`rounded-xl border border-l-4 bg-pbk-sidebar p-4 ${urgencyBorder[message.priority]}`}>
             <div className="flex flex-wrap items-center gap-2">
               <PriorityLabel priority={message.priority} />
               <span className="text-xs text-pbk-muted">{formatTime(message.sent_at)}</span>
@@ -161,8 +162,12 @@ export function MessageStation({ station, broadcasts }: { station: StationHome; 
     <section className={panelClass} aria-labelledby="station-announcements">
       <h2 id="station-announcements" className="text-2xl font-bold text-pbk-gold">Important Announcements</h2>
       {station.announcements.length ? <ul className="space-y-3">
-        {station.announcements.map(item => <li key={item.id} className="rounded-lg border border-pbk-line bg-pbk-sidebar p-4">
-          <h3 className="break-words text-xl font-bold">{item.title}</h3>
+        {station.announcements.map(item => <li key={item.id}
+          className={`rounded-lg border border-l-4 bg-pbk-sidebar p-4 ${urgencyBorder[item.urgency] ?? urgencyBorder.normal}`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="break-words text-xl font-bold">{item.title}</h3>
+            <PriorityLabel priority={item.urgency} />
+          </div>
           <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{item.body}</p>
         </li>)}
       </ul> : <p className="text-pbk-muted">No important announcements right now.</p>}

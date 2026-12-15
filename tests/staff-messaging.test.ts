@@ -403,6 +403,45 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.exec("reset role");
   });
 
+  await t.test("board urgency is saved, sorted, and copied from messages posted to the board", async () => {
+    await db.query("select public.staff_message_station_announcement($1,'Existing announcement','Existing body')", [owner]);
+    await db.exec(await readFile(new URL("../supabase/migrations/20261215181502_employee_board_announcement_urgency.sql", import.meta.url), "utf8"));
+
+    const post = async (actor: string, title: string, urgency: string) => db.query(
+      "select public.staff_message_station_announcement_with_urgency($1,$2,'New board post',7,null,$3)",
+      [actor,title,urgency],
+    );
+    await post(owner,"Urgent announcement","urgent");
+    await post(reader,"Low urgency announcement","low");
+    await assert.rejects(post(owner,"Invalid urgency","other"), /Invalid urgency/);
+    await assert.rejects(post(secondStation,"Shared station cannot post","urgent"), /individual staff account/);
+    const important = "00000000-0000-4000-8000-000000000043";
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,post_to_lynnwood_board)
+      values ($1,$2,$3,'Important announcement','Posted from a message','important',true)`, [important,revision,owner]);
+    assert.deepEqual(await send(owner,important,[],false), [{count:0}]);
+
+    const expected = [
+      ["Urgent announcement","urgent"], ["Important announcement","important"],
+      ["Existing announcement","normal"], ["Low urgency announcement","low"],
+    ];
+    const board = (await db.query<{ result: { title: string; urgency: string }[] }>(
+      "select public.staff_message_station_announcement($1) as result", [owner],
+    )).rows[0].result;
+    const checkedTitles = new Set(expected.map(([title]) => title));
+    const levels = (posts: typeof board) => posts.filter(({title}) => checkedTitles.has(title))
+      .map(({title,urgency}) => [title,urgency]);
+    assert.deepEqual(levels(board), expected);
+    for (const station of [shared, secondStation]) {
+      const { rows: [{ home }] } = await db.query<{ home: { announcements: typeof board } }>(
+        "select public.staff_message_station_home($1) as home", [station],
+      );
+      assert.deepEqual(levels(home.announcements), expected);
+    }
+    await db.exec("set role authenticated");
+    await assert.rejects(post(owner,"No database access","urgent"), /permission denied/);
+    await db.exec("reset role");
+  });
+
 });
 
 test("draft validation deduplicates selections and rejects unsafe links", () => {

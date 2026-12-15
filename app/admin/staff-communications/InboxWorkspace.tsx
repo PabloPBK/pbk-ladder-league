@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { optionalCommunicationUrl } from "@/lib/data/staff-communications";
+import { boardUrgencyLevels, type BoardUrgency } from "@/lib/data/staff-message-station";
 import { messagePageSize, staffMessageUrl, type StaffInboxMessage } from "@/lib/data/staff-messaging";
 import { MarkMessageOpened, MessagingForm } from "./MessagingForm";
 import { updateMessageReceipt } from "./message-actions";
 import { formatTime, panelClass, priorityClass, secondaryClass, submitClass } from "./messaging-styles";
 
-export function PriorityLabel({ priority }: { priority: StaffInboxMessage["priority"] }) {
-  return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold capitalize ${priorityClass[priority]}`}>{priority}</span>;
+export function PriorityLabel({ priority }: { priority: BoardUrgency }) {
+  const label = boardUrgencyLevels.find(level => level.id === priority)?.label ?? "Normal";
+  return <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${priorityClass[priority] ?? priorityClass.normal}`}>{label}</span>;
 }
 
 export function MessageBody({ body, url }: { body: string | null; url: string | null }) {

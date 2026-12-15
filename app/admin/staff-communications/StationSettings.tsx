@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
-import { boardDisplayDurations, type BoardDisplayDays, type ManagedStationAnnouncement } from "@/lib/data/staff-message-station";
+import { boardDisplayDurations, boardUrgencyLevels, type BoardDisplayDays, type ManagedStationAnnouncement } from "@/lib/data/staff-message-station";
+import { PriorityLabel } from "./InboxWorkspace";
 import { changeStationAnnouncement, saveStationPin } from "./station-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
@@ -80,6 +81,11 @@ export function EmployeeBoard({ announcements }: { announcements: ManagedStation
           <textarea name="body" className={inputClass} rows={3} maxLength={1200} required disabled={busy} />
         </label>
         <div className="flex flex-wrap items-end gap-3">
+          <label className="block max-w-xs space-y-1 text-sm font-semibold"><span>Urgency</span>
+            <select name="urgency" className={inputClass} defaultValue="normal" disabled={busy}>
+              {boardUrgencyLevels.map(level => <option key={level.id} value={level.id}>{level.label}</option>)}
+            </select>
+          </label>
           <BoardDurationSelect name="duration" disabled={busy} />
           <button className={submitClass} disabled={busy}>{busy ? "Saving…" : "Post Announcement"}</button>
         </div>
@@ -88,7 +94,10 @@ export function EmployeeBoard({ announcements }: { announcements: ManagedStation
     <Feedback state={state} />
     {announcements.length ? <ul className="divide-y divide-pbk-line">
       {announcements.map(item => <li key={item.id} className="space-y-2 py-3">
-        <h3 className="break-words font-semibold">{item.title}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="break-words font-semibold">{item.title}</h3>
+          <PriorityLabel priority={item.urgency} />
+        </div>
         <p className="whitespace-pre-wrap break-words text-sm">{item.body}</p>
         <p className="text-sm text-pbk-muted">{item.expires_at ? `Expires ${formatTime(item.expires_at)}` : "Displayed until removed"}</p>
         {item.can_remove && <form action={submit}>

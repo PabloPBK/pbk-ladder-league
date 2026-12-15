@@ -8,6 +8,7 @@ export const messageTime = new Intl.DateTimeFormat("en-US", {
 });
 
 export const priorityClass: Record<string, string> = {
+  low: "bg-pbk-background text-pbk-muted",
   normal: "bg-pbk-sidebar text-white",
   important: "bg-amber-950 text-amber-200",
   urgent: "bg-red-950 text-red-200",

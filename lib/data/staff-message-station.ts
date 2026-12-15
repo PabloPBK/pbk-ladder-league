@@ -17,9 +17,23 @@ export function boardDisplayDurationLabel(days: BoardDisplayDays) {
   return boardDisplayDurations.find(option => option.days === days)?.label ?? "Until removed";
 }
 
+export const boardUrgencyLevels = [
+  { id: "low", label: "Low Level" },
+  { id: "normal", label: "Normal" },
+  { id: "important", label: "Important" },
+  { id: "urgent", label: "Urgent" },
+] as const;
+
+export type BoardUrgency = typeof boardUrgencyLevels[number]["id"];
+
+export function readBoardUrgency(value: unknown) {
+  return boardUrgencyLevels.find(level => level.id === value)?.id;
+}
+
 export type StationAnnouncement = {
   id: string;
   title: string;
+  urgency: BoardUrgency;
   body: string;
   posted_at: string;
   expires_at: string | null;
