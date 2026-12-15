@@ -31,6 +31,6 @@ export async function requireClubRatingWorkspace(level: Exclude<StaffPermission,
     db: supabaseAdmin.schema(club === "poulsbo" ? "pbk_poulsbo_rating" : "public"),
     club,
     availableClubs: ratingClubsForStaff(access),
-    canSendExternalEmail: club === "lynnwood" && !staffSandboxEnabled(),
+    canSendExternalEmail: !staffSandboxEnabled(),
   };
 }

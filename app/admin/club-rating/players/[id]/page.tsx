@@ -2,6 +2,10 @@ import { OperationsShell } from "@/components/layout/OperationsShell";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isUuid } from "@/lib/data/league-listings";
+import { canUseStaffRoute } from "@/lib/data/staff-access-context";
+import { readStaffAccessContext } from "@/lib/server/require-auth";
+import { readRatingEmailHistory } from "@/lib/server/club-rating-email-history";
+import { EmailHistory } from "./EmailHistory";
 import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +54,11 @@ export default async function ClubRatingPlayerPage({ params }: { params: Promise
   if (error) throw new Error("Unable to load Club Rating history.", { cause: error });
   if (!data) notFound();
   const { player, rolling_rating, sessions } = data as PlayerHistory;
+  const [emailHistory, access] = await Promise.all([
+    readRatingEmailHistory(workspace.club, id).catch(() => null),
+    readStaffAccessContext().catch(() => null),
+  ]);
+  const canManageEmail = workspace.canSendExternalEmail && canUseStaffRoute(access, { modules: ["club_rating"], level: "manage" });
   const latestScoredSession = sessions.find((session) => session.games.length > 0)?.key;
 
   return (
@@ -76,6 +85,8 @@ export default async function ClubRatingPlayerPage({ params }: { params: Promise
             <dd className="mt-1 text-2xl font-bold">{player.period_deadline ? formatDate(player.period_deadline) : "—"}</dd>
           </div>
         </dl>
+
+        <EmailHistory rows={emailHistory} playerId={id} club={workspace.club} canManage={canManageEmail} />
 
         <section className="space-y-3" aria-labelledby="sessions">
           <h2 id="sessions" className="text-xl font-semibold">Sessions and game ratings</h2>

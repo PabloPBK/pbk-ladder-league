@@ -1,6 +1,6 @@
 
 import { NextRequest, NextResponse } from "next/server";
-import { sendPB101Email } from "@/lib/server/pb101-gmail";
+import { processRatingDeliveries, queueRatingEmail, ratingEmailCutover } from "@/lib/server/club-rating-email-worker";
 import { notifyPodPlayRemoval } from "@/lib/server/podplay-removal-email";
 import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
 
@@ -209,7 +209,7 @@ export async function GET() {
 // Rating-update tasks are created by the rating system.
 export async function POST(request: NextRequest) {
   try {
-    const { db, canSendExternalEmail } = await requireClubRatingWorkspace("operate");
+    const { db, club, canSendExternalEmail } = await requireClubRatingWorkspace("operate");
 
     const body = await request.json();
     const playerId = body.player_id;
@@ -305,9 +305,16 @@ export async function POST(request: NextRequest) {
     if (error) throw error;
 
     if (actionType === "rating_removal" && canSendExternalEmail) {
-      const email = await notifyPodPlayRemoval(data.id, state.player.full_name, (message) =>
-        sendPB101Email({ ...message, signal: AbortSignal.timeout(8_000) })
-      );
+      const email = await notifyPodPlayRemoval(data.id, state.player.full_name, async (message) => {
+        const cutoff = await ratingEmailCutover();
+        if (!cutoff) throw new Error("Club Rating delivery is paused.");
+        const id = await queueRatingEmail({ club, source: "podplay", source_id: data.id, player_id: playerId,
+          recipient_email: message.to, subject: message.subject, message_body: message.text,
+          notification_type: "podplay_removal", staff_notice: true });
+        const outcome = await processRatingDeliveries({ cutoff, id });
+        if (outcome.sent !== 1) throw new Error("Resend has not confirmed submission.");
+        return id;
+      });
       return NextResponse.json({ task: data, email }, { status: 201 });
     }
 

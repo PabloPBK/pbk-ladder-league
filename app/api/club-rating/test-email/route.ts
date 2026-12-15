@@ -1,11 +1,12 @@
 
 import { NextResponse } from "next/server";
 import { requireClubRatingWorkspace } from "@/lib/server/club-rating-workspace";
-import { sendPB101Email } from "@/lib/server/pb101-gmail";
+import { ratingEmailTestRecipient } from "@/lib/data/club-rating-email";
+import { processRatingDeliveries, queueRatingEmail, ratingEmailCutover } from "@/lib/server/club-rating-email-worker";
 
 export const runtime = "nodejs";
 
-const TEST_EMAIL = "info@pickleballkingdomlynnwood.com";
+const TEST_EMAIL = ratingEmailTestRecipient;
 
 const testMessages = [
   {
@@ -62,30 +63,22 @@ Pickleball Kingdom Lynnwood`,
 
 export async function POST() {
   try {
-    const { canSendExternalEmail } = await requireClubRatingWorkspace("manage");
+    const { canSendExternalEmail, club } = await requireClubRatingWorkspace("manage");
     if (!canSendExternalEmail) return NextResponse.json({ error: "External delivery is unavailable in this workspace." }, { status: 403 });
 
+    if (!process.env.RESEND_API_KEY) return NextResponse.json({ error: "Resend is not configured." }, { status: 503 });
+    const cutoff = await ratingEmailCutover();
     const results = [];
-
     for (const message of testMessages) {
-      const messageId = await sendPB101Email({
-        to: TEST_EMAIL,
-        subject: message.subject,
-        text: message.text,
-      });
-
-      results.push({
-        subject: message.subject,
-        messageId,
-      });
+      const id = await queueRatingEmail({ club, source: "test", source_id: crypto.randomUUID(), player_id: null,
+        recipient_email: TEST_EMAIL, subject: message.subject, message_body: club === "poulsbo"
+          ? message.text.replace("Pickleball Kingdom Lynnwood", "Pickleball Kingdom Poulsbo") : message.text,
+        notification_type: "configuration_test", staff_notice: true });
+      const outcome = await processRatingDeliveries({ cutoff, id });
+      results.push({ subject: message.subject, sent: outcome.sent === 1 });
     }
-
-    return NextResponse.json({
-      success: true,
-      recipient: TEST_EMAIL,
-      sent: results.length,
-      results,
-    });
+    return NextResponse.json({ success: results.every(result => result.sent), recipient: TEST_EMAIL,
+      sent: results.filter(result => result.sent).length, results });
   } catch (error) {
     console.error("Club Rating test email failed:", error);
 
