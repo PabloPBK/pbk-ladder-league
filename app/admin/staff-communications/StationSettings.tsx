@@ -122,10 +122,7 @@ export function EmployeeBoard({ announcements, audience, emailAvailable }: {
         </label>}
         {sendToEmployees && audience && <>
           <input type="hidden" name="source" value="employee_board" />
-          <RecipientSelector audience={audience} />
-          <label className="flex min-h-10 items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" name="requires_acknowledgment" defaultChecked disabled={posting} />Require acknowledgment
-          </label>
+          <RecipientSelector audience={audience} acknowledgment={{}} requireByDefault />
           <p className="text-sm text-pbk-muted">
             Selected employees who have email notifications enabled get an email. Employees with a staff login can acknowledge from their inbox or use their PIN at either Lynnwood front desk.
           </p>

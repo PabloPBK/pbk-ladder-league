@@ -91,7 +91,7 @@ async function StaffMessagingContent({ actor, tab, params, page, canManage, canS
 
   const message = messageId ? await readManagedMessage(messageId, "sent", author) : null;
   if (tab === "sent" && message && !message.archived_at && params.edit === message.id) {
-    return <SentMessageEditor message={message} />;
+    return <SentMessageEditor message={message} recipients={await readMessageReport(message.id)} />;
   }
   return <>
     <ManagedMessageList kind={tab} page={page} author={author} />

@@ -31,7 +31,7 @@ export async function loadCommunicationsDirectory() {
   const owner = await requireCommunicationsOwner();
   const [employees, staff] = await Promise.allSettled([
     supabaseAdmin.from("communication_employees")
-      .select("id,staff_user_id,display_name,preferred_email,facilities,position,active,email_notifications")
+      .select("id,staff_user_id,display_name,preferred_email,secondary_email,facilities,position,active,email_notifications")
       .order("display_name").order("id").overrideTypes<CommunicationEmployee[], { merge: false }>(),
     staffAccountStatus(owner.id),
   ]);

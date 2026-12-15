@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { boardDisplayDurationLabel, boardUrgencyLevels } from "@/lib/data/staff-message-station";
 import { communicationPriorities } from "@/lib/data/staff-communications";
-import { newStaffMessageUrl, staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
+import { acknowledgmentMode, acknowledgmentRecipients, newStaffMessageUrl, staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
 import { listManagedMessages } from "@/lib/server/staff-messaging";
+import { AcknowledgmentSelector } from "./AcknowledgmentSelector";
 import { MessageBody, MessagePagination, PriorityLabel } from "./InboxWorkspace";
 import { MessagingForm } from "./MessagingForm";
 import { RecipientSelector } from "./RecipientSelector";
@@ -42,10 +43,10 @@ function SentEditLink({ message }: { message: StaffMessage }) {
     href={staffMessageUrl({ tab: "sent", message: message.id, edit: message.id })}>Edit Message</Link>;
 }
 
-export function SentMessageEditor({ message }: { message: StaffMessage }) {
+export function SentMessageEditor({ message, recipients }: { message: StaffMessage; recipients: StaffMessageRecipient[] }) {
   return <section className={panelClass} aria-label="Edit Sent Message">
     <h2 className="text-xl font-bold">Edit Sent Message</h2>
-    <p className="text-sm text-pbk-muted">Updates apply to the existing message. Recipient, acknowledgment, and email history are kept.</p>
+    <p className="text-sm text-pbk-muted">Updates apply to the existing message. Recipients, existing acknowledgments, and email history are kept.</p>
     <MessagingForm key={message.revision} action={editSentMessage}>
       <input type="hidden" name="target" value={message.id} />
       <input type="hidden" name="revision" value={message.revision} />
@@ -64,6 +65,9 @@ export function SentMessageEditor({ message }: { message: StaffMessage }) {
           {boardUrgencyLevels.map(level => <option key={level.id} value={level.id}>{level.label}</option>)}
         </select>
       </label>
+      {recipients.length > 0 && <AcknowledgmentSelector
+        recipients={recipients.map(person => ({id:person.employee_id,name:person.employee_name}))}
+        options={{initialMode: acknowledgmentMode(message), employeeIds: message.acknowledgment_employees}} />}
       <div className="flex flex-wrap gap-2">
         <button className={submitClass}>Save Changes</button>
         <Link className={secondaryClass} href={staffMessageUrl({ tab: "sent", message: message.id })}>Cancel</Link>
@@ -97,7 +101,8 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
         <input type="hidden" name="target" value={draft.id} />
         <input type="hidden" name="revision" value={draft.revision} />
       </>}
-      <RecipientSelector audience={audience} saved={draft && {
+      <RecipientSelector audience={audience} acknowledgment={draft
+        ? {initialMode: acknowledgmentMode(draft), employeeIds: draft.acknowledgment_employees} : {}} saved={draft && {
         audience_mode: draft.audience_mode, audience_all: draft.audience_all,
         audience_facilities: draft.audience_facilities, audience_positions: draft.audience_positions,
         audience_employees: draft.audience_employees,
@@ -113,14 +118,11 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
       </label>
       <div className="flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-2">
-          <input name="requires_acknowledgment" type="checkbox" defaultChecked={draft?.requires_acknowledgment} />Require acknowledgment
-        </label>
-        <label className="flex items-center gap-2">
           <input name="notify_by_email" type="checkbox" defaultChecked={emailAvailable && draft?.notify_by_email}
             disabled={!emailAvailable} />Notify by email
         </label>
       </div>
-      <p className="text-sm text-pbk-muted">Messages sent to all employees appear on both Lynnwood front desk stations and require acknowledgment.</p>
+      <p className="text-sm text-pbk-muted">Messages sent to all employees appear on both Lynnwood front desk stations.</p>
       {!emailAvailable && <p className="text-sm text-pbk-muted">Email notifications are unavailable until application email is configured.</p>}
       <MessageBoardOptions selected={draft?.post_to_lynnwood_board} days={draft?.lynnwood_board_display_days} />
       <details className="text-sm">
@@ -151,16 +153,19 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
 }) {
   const emails = recipients.filter(recipient => recipient.email_opted_in).length;
   const hasRecipients = recipients.length > 0;
-  const acknowledgmentRequired = draft.audience_all || draft.requires_acknowledgment;
+  const acknowledgmentPeople = acknowledgmentRecipients(recipients, draft);
+  const acknowledgmentIds = new Set(acknowledgmentPeople.map(person => person.id));
+  const invalidAcknowledgment = acknowledgmentMode(draft) === "selected" &&
+    (acknowledgmentPeople.length === 0 || draft.acknowledgment_employees.some(id => !acknowledgmentIds.has(id)));
   const boardOnly = draft.post_to_lynnwood_board && !hasRecipients;
   const emailRequested = hasRecipients && draft.notify_by_email;
-  const canSend = (hasRecipients || boardOnly) && (!emailRequested || emailAvailable);
+  const canSend = (hasRecipients || boardOnly) && !invalidAcknowledgment && (!emailRequested || emailAvailable);
   return <section className={panelClass} aria-label="Message Preview">
     <h2 className="text-xl font-bold">Message Preview</h2>
     <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
     <MessageBody body={draft.body} url={draft.url} />
     {hasRecipients && <p className="text-sm text-pbk-muted">
-      {acknowledgmentRequired ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
+      {acknowledgmentPeople.length ? `Acknowledgment required for ${acknowledgmentPeople.length}` : "No acknowledgment required"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
     </p>}
     {draft.post_to_lynnwood_board && <div className="space-y-1 rounded-lg border border-pbk-gold/60 p-3 text-sm">
       <p className="font-semibold">{boardOnly ? "Board-only post" : "Lynnwood Employee Board"}</p>
@@ -170,10 +175,11 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
     {hasRecipients && <div className="rounded-lg border border-pbk-line p-3">
       <h3 className="font-semibold">{recipients.length} {recipients.length === 1 ? "recipient" : "recipients"}</h3>
       <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm text-pbk-muted">
-        {recipients.map(recipient => <li key={recipient.id}>{recipient.name}{!recipient.has_login && " · No connected staff login"}</li>)}
+        {recipients.map(recipient => <li key={recipient.id}>{recipient.name}{acknowledgmentIds.has(recipient.id) && " · Acknowledgment required"}{!recipient.has_login && " · No connected staff login"}</li>)}
       </ul>
     </div>}
-    {acknowledgmentRequired && recipients.some(recipient => !recipient.has_login) &&
+    {invalidAcknowledgment && <p className="text-sm text-red-300">Edit the draft to choose who must acknowledge from the recipient list.</p>}
+    {acknowledgmentPeople.some(recipient => !recipient.has_login) &&
       <p className="text-sm text-amber-200">Recipients without a connected staff login need their account linked before they can acknowledge.</p>}
     {!hasRecipients && !boardOnly && <p className="text-sm text-red-300">Add a recipient or select the Employee Board.</p>}
     {emailRequested && !emailAvailable && <p className="text-sm text-red-300">Edit the draft to send without email until email is configured.</p>}
@@ -188,7 +194,7 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
           {boardOnly ? "I confirm this post will appear on the Employee Board."
             : draft.post_to_lynnwood_board ? "I confirm the recipient list and board posting above." : "I confirm the recipient list above."}
         </label>}
-        {boardOnly ? <button type="submit" className={submitClass}>Post to Employee Board</button>
+        {boardOnly ? <button type="submit" className={submitClass} disabled={!canSend}>Post to Employee Board</button>
           : <button type="submit" className={submitClass} disabled={!canSend}>
           Send to {recipients.length} {recipients.length === 1 ? "Employee" : "Employees"}{draft.post_to_lynnwood_board && " and Post to Board"}
         </button>}
@@ -220,7 +226,9 @@ export function SentReport({ message, recipients, emailAvailable }: {
   message: StaffMessage; recipients: StaffMessageRecipient[]; emailAvailable: boolean;
 }) {
   const read = recipients.filter(recipient => recipient.read_at).length;
-  const acknowledged = recipients.filter(recipient => recipient.acknowledged_at).length;
+  const requiresAcknowledgment = (recipient: StaffMessageRecipient) => recipient.requires_acknowledgment ?? message.requires_acknowledgment;
+  const required = recipients.filter(requiresAcknowledgment);
+  const acknowledged = required.filter(recipient => recipient.acknowledged_at).length;
   const deliveries = recipients.flatMap(recipient => recipient.email);
   const submitted = deliveries.filter(delivery => delivery.submission_status === "submitted").length;
   const delivered = deliveries.filter(delivery => delivery.delivered_at).length;
@@ -241,14 +249,14 @@ export function SentReport({ message, recipients, emailAvailable }: {
     <dl className="grid gap-3 rounded-lg border border-pbk-line p-3 text-sm sm:grid-cols-3">
       <div><dt className="text-pbk-muted">Recipients</dt><dd className="font-semibold">{recipients.length}</dd></div>
       <div><dt className="text-pbk-muted">Read / unread</dt><dd className="font-semibold">{read} / {recipients.length - read}</dd></div>
-      <div><dt className="text-pbk-muted">Acknowledged / pending</dt><dd className="font-semibold">{message.requires_acknowledgment ? `${acknowledged} / ${recipients.length - acknowledged}` : "Not required"}</dd></div>
+      <div><dt className="text-pbk-muted">Acknowledged / pending</dt><dd className="font-semibold">{required.length ? `${acknowledged} / ${required.length - acknowledged}` : "Not required"}</dd></div>
       <div><dt className="text-pbk-muted">Emails queued / submitted</dt><dd className="font-semibold">{queued} / {submitted}</dd></div>
       <div><dt className="text-pbk-muted">Deliveries confirmed / delivery failures</dt><dd className="font-semibold">{delivered} / {failures}</dd></div>
       <div><dt className="text-pbk-muted">Submission failures / unconfirmed</dt><dd className="font-semibold">{submissionFailures} / {unconfirmed}</dd></div>
     </dl>
     <div className="flex flex-wrap items-start gap-3">
       <SentEditLink message={message} />
-      {message.requires_acknowledgment && !message.archived_at && recipients.length > acknowledged && <MessagingForm action={remindMessageRecipients}>
+      {!message.archived_at && required.length > acknowledged && <MessagingForm action={remindMessageRecipients}>
         <input type="hidden" name="target" value={message.id} />
         {emailAvailable && message.notify_by_email && <label className="flex items-center gap-2 text-sm">
           <input name="reminder_email" type="checkbox" />Also email opted-in recipients
@@ -275,7 +283,7 @@ export function SentReport({ message, recipients, emailAvailable }: {
           {recipients.map(recipient => <tr key={recipient.employee_id} className="align-top">
             <th scope="row" className="p-2 font-semibold">{recipient.employee_name}</th>
             <td className="p-2">{recipient.read_at ? formatTime(recipient.read_at) : "Unread"}</td>
-            <td className="p-2">{message.requires_acknowledgment ? (recipient.acknowledged_at ? formatTime(recipient.acknowledged_at) : "Pending") : "Not required"}</td>
+            <td className="p-2">{requiresAcknowledgment(recipient) ? (recipient.acknowledged_at ? formatTime(recipient.acknowledged_at) : "Pending") : "Not required"}</td>
             <td className="p-2">{formatTime(recipient.reminded_at)}</td>
             <td className="p-2">{formatTime(recipient.archived_at)}</td>
             <td className="p-2">{recipient.email.length

@@ -42,7 +42,10 @@ function EmployeeFields({ employee }: { employee?: CommunicationEmployee }) {
       <label className="grid gap-1 text-sm font-semibold">Preferred communication email
         <input name="preferred_email" type="email" className={field} maxLength={254} required defaultValue={employee?.preferred_email} />
       </label>
-      <label className="grid gap-1 text-sm font-semibold sm:col-span-2">Position
+      <label className="grid gap-1 text-sm font-semibold">Secondary email
+        <input name="secondary_email" type="email" className={field} maxLength={254} defaultValue={employee?.secondary_email ?? ""} />
+      </label>
+      <label className="grid gap-1 text-sm font-semibold">Position
         <StaffPositionSelect name="position" className={field} position={employee?.position} />
       </label>
     </div>
@@ -83,7 +86,7 @@ export function EmployeeDirectory({ records, accounts, accountsUnavailable, invi
   const accountById = new Map(accounts.map(account => [account.id, account.label]));
   const search = query.trim().toLowerCase();
   const visible = records.filter(employee =>
-    (employee.display_name.toLowerCase().includes(search) || employee.preferred_email.toLowerCase().includes(search)) &&
+    (employee.display_name.toLowerCase().includes(search) || employee.preferred_email.toLowerCase().includes(search) || employee.secondary_email?.toLowerCase().includes(search)) &&
     (!facility || employee.facilities.some(code => code === facility)) &&
     (status === "all" || employee.active === (status === "active")));
 
@@ -155,6 +158,7 @@ export function EmployeeDirectory({ records, accounts, accountsUnavailable, invi
           <div><dt className="text-pbk-muted">Position</dt><dd>{employee.position || "—"}</dd></div>
           <div><dt className="text-pbk-muted">Facilities</dt><dd>{staffFacilities.filter(({ code }) => employee.facilities.includes(code)).map(({ label }) => label).join(", ")}</dd></div>
           <div><dt className="text-pbk-muted">Preferred email</dt><dd className="break-all">{employee.preferred_email}</dd></div>
+          {employee.secondary_email && <div><dt className="text-pbk-muted">Secondary email</dt><dd className="break-all">{employee.secondary_email}</dd></div>}
           <div><dt className="text-pbk-muted">Staff login</dt><dd className="break-words">{employee.staff_user_id
             ? "Connected" + (accountById.has(employee.staff_user_id) ? " · " + accountById.get(employee.staff_user_id) : "")
             : "No connected login"}</dd></div>

@@ -7,13 +7,16 @@ import {
   isRecipientMode, recipientModeFor, recipientModes, resolveMessageAudience, selectRecipientMode,
   type AudienceEmployee, type AudienceSelection,
 } from "@/lib/data/staff-messaging";
+import { AcknowledgmentSelector, type AcknowledgmentOptions } from "./AcknowledgmentSelector";
 import { inputClass, secondaryClass } from "./messaging-styles";
 
 function toggle<T extends string>(values: T[], value: T, checked: boolean) {
   return checked ? [...values, value] : values.filter(item => item !== value);
 }
 
-export function RecipientSelector({ audience, saved }: { audience: AudienceEmployee[]; saved?: AudienceSelection }) {
+export function RecipientSelector({ audience, saved, acknowledgment, requireByDefault = false }: {
+  audience: AudienceEmployee[]; saved?: AudienceSelection; acknowledgment?: AcknowledgmentOptions; requireByDefault?: boolean;
+}) {
   const [selection, setSelection] = useState(() => selectRecipientMode(recipientModeFor(saved), saved));
   const mode = selection.audience_mode;
   const recipients = resolveMessageAudience(audience, selection);
@@ -85,5 +88,7 @@ export function RecipientSelector({ audience, saved }: { audience: AudienceEmplo
         {recipients.map(employee => <li key={employee.id}>{employee.name}</li>)}
       </ul>}
     </section>
+    {acknowledgment && <AcknowledgmentSelector recipients={recipients} options={acknowledgment}
+      defaultMode={requireByDefault || mode === "all" ? "all" : "none"} />}
   </fieldset>;
 }

@@ -26,6 +26,7 @@ export type CommunicationEmployee = {
   staff_user_id: string | null;
   display_name: string;
   preferred_email: string;
+  secondary_email: string | null;
   facilities: CommunicationFacility[];
   position: string;
   active: boolean;
@@ -66,10 +67,15 @@ export function readEmployeeProfile(form: FormData) {
   const display_name = typeof rawName === "string" ? rawName.trim() : "";
   const position = typeof rawPosition === "string" ? normalizedStaffPosition(rawPosition) : "";
   const preferred_email = normalizePreferredEmail(form.get("preferred_email"));
+  const secondary = form.get("secondary_email");
+  const secondaryEmail = normalizePreferredEmail(secondary);
+  if (secondary !== null && (typeof secondary !== "string" ||
+      (secondary.trim() && (!secondaryEmail || secondaryEmail === preferred_email)))) return null;
   const selected = new Set(form.getAll("facilities"));
   const facilities = communicationFacilities.filter(facility => selected.has(facility));
   if (!display_name || display_name.length > 150 || !preferred_email || typeof rawPosition !== "string" ||
       position.length > 150 || !facilities.length || facilities.length !== selected.size) return null;
-  return { display_name, preferred_email, facilities, position, active: form.get("active") === "on",
+  return { display_name, preferred_email, ...(secondary !== null ? { secondary_email: secondaryEmail } : {}),
+    facilities, position, active: form.get("active") === "on",
     email_notifications: form.get("email_notifications") === "on" };
 }

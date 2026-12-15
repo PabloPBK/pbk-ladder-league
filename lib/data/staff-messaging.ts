@@ -8,7 +8,26 @@ export const staffEmailWorkerPath = "/api/staff-communications/email/process";
 export const messagePageSize = 30;
 
 export type MessagePriority = typeof communicationPriorities[number];
-export type DraftFields = AudienceSelection & {
+export const acknowledgmentModes = ["none", "all", "selected"] as const;
+export type AcknowledgmentMode = typeof acknowledgmentModes[number];
+export type AcknowledgmentSelection = {
+  acknowledgment_mode: AcknowledgmentMode | null;
+  acknowledgment_employees: string[];
+};
+
+export function acknowledgmentMode(selection: AcknowledgmentSelection & { requires_acknowledgment: boolean; audience_all: boolean }): AcknowledgmentMode {
+  return selection.acknowledgment_mode ?? (selection.requires_acknowledgment || selection.audience_all ? "all" : "none");
+}
+
+export function acknowledgmentRecipients<T extends { id: string }>(
+  recipients: T[], selection: AcknowledgmentSelection & { requires_acknowledgment: boolean; audience_all: boolean },
+) {
+  const mode = acknowledgmentMode(selection);
+  const selected = new Set(selection.acknowledgment_employees);
+  return recipients.filter(person => mode === "all" || (mode === "selected" && selected.has(person.id)));
+}
+
+export type DraftFields = AudienceSelection & AcknowledgmentSelection & {
   subject: string;
   body: string;
   url: string | null;
@@ -128,6 +147,7 @@ export type StaffEmailDelivery = {
 export type StaffMessageRecipient = {
   employee_id: string;
   employee_name: string;
+  requires_acknowledgment: boolean | null;
   read_at: string | null;
   acknowledged_at: string | null;
   archived_at: string | null;
@@ -150,6 +170,12 @@ export function readDraft(form: FormData): DraftFields {
   const positions = [...new Set(form.getAll("position"))];
   const employees = [...new Set(form.getAll("employee"))];
   const mode = form.get("recipient_mode");
+  const rawAckMode = form.get("acknowledgment_mode");
+  const ackMode = acknowledgmentModes.find(choice => choice === rawAckMode) ?? null;
+  const ackEmployees = ackMode === "selected" ? [...new Set(form.getAll("acknowledgment_employee"))] : [];
+  if ((rawAckMode !== null && !ackMode) || !ackEmployees.every(isEmployeeId)) {
+    throw new Error("Choose a valid acknowledgment option.");
+  }
   const rawUrl = form.get("url");
   const postToBoard = form.get("post_to_lynnwood_board") === "on";
   const boardDisplayDays = readBoardDisplayDays(form.get("lynnwood_board_display_days") ?? "indefinite");
@@ -183,7 +209,9 @@ export function readDraft(form: FormData): DraftFields {
   return {
     ...selection,
     subject, body, url, priority: priority as MessagePriority,
-    requires_acknowledgment: selection.audience_all || form.get("requires_acknowledgment") === "on",
+    acknowledgment_mode: ackMode,
+    acknowledgment_employees: ackEmployees,
+    requires_acknowledgment: ackMode ? ackMode !== "none" : selection.audience_all || form.get("requires_acknowledgment") === "on",
     notify_by_email: form.get("notify_by_email") === "on",
     post_to_lynnwood_board: postToBoard,
     lynnwood_board_display_days: postToBoard ? boardDisplayDays ?? null : null,

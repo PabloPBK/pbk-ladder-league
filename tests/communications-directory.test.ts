@@ -41,3 +41,13 @@ test("Staff Access is retired as a position", () => {
   assert.equal(isStaffPositionChoice("Front Desk"), true);
   assert.equal(isStaffPositionChoice(""), true);
 });
+
+test("a secondary email is normalized and kept separate from the preferred address", () => {
+  const form = details();
+  form.set("secondary_email", " Alternate@Example.org ");
+  assert.equal(readEmployeeProfile(form)?.secondary_email, "alternate@example.org");
+  form.set("secondary_email", "contact@example.org");
+  assert.equal(readEmployeeProfile(form), null);
+  form.set("secondary_email", "");
+  assert.equal(readEmployeeProfile(form)?.secondary_email, null);
+});

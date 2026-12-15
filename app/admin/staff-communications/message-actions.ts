@@ -97,6 +97,9 @@ export async function sendMessageDraft(_previous: MessageActionResult, form: For
   if (error?.code === "22023" && error.message === "No message destination selected.") {
     return { error: "Add a recipient or select the Employee Board." };
   }
+  if (error?.message === "Choose acknowledgment employees from the message recipients.") {
+    return { error: "Choose at least one acknowledgment employee from the message recipients." };
+  }
   if (error?.code === "22023") return { error: "Email is unavailable. Turn off email notifications or try again once email is configured." };
   if (error) return { error: "Unable to confirm the send. Check Sent Messages before retrying." };
   revalidatePath(communicationsPath);
@@ -112,10 +115,16 @@ export async function editSentMessage(_previous: MessageActionResult, form: Form
   let fields;
   try { fields = readDraft(form); }
   catch (error) { return { error: (error as Error).message }; }
-  const { error } = await supabaseAdmin.rpc("edit_staff_sent_message", {
+  const update = {
     actor: actor.id, target, expected_revision: revision,
     new_subject: fields.subject, new_body: fields.body, new_url: fields.url, new_priority: fields.priority,
-  });
+  };
+  const { error } = fields.acknowledgment_mode
+    ? await supabaseAdmin.rpc("edit_staff_sent_message_with_acknowledgments", {
+      ...update, new_acknowledgment_mode: fields.acknowledgment_mode, new_acknowledgment_employees: fields.acknowledgment_employees,
+    })
+    : await supabaseAdmin.rpc("edit_staff_sent_message", update);
+  if (error?.code === "22023") return { error: "Select at least one employee from the original recipients." };
   if (error?.code === "40001") return { error: "This message changed. Reload before editing again." };
   if (error?.code === "23514") return { error: "For board posts, use up to 120 characters for the subject and 1,200 for the message." };
   if (error) return { error: "Unable to edit this message." };

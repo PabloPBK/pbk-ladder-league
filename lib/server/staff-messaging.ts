@@ -7,7 +7,7 @@ import {
   type StaffMessage, type StaffMessageRecipient, type StaffUnread,
 } from "@/lib/data/staff-messaging";
 
-const messageFields = "id,revision,subject,body,url,priority,requires_acknowledgment,notify_by_email,post_to_lynnwood_board,lynnwood_board_display_days,audience_mode,audience_all,audience_facilities,audience_positions,audience_employees,sender_name,status,updated_at,sent_at,archived_at";
+const messageFields = "id,revision,subject,body,url,priority,requires_acknowledgment,acknowledgment_mode,acknowledgment_employees,notify_by_email,post_to_lynnwood_board,lynnwood_board_display_days,audience_mode,audience_all,audience_facilities,audience_positions,audience_employees,sender_name,status,updated_at,sent_at,archived_at";
 
 export async function readMessagingAccess(actor: string): Promise<"owner" | "sender" | null> {
   const level = verify(await supabaseAdmin.rpc("staff_communication_sender_access", { actor }));
@@ -51,7 +51,7 @@ export async function readManagedMessage(target: string, status: StaffMessage["s
 export async function readMessageReport(target: string) {
   const [recipients, deliveries] = await Promise.all([
     readPages(async (start, end) => verify(await supabaseAdmin.from("communication_message_recipients")
-      .select("employee_id,employee_name,read_at,acknowledged_at,archived_at,reminded_at").eq("message_id", target)
+      .select("employee_id,employee_name,requires_acknowledgment,read_at,acknowledged_at,archived_at,reminded_at").eq("message_id", target)
       .order("employee_name").order("employee_id").range(start, end)) ?? []),
     readPages(async (start, end) => verify(await supabaseAdmin.from("communication_email_deliveries")
       .select("id,employee_id,kind,submission_status,delivery_status,submitted_at,delivered_at,last_error")

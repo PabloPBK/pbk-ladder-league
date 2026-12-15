@@ -37,7 +37,7 @@ function databaseResult(error: { code: string; message: string; details: string 
 export async function addEmployee(_state: EmployeeActionResult, form: FormData): Promise<EmployeeActionResult> {
   return save(async ownerId => {
     const profile = readEmployeeProfile(form);
-    if (!profile) return { error: "Enter a valid name and preferred email, and choose at least one facility." };
+    if (!profile) return { error: "Enter a valid name and email, choose a facility, and use a different address for the secondary email." };
     if (!isStaffPositionChoice(profile.position)) return { error: "Choose a position from the list." };
     const account = form.get("staff_user_id") || null;
     if (account !== null && (!isEmployeeId(account) || !await isConnectableStaffAccount(ownerId, account))) {
@@ -53,7 +53,7 @@ export async function editEmployee(_state: EmployeeActionResult, form: FormData)
   return save(async () => {
     const id = form.get("id");
     const profile = readEmployeeProfile(form);
-    if (!isEmployeeId(id) || !profile) return { error: "Enter a valid name and preferred email, and choose at least one facility." };
+    if (!isEmployeeId(id) || !profile) return { error: "Enter a valid name and email, choose a facility, and use a different address for the secondary email." };
     if (!isStaffPositionChoice(profile.position)) {
       const { data, error } = await supabaseAdmin.from("communication_employees").select("position").eq("id", id).maybeSingle();
       if (error) throw error;

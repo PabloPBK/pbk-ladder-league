@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
-import { readBoardEmployeeDraft, readDraft, recipientModeFor, resolveMessageAudience, selectRecipientMode, type AudienceEmployee } from "../lib/data/staff-messaging";
+import { acknowledgmentRecipients, readBoardEmployeeDraft, readDraft, recipientModeFor, resolveMessageAudience, selectRecipientMode, type AudienceEmployee } from "../lib/data/staff-messaging";
 import { ResendSubmissionError, retrieveStaffEmailStatus, submitStaffEmail } from "../lib/server/staff-messaging-resend";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -530,6 +530,47 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.exec("reset role");
   });
 
+  await t.test("selected employees alone must acknowledge, including on the stations and in email reminders", async () => {
+    await db.exec(await readFile(new URL("../supabase/migrations/20261215184137_select_staff_acknowledgment_recipients.sql", import.meta.url), "utf8"));
+    const target = "00000000-0000-4000-8000-000000000046";
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,
+      audience_all,acknowledgment_mode,acknowledgment_employees,notify_by_email)
+      values ($1,$2,$3,'Selective acknowledgment','Read this notice','normal',true,'selected',array[$4]::uuid[],true)`,
+      [target,revision,owner,employee]);
+    const preview = await audience(owner,target);
+    const previewIds = preview.map(({id}) => id);
+    assert.ok(previewIds.includes(employee) && previewIds.includes(secondEmployee));
+    await db.query("update communication_messages set acknowledgment_employees=array[$2]::uuid[] where id=$1",[target,shared]);
+    await assert.rejects(send(owner,target,previewIds), /Choose acknowledgment employees/);
+    await db.query("update communication_messages set acknowledgment_employees=array[$2]::uuid[] where id=$1",[target,employee]);
+    assert.deepEqual(await send(owner,target,previewIds), [{count:previewIds.length}]);
+
+    const needed = async (actor: string) => (await db.query<{ required: boolean }>(
+      "select requires_acknowledgment as required from public.staff_communication_inbox($1,false,$2,0)", [actor,target],
+    )).rows[0]?.required;
+    assert.equal(await needed(reader), true);
+    assert.equal(await needed(coworker), false);
+    assert.deepEqual(await receipt(coworker,target,"open"),[{changed:true}]);
+    assert.deepEqual(await receipt(coworker,target,"acknowledge"),[{changed:false}]);
+    assert.deepEqual((await db.query("select public.remind_staff_communication($1,$2,false) as count",[owner,target])).rows,
+      [{count:1}]);
+    const pending = (await db.query<{ count: number }>(
+      "select pending_acknowledgments as count from public.staff_message_station_broadcasts($1) where id=$2",[secondStation,target],
+    )).rows[0].count;
+    assert.equal(pending,1);
+    const flags = (await db.query<{ required: boolean }>("select requires_acknowledgment as required from public.claim_staff_communication_emails(12) where message_id=$1",[target])).rows;
+    assert.ok(flags.some(row => row.required));
+    const edit = (mode: string, employees: string[]) => db.query(
+      "select public.edit_staff_sent_message_with_acknowledgments($1,$2,$3,'Selective acknowledgment','Read this notice',null,'normal',$4,$5)",
+      [owner,target,revision,mode,employees],
+    );
+    await assert.rejects(edit("selected",[shared]), /Choose acknowledgment employees/);
+    await edit("selected",[secondEmployee]);
+    assert.equal(await needed(reader),false);
+    assert.equal(await needed(coworker),true);
+    assert.deepEqual(await receipt(coworker,target,"acknowledge"),[{changed:true}]);
+  });
+
 });
 
 test("draft validation deduplicates selections and rejects unsafe links", () => {
@@ -570,6 +611,24 @@ test("draft validation deduplicates selections and rejects unsafe links", () => 
   assert.equal(readDraft(data).lynnwood_board_display_days, null);
   data.set("url","javascript:alert(1)");
   assert.throws(() => readDraft(data), /valid HTTP/);
+});
+
+test("acknowledgment selection is limited to recipient IDs and can override all-staff defaults", () => {
+  const form = new FormData();
+  form.set("subject","Notice");
+  form.set("body","Please read.");
+  form.set("priority","normal");
+  form.set("recipient_mode","all");
+  form.set("acknowledgment_mode","selected");
+  form.append("acknowledgment_employee",reader);
+  form.append("acknowledgment_employee",reader);
+  const draft = readDraft(form);
+  assert.equal(draft.requires_acknowledgment,true);
+  assert.deepEqual(draft.acknowledgment_employees,[reader]);
+  assert.deepEqual(acknowledgmentRecipients([{id:reader},{id:coworker}],draft),[{id:reader}]);
+  form.set("acknowledgment_mode","none");
+  assert.equal(readDraft(form).requires_acknowledgment,false);
+  assert.deepEqual(readDraft(form).acknowledgment_employees,[]);
 });
 
 test("audience starts empty, resets on mode changes, and restores legacy or explicit saved modes", () => {
