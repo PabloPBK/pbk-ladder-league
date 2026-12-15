@@ -3,6 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { boardDisplayDurations, boardUrgencyLevels, type BoardDisplayDays, type ManagedStationAnnouncement } from "@/lib/data/staff-message-station";
+import type { AudienceEmployee } from "@/lib/data/staff-messaging";
+import { RecipientSelector } from "./RecipientSelector";
+import { saveMessageDraft } from "./message-actions";
 import { PriorityLabel } from "./InboxWorkspace";
 import { changeStationAnnouncement, saveStationPin } from "./station-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
@@ -61,9 +64,15 @@ export function MessageBoardOptions({ selected, days }: { selected?: boolean; da
   </div>;
 }
 
-export function EmployeeBoard({ announcements }: { announcements: ManagedStationAnnouncement[] }) {
+export function EmployeeBoard({ announcements, audience, emailAvailable }: {
+  announcements: ManagedStationAnnouncement[]; audience: AudienceEmployee[] | null; emailAvailable: boolean;
+}) {
   const router = useRouter();
   const [state, submit, busy] = useActionState(changeStationAnnouncement, {});
+  const [deliveryState, preview, previewing] = useActionState(saveMessageDraft, {});
+  const [sendToEmployees, setSendToEmployees] = useState(false);
+  const [shareOnBoard, setShareOnBoard] = useState(false);
+  const posting = sendToEmployees ? previewing : busy;
   useEffect(() => {
     const refresh = window.setInterval(() => router.refresh(), 30_000);
     return () => window.clearInterval(refresh);
@@ -73,25 +82,50 @@ export function EmployeeBoard({ announcements }: { announcements: ManagedStation
     <p className="text-sm text-pbk-muted">Announcements are visible to anyone who can see the front-desk screen.</p>
     <details className="space-y-3 rounded-lg border border-pbk-line p-3">
       <summary className="cursor-pointer font-semibold">Post an announcement</summary>
-      <form action={submit} className="space-y-3">
+      <form action={sendToEmployees ? preview : submit} className="space-y-3">
         <label className="block space-y-1 text-sm font-semibold"><span>Title</span>
-          <input name="title" className={inputClass} maxLength={120} required disabled={busy} />
+          <input name="title" className={inputClass} maxLength={120} required disabled={posting} />
         </label>
         <label className="block space-y-1 text-sm font-semibold"><span>Announcement</span>
-          <textarea name="body" className={inputClass} rows={3} maxLength={1200} required disabled={busy} />
+          <textarea name="body" className={inputClass} rows={3} maxLength={1200} required disabled={posting} />
         </label>
+        {audience && <label className="flex min-h-10 items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={sendToEmployees} disabled={posting}
+            onChange={event => {
+              setSendToEmployees(event.target.checked);
+              setShareOnBoard(false);
+            }} />Send to employees
+        </label>}
+        {sendToEmployees && audience && <>
+          <input type="hidden" name="source" value="employee_board" />
+          <RecipientSelector audience={audience} />
+          <label className="flex min-h-10 items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" name="requires_acknowledgment" defaultChecked disabled={posting} />Require acknowledgment
+          </label>
+          <p className="text-sm text-pbk-muted">
+            Selected employees who have email notifications enabled get an email. Employees with a staff login can acknowledge from their inbox or use their PIN at either Lynnwood front desk.
+          </p>
+          <label className="flex min-h-10 items-center gap-2 text-sm font-semibold">
+            <input type="checkbox" name="post_to_lynnwood_board" checked={shareOnBoard} disabled={posting}
+              onChange={event => setShareOnBoard(event.target.checked)} />Also display on the shared Employee Board
+          </label>
+          {shareOnBoard && <p className="text-sm text-pbk-muted">Anyone who can see the front-desk screen can read the title and announcement.</p>}
+          {!emailAvailable && <p role="status" className="text-sm text-amber-200">Email notifications are temporarily unavailable.</p>}
+        </>}
         <div className="flex flex-wrap items-end gap-3">
           <label className="block max-w-xs space-y-1 text-sm font-semibold"><span>Urgency</span>
-            <select name="urgency" className={inputClass} defaultValue="normal" disabled={busy}>
+            <select name="urgency" className={inputClass} defaultValue="normal" disabled={posting}>
               {boardUrgencyLevels.map(level => <option key={level.id} value={level.id}>{level.label}</option>)}
             </select>
           </label>
-          <BoardDurationSelect name="duration" disabled={busy} />
-          <button className={submitClass} disabled={busy}>{busy ? "Saving…" : "Post Announcement"}</button>
+          {(!sendToEmployees || shareOnBoard) && <BoardDurationSelect name="duration" disabled={posting} />}
+          <button className={submitClass} disabled={posting || (sendToEmployees && !emailAvailable)}>
+            {posting ? "Saving…" : sendToEmployees ? "Preview and Confirm Recipients" : "Post Announcement"}
+          </button>
         </div>
       </form>
     </details>
-    <Feedback state={state} />
+    <Feedback state={sendToEmployees ? deliveryState : state} />
     {announcements.length ? <ul className="divide-y divide-pbk-line">
       {announcements.map(item => <li key={item.id} className="space-y-2 py-3">
         <div className="flex flex-wrap items-center gap-2">

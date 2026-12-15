@@ -4,10 +4,10 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { communicationsPath, isEmployeeId } from "@/lib/data/staff-communications";
-import { readDraft, receiptOperations, staffMessageUrl, type MessageActionResult, type ReceiptOperation } from "@/lib/data/staff-messaging";
+import { readBoardEmployeeDraft, readDraft, receiptOperations, resolveMessageAudience, staffMessageUrl, type MessageActionResult, type ReceiptOperation } from "@/lib/data/staff-messaging";
 import { requireCommunicationsOwner } from "@/lib/server/communications-directory";
 import { requireStaffUser } from "@/lib/server/require-auth";
-import { readMessagingAccess } from "@/lib/server/staff-messaging";
+import { readMessagingAccess, readStaffAudience } from "@/lib/server/staff-messaging";
 import { refreshStaffEmailStatus, staffEmailAvailable } from "@/lib/server/staff-messaging-email";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -32,9 +32,20 @@ export async function saveMessageDraft(_previous: MessageActionResult, form: For
   const actor = await authorizedSender();
   if (!actor) return senderRequired;
 
+  const fromBoard = form.get("source") === "employee_board";
   let draft;
-  try { draft = readDraft(form); }
+  try { draft = fromBoard ? readBoardEmployeeDraft(form) : readDraft(form); }
   catch (error) { return { error: (error as Error).message }; }
+
+  if (fromBoard) {
+    if (!staffEmailAvailable()) return { error: "Email notifications are temporarily unavailable." };
+    try {
+      const recipients = resolveMessageAudience(await readStaffAudience(actor.id), draft);
+      if (!recipients.length) return { error: "Select at least one employee before previewing." };
+    } catch {
+      return { error: "Unable to check the selected employees. Try again." };
+    }
+  }
 
   const target = form.get("target");
   const revision = form.get("revision");
@@ -49,7 +60,7 @@ export async function saveMessageDraft(_previous: MessageActionResult, form: For
   if (error) return { error: "Unable to save the draft." };
   if (!data) return { error: "This draft changed. Reload it before saving again." };
   revalidatePath(communicationsPath);
-  if (form.get("intent") === "preview") redirect(staffMessageUrl({ tab: "drafts", preview: data.id }));
+  if (fromBoard || form.get("intent") === "preview") redirect(staffMessageUrl({ tab: "drafts", preview: data.id }));
   redirect(staffMessageUrl({ tab: "drafts", edit: data.id }));
 }
 

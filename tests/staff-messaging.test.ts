@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
-import { readDraft, recipientModeFor, resolveMessageAudience, selectRecipientMode, type AudienceEmployee } from "../lib/data/staff-messaging";
+import { readBoardEmployeeDraft, readDraft, recipientModeFor, resolveMessageAudience, selectRecipientMode, type AudienceEmployee } from "../lib/data/staff-messaging";
 import { ResendSubmissionError, retrieveStaffEmailStatus, submitStaffEmail } from "../lib/server/staff-messaging-resend";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -440,6 +440,42 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     await db.exec("set role authenticated");
     await assert.rejects(post(owner,"No database access","urgent"), /permission denied/);
     await db.exec("reset role");
+  });
+
+  await t.test("a directed board draft requests acknowledgment and queues email only for the selected employee", async () => {
+    await db.exec(await readFile(new URL("../supabase/migrations/20261215182150_communication_low_priority.sql", import.meta.url), "utf8"));
+    const target = "00000000-0000-4000-8000-000000000044";
+    const form = new FormData();
+    form.set("title", "Private employee announcement");
+    form.set("body", "Read the update and acknowledge it.");
+    form.set("urgency", "low");
+    form.set("recipient_mode", "individual");
+    form.set("employee", employee);
+    form.set("requires_acknowledgment", "on");
+    const fields = readBoardEmployeeDraft(form);
+    assert.equal(fields.priority, "low");
+    assert.equal(fields.requires_acknowledgment, true);
+    assert.equal(fields.notify_by_email, true);
+    assert.equal(fields.post_to_lynnwood_board, false);
+    assert.deepEqual(fields.audience_employees, [employee]);
+    form.set("post_to_lynnwood_board", "on");
+    form.set("duration", "7");
+    assert.equal(readBoardEmployeeDraft(form).lynnwood_board_display_days, 7);
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,
+      requires_acknowledgment,notify_by_email,post_to_lynnwood_board,audience_mode,audience_employees)
+      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+      [target,revision,owner,fields.subject,fields.body,fields.priority,fields.requires_acknowledgment,
+        fields.notify_by_email,fields.post_to_lynnwood_board,fields.audience_mode,fields.audience_employees]);
+    assert.deepEqual((await audience(owner,target)).map(({id}) => id), [employee]);
+    await assert.rejects(send(owner,target,[employee,secondEmployee]), /Recipients changed/);
+    assert.deepEqual(await send(owner,target,[employee]), [{count:1}]);
+    assert.deepEqual((await db.query("select recipient_email,submission_status from communication_email_deliveries where message_id=$1",[target])).rows,
+      [{recipient_email:"preferred@example.invalid",submission_status:"pending"}]);
+    assert.deepEqual(await inbox(coworker,target), []);
+    assert.equal((await db.query("select id from public.staff_message_station_broadcasts($1) where id=$2",[shared,target])).rows.length,0);
+    assert.equal((await db.query("select id from staff_communications_private.station_announcements where title=$1",[fields.subject])).rows.length,0);
+    assert.deepEqual(await receipt(reader,target,"open"), [{changed:true}]);
+    assert.deepEqual(await receipt(reader,target,"acknowledge"), [{changed:true}]);
   });
 
 });

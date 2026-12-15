@@ -2,7 +2,7 @@ import { normalizedStaffPosition } from "./staff-positions";
 
 export const communicationFacilities = ["lynnwood", "poulsbo"] as const;
 export type CommunicationFacility = typeof communicationFacilities[number];
-export const communicationPriorities = ["normal", "important", "urgent"] as const;
+export const communicationPriorities = ["low", "normal", "important", "urgent"] as const;
 export type CommunicationPriority = typeof communicationPriorities[number];
 export type CommunicationStatus = "draft" | "published" | "archived";
 

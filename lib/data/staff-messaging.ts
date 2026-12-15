@@ -190,6 +190,16 @@ export function readDraft(form: FormData): DraftFields {
   };
 }
 
+export function readBoardEmployeeDraft(form: FormData) {
+  const fields = new FormData();
+  for (const [name, value] of form) fields.append(name, value);
+  fields.set("subject", form.get("title") ?? "");
+  fields.set("priority", form.get("urgency") ?? "normal");
+  fields.set("lynnwood_board_display_days", form.get("duration") ?? "indefinite");
+  fields.set("notify_by_email", "on");
+  return readDraft(fields);
+}
+
 export function staffMessageUrl(options: { tab?: string; message?: string; report?: string; edit?: string; preview?: string; page?: number } = {}) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(options)) if (value) params.set(key, String(value));

@@ -34,19 +34,21 @@ function Unavailable({ children }: { children: string }) {
   return <p role="status" className={panelClass}>{children}</p>;
 }
 
-async function StaffMessagingContent({ actor, tab, params, page, canManage }: {
-  actor: string; tab: Tab; params: { [key: string]: string | string[] | undefined }; page: number; canManage: boolean;
+async function StaffMessagingContent({ actor, tab, params, page, canManage, canSend }: {
+  actor: string; tab: Tab; params: { [key: string]: string | string[] | undefined }; page: number; canManage: boolean; canSend: boolean;
 }) {
   const messageId = isEmployeeId(params.message) ? params.message : null;
   const emailAvailable = staffEmailAvailable();
   const author = canManage ? null : actor;
 
   if (tab === "board") {
-    const [announcements, alert] = await Promise.all([
-      stationAnnouncements(actor), readBoardAcknowledgments(actor).catch(() => null),
+    const [announcements, alert, audience] = await Promise.all([
+      stationAnnouncements(actor),
+      readBoardAcknowledgments(actor).catch(() => null),
+      canSend ? readStaffAudience(actor).catch(() => null) : null,
     ]);
     return <div className="grid items-start gap-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <EmployeeBoard announcements={announcements} />
+      <EmployeeBoard announcements={announcements} audience={audience} emailAvailable={emailAvailable} />
       <BoardAcknowledgmentAlert alert={alert} />
     </div>;
   }
@@ -141,7 +143,7 @@ export default async function StaffCommunicationsPage({ searchParams }: {
     content = <Unavailable>Sign in with your individual staff account to use Staff Communications.</Unavailable>;
   } else {
     try {
-      content = await StaffMessagingContent({ actor: user.id, tab, params, page, canManage });
+      content = await StaffMessagingContent({ actor: user.id, tab, params, page, canManage, canSend: Boolean(access) });
     } catch {
       content = <Unavailable>This section is temporarily unavailable.</Unavailable>;
     }

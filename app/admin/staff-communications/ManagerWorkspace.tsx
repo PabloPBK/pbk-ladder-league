@@ -89,7 +89,9 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
         <summary className="cursor-pointer font-semibold">Priority</summary>
         <label className="mt-2 grid max-w-xs gap-1 font-semibold">Message priority
           <select name="priority" defaultValue={draft?.priority ?? "normal"} className={inputClass}>
-            {communicationPriorities.map(priority => <option key={priority} value={priority}>{priority[0].toUpperCase() + priority.slice(1)}</option>)}
+            {communicationPriorities.map(priority => <option key={priority} value={priority}>
+              {priority === "low" ? "Low Level" : priority[0].toUpperCase() + priority.slice(1)}
+            </option>)}
           </select>
         </label>
       </details>
@@ -111,6 +113,7 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
 }) {
   const emails = recipients.filter(recipient => recipient.email_opted_in).length;
   const hasRecipients = recipients.length > 0;
+  const acknowledgmentRequired = draft.audience_all || draft.requires_acknowledgment;
   const boardOnly = draft.post_to_lynnwood_board && !hasRecipients;
   const emailRequested = hasRecipients && draft.notify_by_email;
   const canSend = (hasRecipients || boardOnly) && (!emailRequested || emailAvailable);
@@ -119,7 +122,7 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
     <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
     <MessageBody body={draft.body} url={draft.url} />
     {hasRecipients && <p className="text-sm text-pbk-muted">
-      {draft.audience_all || draft.requires_acknowledgment ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
+      {acknowledgmentRequired ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
     </p>}
     {draft.post_to_lynnwood_board && <div className="space-y-1 rounded-lg border border-pbk-gold/60 p-3 text-sm">
       <p className="font-semibold">{boardOnly ? "Board-only post" : "Lynnwood Employee Board"}</p>
@@ -132,6 +135,8 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
         {recipients.map(recipient => <li key={recipient.id}>{recipient.name}{!recipient.has_login && " · No connected staff login"}</li>)}
       </ul>
     </div>}
+    {acknowledgmentRequired && recipients.some(recipient => !recipient.has_login) &&
+      <p className="text-sm text-amber-200">Recipients without a connected staff login need their account linked before they can acknowledge.</p>}
     {!hasRecipients && !boardOnly && <p className="text-sm text-red-300">Add a recipient or select the Employee Board.</p>}
     {emailRequested && !emailAvailable && <p className="text-sm text-red-300">Edit the draft to send without email until email is configured.</p>}
     <div className="flex flex-wrap gap-3">
