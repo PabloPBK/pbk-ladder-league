@@ -82,6 +82,7 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
             disabled={!emailAvailable} />Notify by email
         </label>
       </div>
+      <p className="text-sm text-pbk-muted">Messages sent to all employees appear on both Lynnwood front desk stations and require acknowledgment.</p>
       {!emailAvailable && <p className="text-sm text-pbk-muted">Email notifications are unavailable until application email is configured.</p>}
       <MessageBoardOptions selected={draft?.post_to_lynnwood_board} days={draft?.lynnwood_board_display_days} />
       <details className="text-sm">
@@ -118,7 +119,7 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
     <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
     <MessageBody body={draft.body} url={draft.url} />
     {hasRecipients && <p className="text-sm text-pbk-muted">
-      {draft.requires_acknowledgment ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
+      {draft.audience_all || draft.requires_acknowledgment ? "Acknowledgment required" : "Acknowledgment optional"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
     </p>}
     {draft.post_to_lynnwood_board && <div className="space-y-1 rounded-lg border border-pbk-gold/60 p-3 text-sm">
       <p className="font-semibold">{boardOnly ? "Board-only post" : "Lynnwood Employee Board"}</p>

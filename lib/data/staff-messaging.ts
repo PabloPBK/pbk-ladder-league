@@ -179,10 +179,11 @@ export function readDraft(form: FormData): DraftFields {
     audience_positions: positions as string[],
     audience_employees: employees,
   };
+  const selection = selectRecipientMode(mode ?? recipientModeFor(legacySelection), legacySelection);
   return {
-    ...selectRecipientMode(mode ?? recipientModeFor(legacySelection), legacySelection),
+    ...selection,
     subject, body, url, priority: priority as MessagePriority,
-    requires_acknowledgment: form.get("requires_acknowledgment") === "on",
+    requires_acknowledgment: selection.audience_all || form.get("requires_acknowledgment") === "on",
     notify_by_email: form.get("notify_by_email") === "on",
     post_to_lynnwood_board: postToBoard,
     lynnwood_board_display_days: postToBoard ? boardDisplayDays ?? null : null,

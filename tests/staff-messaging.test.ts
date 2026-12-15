@@ -360,6 +360,49 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     assert.notEqual(saved.revision, revision);
     assert.deepEqual((await audience(owner, legacyDraft)).map(item => item.id).sort(), [employee, secondEmployee].sort());
   });
+  await t.test("both workstations display only broadcast headlines in urgency order and share pending acknowledgment counts", async () => {
+    await db.exec(await readFile(new URL("../supabase/migrations/20261215180938_station_all_staff_broadcasts.sql", import.meta.url), "utf8"));
+    const urgent = "00000000-0000-4000-8000-000000000041";
+    const normal = "00000000-0000-4000-8000-000000000042";
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,url,priority,audience_all)
+      values ($1,$3,$4,'Urgent broadcast','Read in your inbox','https://example.invalid/private','urgent',true),
+        ($2,$3,$4,'Normal broadcast','Read in your inbox',null,'normal',true)`,
+      [urgent,normal,revision,owner]);
+    const recipients = (await audience(owner,urgent)).map(({id}) => id);
+    assert.ok(recipients.includes(employee) && recipients.includes(secondEmployee));
+    assert.deepEqual(await send(owner,urgent,recipients,false), [{count:recipients.length}]);
+    assert.deepEqual(await send(owner,normal,recipients,false), [{count:recipients.length}]);
+    const broadcasts = async (actor: string) => (await db.query<{
+      id: string; subject: string; priority: string; sent_at: Date; requires_acknowledgment: boolean; pending_acknowledgments: number;
+    }>("select * from public.staff_message_station_broadcasts($1)", [actor])).rows;
+    const first = await broadcasts(shared);
+    assert.deepEqual(first, await broadcasts(secondStation));
+    assert.deepEqual(first.map(({ sent_at, ...message }) => {
+      assert.ok(sent_at);
+      return message;
+    }), [
+      {id:urgent,subject:"Urgent broadcast",priority:"urgent",requires_acknowledgment:true,pending_acknowledgments:1},
+      {id:normal,subject:"Normal broadcast",priority:"normal",requires_acknowledgment:true,pending_acknowledgments:1},
+    ]);
+    assert.deepEqual(await broadcasts(coworker), []);
+    assert.deepEqual(await inbox(secondStation, urgent), []);
+    assert.deepEqual(await receipt(reader,normal,"open"), [{changed:true}]);
+    assert.deepEqual(await receipt(reader,normal,"acknowledge"), [{changed:true}]);
+    assert.equal((await broadcasts(shared))[1].pending_acknowledgments, 0);
+    const { rows: [{ token }] } = await db.query<{ token: string }>(
+      "select public.staff_message_station_unlock($1,$2,'123456') as token", [secondStation,reader],
+    );
+    assert.match(token, /^[a-f0-9]{64}$/);
+    await db.query("select public.staff_message_station_message($1,$2,$3,true)", [secondStation,token,urgent]);
+    assert.equal((await broadcasts(shared))[0].pending_acknowledgments, 0);
+    assert.equal((await broadcasts(secondStation))[0].pending_acknowledgments, 0);
+    await db.query("update communication_messages set archived_at=now() where id=$1", [urgent]);
+    assert.deepEqual((await broadcasts(secondStation)).map(message => message.id), [normal]);
+    await db.exec("set role authenticated");
+    await assert.rejects(broadcasts(shared), /permission denied/);
+    await db.exec("reset role");
+  });
+
 });
 
 test("draft validation deduplicates selections and rejects unsafe links", () => {
@@ -376,6 +419,10 @@ test("draft validation deduplicates selections and rejects unsafe links", () => 
   data.set("position","Coach");
   const single = readDraft(data);
   assert.equal(single.audience_all,false);
+  assert.equal(single.requires_acknowledgment,false);
+  data.set("recipient_mode","all");
+  assert.equal(readDraft(data).requires_acknowledgment,true);
+  data.set("recipient_mode","individual");
   assert.deepEqual(single.audience_facilities,[]);
   assert.deepEqual(single.audience_positions,[]);
   assert.deepEqual(single.audience_employees,[reader]);

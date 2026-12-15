@@ -6,7 +6,7 @@ import { messagePageSize, newStaffMessageUrl, resolveMessageAudience, staffMessa
 import { staffLifecycleEnabled } from "@/lib/data/staff-lifecycle";
 import { loadCommunicationsDirectory } from "@/lib/server/communications-directory";
 import { requireStaffUser } from "@/lib/server/require-auth";
-import { readBoardAcknowledgments, readStationHome, readStationPin, stationAnnouncements } from "@/lib/server/staff-message-station";
+import { readBoardAcknowledgments, readStationBroadcasts, readStationHome, readStationPin, stationAnnouncements } from "@/lib/server/staff-message-station";
 import { readManagedMessage, readMessageReport, readMessagingAccess, readStaffAudience, readStaffInbox, readStaffUnread } from "@/lib/server/staff-messaging";
 import { staffEmailAvailable } from "@/lib/server/staff-messaging-email";
 import { EmployeeDirectory } from "./EmployeeDirectory";
@@ -116,9 +116,9 @@ export default async function StaffCommunicationsPage({ searchParams }: {
   if (!unread?.available) {
     const station = await readStationHome(user.id).catch(() => null);
     if (station) {
-      const alert = await readBoardAcknowledgments(user.id).catch(() => null);
+      const broadcasts = await readStationBroadcasts(user.id).catch(() => null);
       return <AppLayout title="Lynnwood Staff Message Station">
-        <MessageStation station={station} acknowledgmentAlert={alert} />
+        <MessageStation station={station} broadcasts={broadcasts} />
       </AppLayout>;
     }
   }

@@ -3,7 +3,7 @@ import type { BoardAcknowledgmentAlert as BoardAlert } from "@/lib/data/staff-me
 import { staffMessageUrl } from "@/lib/data/staff-messaging";
 import { panelClass, submitClass } from "./messaging-styles";
 
-export function BoardAcknowledgmentAlert({ alert, station = false }: { alert: BoardAlert | null; station?: boolean }) {
+export function BoardAcknowledgmentAlert({ alert }: { alert: BoardAlert | null }) {
   const count = alert?.count ?? 0;
   return <section aria-labelledby="board-acknowledgments" aria-live="polite"
     className={`${panelClass}${count > 0 ? " border-pbk-gold/60" : ""}`}>
@@ -16,7 +16,6 @@ export function BoardAcknowledgmentAlert({ alert, station = false }: { alert: Bo
         : `${count} messages were sent to all employees and require acknowledgment.`}</p>
       {alert?.messageId && <Link prefetch={false} className={`${submitClass} inline-flex min-h-11 items-center`}
         href={staffMessageUrl({ message: alert.messageId })}>Open Message to Acknowledge</Link>}
-      {station && <p className="text-sm text-pbk-muted">Select your name below to open your staff inbox.</p>}
     </> : <p className="text-sm text-pbk-muted">{alert ? "No all-staff acknowledgments are pending." : "Acknowledgment status is temporarily unavailable."}</p>}
   </section>;
 }

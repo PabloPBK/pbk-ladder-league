@@ -1,4 +1,4 @@
-import type { StaffInboxMessage } from "./staff-messaging";
+import type { MessagePriority, StaffInboxMessage } from "./staff-messaging";
 
 export const stationPinPattern = /^[0-9]{6}$/;
 export const stationSessionMs = 120_000;
@@ -27,6 +27,15 @@ export type StationAnnouncement = {
 
 export type ManagedStationAnnouncement = StationAnnouncement & { can_remove: boolean };
 export type BoardAcknowledgmentAlert = { count: number; messageId: string | null };
+
+export type StationBroadcast = {
+  id: string;
+  subject: string;
+  priority: MessagePriority;
+  sent_at: string;
+  requires_acknowledgment: boolean;
+  pending_acknowledgments: number;
+};
 
 export type StationEmployee = { id: string; name: string; pinReady: boolean };
 

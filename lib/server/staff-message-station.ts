@@ -1,12 +1,16 @@
 import "server-only";
 
-import type { BoardAcknowledgmentAlert, ManagedStationAnnouncement, StationHome, StationPendingMessage } from "@/lib/data/staff-message-station";
+import type { BoardAcknowledgmentAlert, ManagedStationAnnouncement, StationBroadcast, StationHome, StationPendingMessage } from "@/lib/data/staff-message-station";
 import type { StaffInboxMessage } from "@/lib/data/staff-messaging";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { verify } from "./staff-messaging-query";
 
 export async function readStationHome(actor: string) {
   return verify(await supabaseAdmin.rpc("staff_message_station_home", { actor })) as StationHome | null;
+}
+
+export async function readStationBroadcasts(actor: string) {
+  return verify(await supabaseAdmin.rpc("staff_message_station_broadcasts", { actor })) as StationBroadcast[];
 }
 
 export async function readBoardAcknowledgments(actor: string) {

@@ -2,15 +2,21 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { stationSessionMs, type BoardAcknowledgmentAlert as BoardAlert, type StationEmployee, type StationHome, type StationPendingMessage } from "@/lib/data/staff-message-station";
+import { stationSessionMs, type StationBroadcast, type StationEmployee, type StationHome, type StationPendingMessage } from "@/lib/data/staff-message-station";
 import type { StaffInboxMessage } from "@/lib/data/staff-messaging";
 import { beginStationInbox, endStationInbox, openStationMessage } from "./station-actions";
-import { BoardAcknowledgmentAlert } from "./BoardAcknowledgmentAlert";
+import { PriorityLabel } from "./InboxWorkspace";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
 type OpenInbox = { name: string; token: string; messages: StationPendingMessage[]; deadline: number };
 
-export function MessageStation({ station, acknowledgmentAlert }: { station: StationHome; acknowledgmentAlert: BoardAlert | null }) {
+const broadcastBorder = {
+  urgent: "border-red-500/80",
+  important: "border-pbk-gold/60",
+  normal: "border-pbk-line",
+};
+
+export function MessageStation({ station, broadcasts }: { station: StationHome; broadcasts: StationBroadcast[] | null }) {
   const router = useRouter();
   const [employee, setEmployee] = useState<StationEmployee | null>(null);
   const [inbox, setInbox] = useState<OpenInbox | null>(null);
@@ -22,8 +28,15 @@ export function MessageStation({ station, acknowledgmentAlert }: { station: Stat
   const inboxDeadline = inbox?.deadline;
 
   useEffect(() => {
-    const refresh = window.setInterval(() => router.refresh(), 30_000);
-    return () => window.clearInterval(refresh);
+    function refresh() {
+      if (!document.hidden) router.refresh();
+    }
+    const interval = window.setInterval(refresh, 30_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [router]);
 
   useEffect(() => {
@@ -120,6 +133,31 @@ export function MessageStation({ station, acknowledgmentAlert }: { station: Stat
   }
 
   return <div className="mx-auto grid max-w-6xl items-start gap-5 lg:grid-cols-2">
+    <section className={`${panelClass} lg:col-span-2`} aria-labelledby="station-broadcasts">
+      <h2 id="station-broadcasts" className="text-2xl font-bold text-pbk-gold">All-Staff Messages</h2>
+      {broadcasts?.length ? <>
+        <p className="text-sm text-pbk-muted">
+          <a href="#station-inbox" className="font-semibold text-pbk-gold underline">Open your inbox below</a>
+          {" to read and acknowledge with your PIN, or acknowledge from your own Staff Communications inbox."}
+        </p>
+        <ul aria-live="polite" className="grid gap-3 sm:grid-cols-2">
+          {broadcasts.map(message => <li key={message.id}
+            className={`rounded-xl border border-l-4 bg-pbk-sidebar p-4 ${broadcastBorder[message.priority]}`}>
+            <div className="flex flex-wrap items-center gap-2">
+              <PriorityLabel priority={message.priority} />
+              <span className="text-xs text-pbk-muted">{formatTime(message.sent_at)}</span>
+            </div>
+            <h3 className="mt-2 break-words text-2xl font-bold">{message.subject}</h3>
+            {message.requires_acknowledgment && <p className="mt-2 text-sm font-semibold text-pbk-muted">
+              {message.pending_acknowledgments > 0
+                ? `${message.pending_acknowledgments} pending in Lynnwood`
+                : "Lynnwood acknowledgments complete"}
+            </p>}
+          </li>)}
+        </ul>
+      </> : <p className="text-sm text-pbk-muted">{broadcasts ? "No all-staff messages." : "All-staff messages are temporarily unavailable."}</p>}
+    </section>
+
     <section className={panelClass} aria-labelledby="station-announcements">
       <h2 id="station-announcements" className="text-2xl font-bold text-pbk-gold">Important Announcements</h2>
       {station.announcements.length ? <ul className="space-y-3">
@@ -131,7 +169,6 @@ export function MessageStation({ station, acknowledgmentAlert }: { station: Stat
     </section>
 
     <section className={panelClass} aria-labelledby="station-inbox">
-      <BoardAcknowledgmentAlert alert={acknowledgmentAlert} station={!employee && !inbox} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="station-inbox" className="text-2xl font-bold">{inbox ? inbox.name : "Pending Messages"}</h2>
         {(employee || inbox) && <button type="button" className={secondaryClass} onClick={done}>Done / Lock</button>}
@@ -169,7 +206,10 @@ export function MessageStation({ station, acknowledgmentAlert }: { station: Stat
           </li>)}
         </ul>}
         {detail && <article className="space-y-3 rounded-lg border border-pbk-line p-4">
-          <h3 className="break-words text-lg font-bold">{detail.subject}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="break-words text-lg font-bold">{detail.subject}</h3>
+            <PriorityLabel priority={detail.priority} />
+          </div>
           <p className="text-sm text-pbk-muted">{detail.sender_name} · {formatTime(detail.sent_at)}</p>
           <p className="whitespace-pre-wrap break-words leading-relaxed">{detail.body}</p>
           {detail.url && <p className="break-all text-sm text-pbk-muted">{detail.url}</p>}
