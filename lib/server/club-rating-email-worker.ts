@@ -1,13 +1,16 @@
+import { createHash } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { currentRenewalText, ratingEmailAddress } from "@/lib/data/club-rating-email";
+import { pacificDate } from "@/lib/data/pb101-email";
 import type { StaffFacility } from "@/lib/data/staff-facilities";
 import { staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { RatingEmailSubmissionError, retrieveRatingEmail, submitRatingEmail } from "./club-rating-resend";
+import { clubRatingStaffEmail } from "./podplay-removal-email";
 import { verify } from "./staff-messaging-query";
 
 const ledger = "club_rating_email_deliveries";
-type Source = "notification" | "announcement" | "podplay" | "test";
+type Source = "notification" | "announcement" | "podplay" | "test" | "renewal_reminder";
 type Attempt = {
   id: string; club: StaffFacility; source: Source; source_id: string; player_id: string | null;
   recipient_email: string; subject: string; message_body: string; staff_notice: boolean; notification_type: string;
@@ -51,13 +54,21 @@ async function sendClaimed(key: string, attempt: Attempt) {
   let providerId: string | null = null;
   let reason: string | null = null;
   try {
-    if (!ratingEmailAddress(attempt.recipient_email)) {
+    // Poulsbo session completion uses a placeholder for internal rating notices.
+    if (club === "poulsbo" && staff_notice && source === "notification"
+      && attempt.recipient_email === "club-rating-staff@example.invalid") {
+      verify(await supabaseAdmin.from(ledger).update({ recipient_email: clubRatingStaffEmail })
+        .eq("id", id).eq("status", "sending"));
+      attempt.recipient_email = clubRatingStaffEmail;
+    }
+    const recipient = ratingEmailAddress(attempt.recipient_email);
+    if (!recipient) {
       outcome = "failed";
       reason = "The recipient email address is invalid.";
     } else if (!staff_notice && source !== "test") {
       if (!player_id) throw new Error("Player notification has no player profile.");
       const player = verify(await ratingDatabase(club).from("club_rating_players")
-        .select("email_opted_out,email,period_deadline").eq("id", player_id).single());
+        .select("email_opted_out,email,period_deadline,rating_status").eq("id", player_id).single());
       if (player?.email_opted_out || ratingEmailAddress(player?.email) !== ratingEmailAddress(attempt.recipient_email)) {
         outcome = "cancelled";
         reason = player?.email_opted_out ? "Player opted out of Club Rating email." : "The player's email address has changed.";
@@ -67,6 +78,14 @@ async function sendClaimed(key: string, attempt: Attempt) {
         if (blocked?.length) {
           outcome = "suppressed";
           reason = "Previous suppression or spam complaint blocks delivery.";
+        } else if (source === "renewal_reminder") {
+          const deadline = player?.period_deadline;
+          const reminderKey = deadline && createHash("md5").update(player_id + "/" + deadline).digest("hex");
+          if (player?.rating_status !== "qualified" || !deadline || deadline < pacificDate(new Date())
+            || reminderKey !== attempt.source_id.replaceAll("-", "")) {
+            outcome = "cancelled";
+            reason = "The renewal deadline has passed or changed.";
+          }
         } else if (renewalTypes.has(attempt.notification_type)) {
           if (player?.period_deadline) attempt.message_body = currentRenewalText(attempt.message_body, player.period_deadline);
           else {
@@ -143,7 +162,10 @@ export async function processClubRatingEmailQueue(scope: "all" | "renewals" = "a
   const cutoff = await ratingEmailCutover();
   if (cutoff) {
     const renewals = scope === "renewals" || process.env.CLUB_RATING_AUTOMATION_ENABLED !== "true";
-    await Promise.all(clubs.map(club => stageRatingEmails(club, "notification", renewals, cutoff)));
+    await Promise.all([
+      ...clubs.map(club => stageRatingEmails(club, "notification", renewals, cutoff)),
+      supabaseAdmin.rpc("queue_club_rating_renewal_reminders").then(verify),
+    ]);
   }
   // A crashed worker can leave an ambiguous send. Preserve that state without a second send.
   const expired = verify(await supabaseAdmin.from(ledger).select("id").eq("status", "sending")
