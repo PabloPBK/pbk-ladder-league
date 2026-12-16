@@ -1,3 +1,5 @@
+export const clubRatingStaffEmail = "pablo@pickleballkingdomlynnwood.com";
+
 type SendStaffEmail = (message: { to: string; subject: string; text: string }) => Promise<string>;
 
 export async function notifyPodPlayRemoval(
@@ -8,7 +10,7 @@ export async function notifyPodPlayRemoval(
   const name = playerName.replace(/\s+/g, " ").trim();
   try {
     await sendEmail({
-      to: "pablo@pickleballkingdomlynnwood.com",
+      to: clubRatingStaffEmail,
       subject: "Action needed: remove a rating from PodPlay",
       text: [
         `A PBK staff member requested a PodPlay rating removal for ${name || "a club player"}.`,
