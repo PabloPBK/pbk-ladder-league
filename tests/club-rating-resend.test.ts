@@ -100,3 +100,48 @@ test("live migration SQL gates the backlog, stages each club's renewal once, and
   await assert.rejects(retry("poulsbo",p,"new@example.org"),/permission denied/);
   await db.exec("reset role");
 });
+
+test("queues one reminder per current renewal deadline for eligible players at each club", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create schema auth;
+    create schema pbk_poulsbo_rating;
+    create table auth.users(id uuid primary key);
+    create table public.club_rating_players(
+      id uuid primary key, email text, email_opted_out boolean, period_deadline date, rating_status text
+    );
+    create table pbk_poulsbo_rating.club_rating_players(like public.club_rating_players including all);
+    create function public.test_rating_today() returns date language sql
+      as $$ select (now() at time zone 'America/Los_Angeles')::date $$;
+    insert into public.club_rating_players values
+      ('${player}', 'lynnwood@example.org', false, public.test_rating_today() + 7, 'qualified'),
+      ('${old}', 'opted-out@example.org', true, public.test_rating_today() + 7, 'qualified'),
+      ('${fresh}', 'overdue@example.org', false, public.test_rating_today() - 1, 'qualified'),
+      ('${nonRenewal}', 'provisional@example.org', false, public.test_rating_today(), 'provisional');
+    insert into pbk_poulsbo_rating.club_rating_players values
+      ('${player}', 'poulsbo@example.org', false, public.test_rating_today() + 1, 'qualified'),
+      ('${old}', 'future@example.org', false, public.test_rating_today() + 8, 'qualified'),
+      ('${fresh}', 'email missing', false, public.test_rating_today() + 7, 'qualified');
+  `);
+  for (const migration of ["20261215185120_club_rating_resend_delivery.sql", "20261216183500_club_rating_renewal_reminders.sql"]) {
+    await db.exec(await readFile(new URL("../supabase/migrations/" + migration, import.meta.url), "utf8"));
+  }
+  const queue = () => db.query<{ count: number }>("select public.queue_club_rating_renewal_reminders() as count")
+    .then(result => result.rows[0].count);
+  assert.equal(await queue(), 0);
+  await db.exec("update public.club_rating_email_cutover set enabled_after=now()");
+  assert.equal(await queue(), 2);
+  assert.equal(await queue(), 0);
+  const delivery = await db.query<{ club: string; recipient_email: string; message_body: string }>(
+    "select club, recipient_email, message_body from public.club_rating_email_deliveries order by club");
+  assert.equal(delivery.rows[0].recipient_email, "lynnwood@example.org");
+  assert.match(delivery.rows[0].message_body, /Pickleball Kingdom Lynnwood/);
+  assert.equal(delivery.rows[1].recipient_email, "poulsbo@example.org");
+  assert.match(delivery.rows[1].message_body, /Pickleball Kingdom Poulsbo/);
+  await db.exec("update public.club_rating_players set period_deadline=public.test_rating_today()+6 where id='" + player + "'");
+  assert.equal(await queue(), 1);
+  await db.exec("set role anon");
+  await assert.rejects(queue(), /permission denied/);
+});
