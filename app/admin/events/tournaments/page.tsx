@@ -137,6 +137,7 @@ export default function TournamentManagementPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href="/admin/events" className="text-sm font-semibold text-yellow-400 hover:underline">← Back to Event Types</Link>
+          <Link href="/admin/events/tournaments/scheduler" className="rounded-lg border border-pbk-gold px-4 py-2 text-sm font-bold text-pbk-gold hover:bg-zinc-800">Tournament Scheduler</Link>
           {dashboard?.canManage && <Link href="/admin/events/tournaments/new" className="rounded-lg bg-yellow-400 px-4 py-2 text-sm font-bold text-zinc-950 hover:bg-yellow-300">+ Create Tournament</Link>}
         </div>
         {dashboard && (
@@ -230,6 +231,7 @@ export default function TournamentManagementPage() {
                           ))}
                         </div>
                         <div className="mt-3 flex flex-wrap gap-3">
+                          {!archived && <Link href={`/admin/events/tournaments/scheduler?tournament=${tournament.id}`} className={actionStyle}>Schedule</Link>}
                           {dashboard.canManage && !archived && <Link href={`/admin/events/tournaments/${tournament.id}/edit`} className={actionStyle}>Edit</Link>}
                           <Link href={`/admin/events/tournaments/${tournament.id}/preview`} target="_blank" className={actionStyle}>Staff Preview</Link>
                           {dashboard.canManage && target && active && (
