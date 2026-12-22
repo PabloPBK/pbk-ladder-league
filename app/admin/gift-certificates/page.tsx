@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { giftCertificatePath } from "@/lib/data/gift-certificates";
-import { giftCertificateRecords, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
+import { giftCertificateRecords, historicalGiftCertificateRecords, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
 import { GiftCertificateWorkspace } from "./GiftCertificateWorkspace";
 
 export const metadata = { title: "Gift Certificates | PBK Northwest" };
@@ -15,7 +15,7 @@ export default async function GiftCertificatesPage() {
     if (error instanceof Error && error.message === "STAFF_ACCESS_DENIED") notFound();
     throw error;
   }
-  const { data, error } = await giftCertificateRecords();
-  if (error) throw error;
-  return <GiftCertificateWorkspace initialRecords={data ?? []} />;
+  const [issued, historical] = await Promise.all([giftCertificateRecords(), historicalGiftCertificateRecords()]);
+  if (issued.error || historical.error) throw issued.error ?? historical.error;
+  return <GiftCertificateWorkspace initialRecords={issued.data ?? []} historicalRecords={historical.data ?? []} />;
 }

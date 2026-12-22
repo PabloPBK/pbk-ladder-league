@@ -2,9 +2,10 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { certificateDate, certificateNumber, certificateValue, type GiftCertificate } from "@/lib/data/gift-certificates";
+import { certificateDate, certificateNumber, certificateValue, type GiftCertificate, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { findGiftCertificates, issueGiftCertificate } from "./actions";
 import { GiftCertificate as PrintableCertificate } from "./GiftCertificate";
+import { HistoricalGiftInventory } from "./HistoricalGiftInventory";
 import styles from "./gift-certificate.module.css";
 
 const panel = "rounded-2xl border border-[#33465d] bg-[#152237] p-5 sm:p-6";
@@ -12,7 +13,10 @@ const field = "min-w-0 rounded-lg border border-[#50637c] bg-[#0f1726] px-3 py-2
 const button = "rounded-lg bg-pbk-gold px-4 py-2.5 font-bold text-[#111e32] hover:brightness-110 disabled:opacity-60";
 const secondary = "rounded-lg border border-[#50637c] px-4 py-2.5 font-semibold text-white hover:bg-[#25354c] disabled:opacity-60";
 
-export function GiftCertificateWorkspace({ initialRecords }: { initialRecords: GiftCertificate[] }) {
+export function GiftCertificateWorkspace({ initialRecords, historicalRecords }: {
+  initialRecords: GiftCertificate[];
+  historicalRecords: HistoricalGiftCertificate[];
+}) {
   const [records, setRecords] = useState(initialRecords);
   const [certificate, setCertificate] = useState<GiftCertificate | null>(null);
   const [issueError, setIssueError] = useState("");
@@ -126,7 +130,7 @@ export function GiftCertificateWorkspace({ initialRecords }: { initialRecords: G
         )}
 
         <section className={panel} aria-labelledby="gift-certificate-lookup">
-          <h2 id="gift-certificate-lookup" className="text-lg font-bold">Find a certificate</h2>
+          <h2 id="gift-certificate-lookup" className="text-lg font-bold">Find a PBKNW-issued certificate</h2>
           <form onSubmit={search} className="mt-4 flex flex-wrap items-end gap-2">
             <label className="grid min-w-[14rem] flex-1 gap-1.5 text-sm font-semibold">
               Certificate number, PodPlay receipt, or full purchaser name
@@ -155,6 +159,8 @@ export function GiftCertificateWorkspace({ initialRecords }: { initialRecords: G
             )}
           </div>
         </section>
+
+        <HistoricalGiftInventory records={historicalRecords} className={panel} />
       </div>
     </AppLayout>
   );

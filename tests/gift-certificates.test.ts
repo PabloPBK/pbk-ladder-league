@@ -75,3 +75,22 @@ test("issuance warns on reused receipts, allows a separate certificate, and retu
   await assert.rejects(issue(first, "PB-1", false), /permission denied/);
   await assert.rejects(db.query("select * from public.facility_gift_certificates"), /permission denied/);
 });
+
+test("historical inventory keeps imported values pending and has server-only read access", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
+  const migration = new URL("../supabase/migrations/20261222205000_historical_gift_certificate_inventory.sql", import.meta.url);
+  await db.exec(await readFile(migration, "utf8"));
+  await db.exec(`insert into public.facility_gift_certificate_inventory
+    (facility_code, certificate_number, recorded_gift_cents, recorded_club_credit_cents, source_page)
+    values ('lynnwood', 1149, 5000, 1000, 4);`);
+  await db.exec("set role service_role");
+  const result = await db.query(`select certificate_number, recorded_gift_cents, recorded_club_credit_cents, verification_status
+    from public.facility_gift_certificate_inventory where facility_code='lynnwood'`);
+  assert.deepEqual(result.rows, [{ certificate_number: 1149, recorded_gift_cents: 5000,
+    recorded_club_credit_cents: 1000, verification_status: "pending" }]);
+  await assert.rejects(db.exec("update public.facility_gift_certificate_inventory set verification_status='open'"), /permission denied/);
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(db.query("select * from public.facility_gift_certificate_inventory"), /permission denied/);
+});

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { giftCertificateFacility, giftCertificatePath, type GiftCertificate } from "@/lib/data/gift-certificates";
+import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { canUseStaffRoute } from "@/lib/data/staff-access-context";
 import { staffRouteRule } from "@/lib/data/staff-route-access";
 import { readStaffAccessContext, requireStaffUser } from "@/lib/server/require-auth";
@@ -29,4 +29,12 @@ export function giftCertificateRecords(filter?: {
     .order("certificate_number", { ascending: false })
     .limit(25)
     .returns<GiftCertificate[]>();
+}
+
+export function historicalGiftCertificateRecords() {
+  return supabaseAdmin.from("facility_gift_certificate_inventory")
+    .select("certificate_number,purchaser,recorded_gift_cents,recorded_club_credit_cents,verification_status,source_page,source_exception,notes")
+    .eq("facility_code", giftCertificateFacility)
+    .order("certificate_number")
+    .returns<HistoricalGiftCertificate[]>();
 }

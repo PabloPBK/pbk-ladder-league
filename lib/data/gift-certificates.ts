@@ -42,3 +42,14 @@ export function giftCertificateInput(form: FormData) {
   }
   return { receipt, amountCents, purchaser: purchaser || null, recipient: recipient || null } as const;
 }
+
+export type HistoricalGiftCertificate = {
+  certificate_number: number;
+  purchaser: string | null;
+  recorded_gift_cents: number;
+  recorded_club_credit_cents: number;
+  verification_status: "pending" | "open" | "redeemed" | "void";
+  source_page: number;
+  source_exception: boolean;
+  notes: string | null;
+};
