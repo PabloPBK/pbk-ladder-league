@@ -68,6 +68,7 @@ export function staffRouteRule(path: string, method: string): StaffRouteRule | n
     const operator = path === "/api/tv-refresh" || /^\/api\/tv-screens\/[^/]+\/launch$/.test(path);
     return { modules: ["tv"], level: operator ? ordinary : management, program: "tv_tools" };
   }
+  if (path === "/admin/gift-certificates") return { modules: ["facility"], level: "operate" };
   if (path === "/admin/facility-schedule/colors" || path === "/api/facility-wristband-colors") {
     return { modules: ["facility"], level: management, program: "wristband_colors" };
   }

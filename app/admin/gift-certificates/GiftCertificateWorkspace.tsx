@@ -1,0 +1,161 @@
+"use client";
+
+import { useRef, useState, type FormEvent } from "react";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { certificateDate, certificateNumber, certificateValue, type GiftCertificate } from "@/lib/data/gift-certificates";
+import { findGiftCertificates, issueGiftCertificate } from "./actions";
+import { GiftCertificate as PrintableCertificate } from "./GiftCertificate";
+import styles from "./gift-certificate.module.css";
+
+const panel = "rounded-2xl border border-[#33465d] bg-[#152237] p-5 sm:p-6";
+const field = "min-w-0 rounded-lg border border-[#50637c] bg-[#0f1726] px-3 py-2.5 text-white";
+const button = "rounded-lg bg-pbk-gold px-4 py-2.5 font-bold text-[#111e32] hover:brightness-110 disabled:opacity-60";
+const secondary = "rounded-lg border border-[#50637c] px-4 py-2.5 font-semibold text-white hover:bg-[#25354c] disabled:opacity-60";
+
+export function GiftCertificateWorkspace({ initialRecords }: { initialRecords: GiftCertificate[] }) {
+  const [records, setRecords] = useState(initialRecords);
+  const [certificate, setCertificate] = useState<GiftCertificate | null>(null);
+  const [issueError, setIssueError] = useState("");
+  const [lookupError, setLookupError] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [issuing, setIssuing] = useState(false);
+  const [duplicate, setDuplicate] = useState(false);
+  const [searched, setSearched] = useState(false);
+  const issueForm = useRef<HTMLFormElement>(null);
+  const preview = useRef<HTMLDivElement>(null);
+  const requestId = useRef<string | null>(null);
+  const issueInProgress = useRef(false);
+
+  function openPreview(next: GiftCertificate) {
+    setCertificate(next);
+    requestAnimationFrame(() => preview.current?.focus());
+  }
+
+  async function issue(allowRepeat = false) {
+    if (!issueForm.current || issueInProgress.current) return;
+    issueInProgress.current = true;
+    setIssuing(true);
+    setIssueError("");
+    try {
+      requestId.current ??= crypto.randomUUID();
+      const result = await issueGiftCertificate(new FormData(issueForm.current), requestId.current, allowRepeat);
+      if ("error" in result) setIssueError(result.error);
+      else if ("duplicate" in result) setDuplicate(true);
+      else {
+        setRecords(current => [result.certificate, ...current.filter(row => row.id !== result.certificate.id)].slice(0, 25));
+        issueForm.current.reset();
+        requestId.current = null;
+        setDuplicate(false);
+        openPreview(result.certificate);
+      }
+    } catch {
+      setIssueError("The response was interrupted. Submit the same details again to recover the certificate.");
+    } finally {
+      issueInProgress.current = false;
+      setIssuing(false);
+    }
+  }
+
+  async function search(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const term = String(new FormData(event.currentTarget).get("query") ?? "");
+    setSearching(true);
+    setLookupError("");
+    try {
+      const result = await findGiftCertificates(term);
+      if ("error" in result) setLookupError(result.error);
+      else {
+        setRecords(result.records);
+        setSearched(Boolean(term.trim()));
+      }
+    } catch {
+      setLookupError("Search was interrupted. Try again.");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  return (
+    <AppLayout title="Gift Certificates" description="Lynnwood · Create a printable gift certificate after payment in PodPlay."
+      backLink={{ href: "/admin/programs/facility", label: "Facility Operations" }}>
+      <div className="mx-auto max-w-5xl space-y-6">
+        <div className={panel}>
+          <h2 className="text-lg font-bold">Create a certificate</h2>
+          <form ref={issueForm} className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void issue(); }}
+            onChange={() => { requestId.current = null; setDuplicate(false); setIssueError(""); }}>
+            <fieldset disabled={issuing} className="grid gap-4 sm:grid-cols-2">
+              <label className="grid gap-1.5 text-sm font-semibold">PodPlay receipt number
+                <input className={field} name="receipt" required maxLength={80} autoComplete="off" />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">Gift value in USD
+                <input className={field} name="amount" required inputMode="decimal" placeholder="50.00" maxLength={10}
+                  pattern="[0-9]{1,7}(\.[0-9]{1,2})?" />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">Purchaser name (optional)
+                <input className={field} name="purchaser" maxLength={80} autoComplete="off" />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold">Recipient name (optional)
+                <input className={field} name="recipient" maxLength={80} autoComplete="off" />
+              </label>
+            </fieldset>
+            {issueError && <p role="alert" className="rounded-lg border border-red-400/50 p-3 text-sm text-red-200">{issueError}</p>}
+            {duplicate ? (
+              <div className="space-y-3 rounded-lg border border-pbk-gold/60 p-4 text-sm">
+                <p role="alert">This PodPlay receipt already has a certificate. Search below to reprint it, or create another only if the receipt covers a separate certificate.</p>
+                <button type="button" disabled={issuing} className={button} onClick={() => void issue(true)}>
+                  {issuing ? "Creating…" : "Create another for this receipt"}
+                </button>
+              </div>
+            ) : (
+              <button type="submit" className={button} disabled={issuing}>{issuing ? "Creating…" : "Create certificate"}</button>
+            )}
+          </form>
+        </div>
+
+        {certificate && (
+          <section ref={preview} tabIndex={-1} className={`${panel} ${styles.preview}`} aria-label="Certificate ready to print">
+            <div className={styles.previewHeader}>
+              <div>
+                <h2 className="text-lg font-bold">Certificate preview</h2>
+                <p className="mt-1 text-sm text-[#b4c5db]">Match the value to the receipt, then stamp and initial the printed certificate.</p>
+              </div>
+              <button type="button" className={button} onClick={() => window.print()}>Print certificate</button>
+            </div>
+            <PrintableCertificate certificate={certificate} />
+          </section>
+        )}
+
+        <section className={panel} aria-labelledby="gift-certificate-lookup">
+          <h2 id="gift-certificate-lookup" className="text-lg font-bold">Find a certificate</h2>
+          <form onSubmit={search} className="mt-4 flex flex-wrap items-end gap-2">
+            <label className="grid min-w-[14rem] flex-1 gap-1.5 text-sm font-semibold">
+              Certificate number, PodPlay receipt, or full purchaser name
+              <input className={field} name="query" maxLength={80} autoComplete="off" />
+            </label>
+            <button type="submit" className={secondary} disabled={searching}>{searching ? "Searching…" : "Search"}</button>
+          </form>
+          {lookupError && <p role="alert" className="mt-3 text-sm text-red-200">{lookupError}</p>}
+          <div className="mt-5">
+            <h3 className="text-sm font-bold text-[#b4c5db]">{searched ? "Search results" : "Recent certificates"}</h3>
+            {records.length ? (
+              <ul className="mt-2 divide-y divide-[#33465d]">
+                {records.map(row => (
+                  <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold">{certificateNumber(row.certificate_number)} · {certificateValue(row.amount_cents)}</p>
+                      <p className="break-all text-sm text-[#b4c5db]">{row.podplay_receipt} · {certificateDate(row.issued_at)}{row.purchaser && " · " + row.purchaser}</p>
+                    </div>
+                    <button type="button" className={secondary} onClick={() => openPreview(row)}
+                      aria-label={`Preview ${certificateNumber(row.certificate_number)} for reprint`}>Preview / Reprint</button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p role="status" className="mt-3 text-sm text-[#b4c5db]">{searched ? "No certificates matched your search." : "No certificates have been created yet."}</p>
+            )}
+          </div>
+        </section>
+      </div>
+    </AppLayout>
+  );
+}

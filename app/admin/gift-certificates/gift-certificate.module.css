@@ -1,0 +1,171 @@
+.previewHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.certificate {
+  box-sizing: border-box;
+  max-width: 7.5in;
+  margin-inline: auto;
+  border: 3px solid #12243b;
+  padding: 5px;
+  background: #fff;
+  color: #12243b;
+  font-family: Arial, sans-serif;
+}
+
+.inner {
+  border: 1px solid #9f7522;
+  padding: 0.24in 0.32in;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.12in;
+  border-bottom: 1px solid #c8a453;
+}
+
+.brand span {
+  color: #62470d;
+  font-size: 0.78rem;
+  font-weight: bold;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(1.65in, 28%);
+  align-items: center;
+  gap: 0.18in;
+  padding: 0.18in 0;
+}
+
+.offer h2 {
+  margin: 0;
+  color: #12243b;
+  font: 700 clamp(1.75rem, 5vw, 2.5rem)/1.05 Georgia, serif;
+}
+
+.value {
+  margin: 0.06in 0;
+  color: #12243b;
+  font: 700 clamp(2.2rem, 7vw, 3.55rem)/1.05 Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
+.recipient {
+  margin-top: 0.08in;
+  color: #12243b;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.stamp {
+  min-height: 1.17in;
+  padding: 0.07in;
+  border: 1px dashed #6e7891;
+  border-radius: 4px;
+  color: #344057;
+  font-size: 0.69rem;
+  font-weight: bold;
+  letter-spacing: 0.04em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.initials {
+  display: flex;
+  align-items: baseline;
+  gap: 0.1in;
+  margin-top: 0.12in;
+  color: #344057;
+  font-size: 0.72rem;
+}
+
+.initials span:last-child {
+  flex: 1;
+  min-width: 0.35in;
+  border-bottom: 1px solid #52617a;
+}
+
+.metadata {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) minmax(0, 0.85fr);
+  gap: 0.11in;
+  margin: 0;
+  padding-top: 0.12in;
+  border-top: 1px solid #c8a453;
+  color: #12243b;
+  font-size: 0.79rem;
+  overflow-wrap: anywhere;
+}
+
+.metadata dt {
+  margin-bottom: 0.04in;
+  color: #62470d;
+  font-size: 0.65rem;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.metadata dd { margin: 0; }
+
+@media screen and (max-width: 590px) {
+  .inner { padding: 0.16in; }
+  .brand img { width: min(47%, 164px); height: auto; }
+  .details { grid-template-columns: 1fr; }
+  .verification { width: min(100%, 2.2in); }
+  .metadata { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media print {
+  @page { size: letter portrait; margin: 0.5in; }
+
+  /* Keep the certificate in the DOM while removing every surrounding UI sibling. */
+  :global(html):has(.certificate) {
+    background: white !important;
+    color-scheme: light !important;
+  }
+
+  :global(body):has(.certificate) :where(*):has(.certificate) {
+    display: block !important;
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    outline: 0 !important;
+    background: white !important;
+  }
+
+  :global(body):has(.certificate) :where(*):has(.certificate) > :where(:not(:has(.certificate), .certificate)),
+  :global(body):has(.certificate) > :where(:not(:has(.certificate), .certificate)) {
+    display: none !important;
+  }
+
+  .certificate {
+    width: 100%;
+    min-height: 4.65in;
+    margin: 2.65in auto 0;
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .inner { min-height: 4.5in; display: flex; flex-direction: column; }
+  .brand img { width: 164px; height: auto; }
+  .details { flex: 1; }
+  .offer h2 { font-size: 32pt; }
+  .value { font-size: 40pt; }
+}

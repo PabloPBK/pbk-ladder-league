@@ -5,6 +5,7 @@ export function isFrontDesk(user: { app_metadata: Record<string, unknown> } | nu
 export function isFrontDeskWorkspace(path: string) {
   return [
     "/", "/leagues", "/admin", "/admin/scores", "/admin/tv-manager/rosters",
+    "/admin/programs/facility", "/admin/gift-certificates",
     "/walking", "/history", "/live", "/tv", "/display",
   ].includes(path) || path.startsWith("/history/");
 }

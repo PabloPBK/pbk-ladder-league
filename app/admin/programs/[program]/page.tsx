@@ -23,6 +23,7 @@ const overviews: Record<string, { title: string; description: string }> = {
 };
 
 const descriptions: Record<string, string> = {
+  "/admin/gift-certificates": "Create and print gift certificates from PodPlay receipts.",
   "/admin/facility-schedule": "Build and update the club’s daily schedule.",
   "/admin/facility-schedule/announcements": "Post important information on the members and guests schedule.",
   "/admin/facility-schedule/colors": "Manage the wristband colors used for club activities.",

@@ -1,0 +1,32 @@
+import Image from "next/image";
+import { certificateDate, certificateNumber, certificateValue, type GiftCertificate as CertificateRecord } from "@/lib/data/gift-certificates";
+import styles from "./gift-certificate.module.css";
+
+export function GiftCertificate({ certificate }: { certificate: CertificateRecord }) {
+  return (
+    <article className={styles.certificate} aria-label="Gift certificate preview">
+      <div className={styles.inner}>
+        <div className={styles.brand}>
+          <Image src="/pbk-logo.png" alt="Pickleball Kingdom" width={164} height={60} unoptimized preload />
+          <span>Lynnwood</span>
+        </div>
+        <div className={styles.details}>
+          <div className={styles.offer}>
+            <h2>Gift Certificate</h2>
+            <p className={styles.value}>{certificateValue(certificate.amount_cents)}</p>
+            {certificate.recipient && <p className={styles.recipient}>Presented to <strong>{certificate.recipient}</strong></p>}
+          </div>
+          <div className={styles.verification}>
+            <div className={styles.stamp}>Club stamp required</div>
+            <div className={styles.initials}><span>Staff initials</span><span aria-hidden="true" /></div>
+          </div>
+        </div>
+        <dl className={styles.metadata}>
+          <div><dt>Certificate</dt><dd>{certificateNumber(certificate.certificate_number)}</dd></div>
+          <div><dt>PodPlay receipt</dt><dd>{certificate.podplay_receipt}</dd></div>
+          <div><dt>Issued</dt><dd>{certificateDate(certificate.issued_at)}</dd></div>
+        </dl>
+      </div>
+    </article>
+  );
+}

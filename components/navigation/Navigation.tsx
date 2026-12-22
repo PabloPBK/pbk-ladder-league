@@ -31,7 +31,7 @@ const links: NavLink[] = [
   { href: "/leagues", label: "Leagues", icon: "trophy", sections: ["/admin", "/admin/leagues", "/history", "/stats", rosterWorkspace] },
   {
     href: "/admin/programs/facility", label: "Facility Operations", icon: "calendar",
-    sections: ["/admin/facility-schedule", "/admin/open-play-no-shows", "/admin/tv-manager"],
+    sections: ["/admin/gift-certificates", "/admin/facility-schedule", "/admin/open-play-no-shows", "/admin/tv-manager"],
   },
   { href: "/admin/pb101", label: "PB101+ Guest Journey", icon: "graduation" },
   { href: "/admin/programs/players", label: "Player Management", icon: "users", sections: ["/admin/player-directory", "/admin/players", "/players"] },
