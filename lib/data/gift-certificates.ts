@@ -12,7 +12,7 @@ export type GiftCertificate = {
 };
 
 export function certificateNumber(value: number) {
-  return "GC-" + String(value).padStart(8, "0");
+  return String(value);
 }
 
 export function certificateValue(cents: number) {

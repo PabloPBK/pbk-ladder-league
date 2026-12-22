@@ -56,7 +56,7 @@ export async function findGiftCertificates(query: string): Promise<{ records: Gi
       return { records: data ?? [] };
     }
 
-    const number = /^gc-0*(\d{1,10})$/.exec(term);
+    const number = /^(?:gc-)?0*(\d{1,10})$/.exec(term);
     const searches = [
       giftCertificateRecords({ column: "receipt_key", value: term }),
       giftCertificateRecords({ column: "purchaser_key", value: term }),

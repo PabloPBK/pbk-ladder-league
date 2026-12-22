@@ -21,7 +21,7 @@ test("gift certificates require a receipt and preserve exact cents", () => {
     form.set("amount", amount);
     assert.ok(giftCertificateInput(form).error, amount);
   }
-  assert.equal(certificateNumber(22), "GC-00000022");
+  assert.equal(certificateNumber(1150), "1150");
   assert.equal(certificateDate("2026-12-20T03:00:00Z"), "Dec 19, 2026");
 });
 
@@ -47,6 +47,8 @@ test("issuance warns on reused receipts, allows a separate certificate, and retu
     insert into auth.users values ('${actor}');
     create role anon; create role authenticated; create role service_role bypassrls;`);
   await db.exec(await readFile(new URL("../supabase/migrations/20261222202000_facility_gift_certificates.sql", import.meta.url), "utf8"));
+  const numbering = await readFile(new URL("../supabase/migrations/20261222202400_continue_gift_certificate_numbering.sql", import.meta.url), "utf8");
+  await db.exec(numbering);
   await db.exec("set role service_role");
   const issue = async (id: string, receipt: string, repeat: boolean, facility = "lynnwood") =>
     (await db.query<{ result: { status: string; certificate?: { certificate_number: number } } }>(
@@ -56,11 +58,18 @@ test("issuance warns on reused receipts, allows a separate certificate, and retu
 
   const issued = await issue(first, "PB-1", false);
   assert.equal(issued.status, "issued");
+  assert.equal(issued.certificate?.certificate_number, 1150);
   assert.deepEqual(await issue(first, "PB-1", false), issued);
   assert.equal((await issue(first, "PB-2", false)).status, "conflict");
   assert.equal((await issue(second, "pb-1", false)).status, "duplicate");
   assert.equal((await issue(second, "pb-1", true)).status, "issued");
   assert.equal((await issue("10000000-0000-4000-8000-000000000013", "PB-1", false, "poulsbo")).status, "issued");
+
+  await db.exec("reset role");
+  await db.exec(numbering);
+  await db.exec("set role service_role");
+  const later = await issue("10000000-0000-4000-8000-000000000014", "PB-2", false);
+  assert.equal(later.certificate?.certificate_number, 1153);
 
   await db.exec("reset role; set role authenticated");
   await assert.rejects(issue(first, "PB-1", false), /permission denied/);
