@@ -38,7 +38,7 @@ export async function makeAnswerSheets(game, selection = "all") {
   pdf.registerFontkit(fontkit);
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const categoryFont = await pdf.embedFont(Buffer.from(categoryFontBase64, "base64"), { subset: false });
+  const categoryFont = await pdf.embedFont(Buffer.from(categoryFontBase64, "base64"), { subset: false, features: { liga: false, clig: false } });
   const supported = new Set(categoryFont.getCharacterSet());
   const rounds = selection === "1" ? [0] : selection === "2" ? [1] : [0, 1];
   for (const round of rounds) {
