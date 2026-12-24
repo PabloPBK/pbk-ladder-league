@@ -27,12 +27,12 @@ test("complete written-answer game",()=>{
  }
  assert.equal(tvView(g).final.question,null);
  assert.throws(()=>act(g,{type:"wagers",values:[2001,0]}));
- g=act(g,{type:"wagers",values:[2000,1000]});
+ assert.throws(()=>act(g,{type:"wagers",values:[1000,1000]}));
  g=act(g,{type:"finalQuestion"},1000);
  assert.equal(g.deadline,61000);assert.equal(tvView(g).final.answer,null);
  g=act(g,{type:"finalAnswer"});assert.equal(tvView(g).final.answer,g.final.answer);
- g=act(g,{type:"finalScore",id:"1",correct:true});g=act(g,{type:"winner"});assert.equal(total(g.players[0],true),4000);assert.equal(total(g.players[1],true),3000);
- assert.equal(tvView(g).players[0].name,"Elves");
+ g=act(g,{type:"finalScore",id:"1",correct:true});g=act(g,{type:"winner"});assert.equal(total(g.players[0],true),3000);assert.equal(total(g.players[1],true),4000);
+ assert.equal(tvView(g).players[0].name,"Reindeer");
  const reset=act(g,{type:"reset"});assert.deepEqual(reset.played,[[],[]]);assert.equal(total(reset.players[0],true),0);
 });
 test("question edit locking and TV projection",()=>{
@@ -298,4 +298,13 @@ test("reset can clear participants while keeping question banks and timers",()=>
  assert.equal(reset.duration,43);assert.equal(reset.finalDuration,81);
  assert.deepEqual(reset.played,[[],[]]);assert.equal(reset.round,0);assert.equal(reset.phase,"board");
  assert(renderScreen("host","testnonce").includes('data-action="resetTeams"'));
+});
+
+
+test("final is worth 1000 points even for a zero-score team, never subtracts points",()=>{
+ let g=act(initialGame(),{type:"setup",names:["A","B"]});
+ g.players[1].rounds[0]=500;g.players[1].wager=500;g.round=1;g.phase="standings";
+ g=act(g,{type:"advance"});g=act(g,{type:"finalQuestion"});g=act(g,{type:"finalAnswer"});
+ g=act(g,{type:"finalScore",id:"1",correct:true});g=act(g,{type:"winner"});
+ assert.deepEqual(tvView(g).players.map(p=>p.score),[1000,500]);
 });

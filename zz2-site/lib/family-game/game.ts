@@ -33,7 +33,8 @@ export function initialGame(): Game {
 export const points = (round:number,id:number) => (Math.floor(id/5)+1)*100*(round+1);
 export const getCard = (g:Game,id:number) => g.categories[g.round][id%5].cards[Math.floor(id/5)];
 export const subtotal = (p:Player) => p.rounds[0]+p.rounds[1];
-export const total = (p:Player,finished:boolean) => subtotal(p)+(finished?(p.finalCorrect?p.wager:-p.wager):0);
+export const FINAL_POINTS = 1000;
+export const total = (p:Player,finished:boolean) => subtotal(p)+(finished&&p.finalCorrect?FINAL_POINTS:0);
 const int = (n:unknown,min:number,max:number) => {if(typeof n!=="number"||!Number.isInteger(n)||n<min||n>max) throw Error("Enter a valid number.");return n};
 const line = (s:unknown,max=500) => {if(typeof s!=="string"||!s.trim()||s.trim().length>max)throw Error("Enter valid text.");return s.trim()};
 const need = (v:unknown,msg:string) => {if(!v)throw Error(msg)};
@@ -139,15 +140,7 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
       p.rounds[g.round]=int(a.score,0,g.round===0?7500:15000);break;
     }
     case "advance":need(g.phase==="standings","Complete the standings first.");if(g.round===0){g.round=1;g.phase="board";g.current=null;g.revealed=0;delete g.reviewOrder;}else{g.phase="wager";}break;
-    case "wagers":{
-      need(g.phase==="wager"&&Array.isArray(a.values)&&(a.values as unknown[]).length===g.players.length,"Enter all wagers.");
-      g.players.forEach((p,i)=>{p.wager=int((a.values as unknown[])[i],0,subtotal(p))});break;
-    }
-    case "wager":{
-      need(g.phase==="wager","Wagers are closed.");const p=g.players.find(p=>p.id===a.id);if(!p)throw Error("Unknown participant.");
-      p.wager=int(a.wager,0,subtotal(p));break;
-    }
-    case "finalQuestion":need(g.phase==="wager","Open the wager screen first.");g.phase="finalQuestion";g.deadline=now+g.finalDuration*1000;break;
+    case "finalQuestion":need(g.phase==="wager","Open the final category first.");g.phase="finalQuestion";g.deadline=now+g.finalDuration*1000;break;
     case "finalAnswer":need(g.phase==="finalQuestion","Present the final question first.");g.phase="finalAnswer";g.deadline=null;break;
     case "finalScore":{need(g.phase==="finalAnswer","Reveal the final answer first.");const p=g.players.find(p=>p.id===a.id);if(!p)throw Error("Unknown participant.");p.finalCorrect=a.correct===true;break;}
     case "winner":need(g.phase==="finalAnswer","Score the final answer first.");g.phase="winner";break;
