@@ -8,7 +8,8 @@ const headers = {
     "Cache-Control": "private, no-store, max-age=0",
     "X-Robots-Tag": "noindex, nofollow, noarchive",
     "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "no-referrer",
+    // Preserve the Origin on same-origin HTML form submissions; still suppress cross-site referrers.
+    "Referrer-Policy": "same-origin",
     "X-Frame-Options": "DENY",
 };
 const cookieName = (role) => "zz2_family_" + role;
