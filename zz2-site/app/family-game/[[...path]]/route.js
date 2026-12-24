@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import { act, initialGame, tvView } from "../../../lib/family-game/game";
+import { makeAnswerSheets } from "../../../lib/family-game/answer-sheets";
 import { renderLogin, renderScreen } from "../../../lib/family-game/screen";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -67,6 +68,23 @@ export async function GET(request) {
         return redirect("/family-game/host");
     if (path === "logout")
         return redirect("/family-game/host", ["host", "tv"].map(r => cookieName(r) + "=; Path=/family-game; HttpOnly; Secure; SameSite=Strict; Max-Age=0"));
+    if (path === "answer-sheets.pdf") {
+        if (!authorized(request, "host"))
+            return redirect("/family-game/host");
+        const round = new URL(request.url).searchParams.get("round") ?? "all";
+        if (!["all", "1", "2"].includes(round))
+            return json({ error: "Choose round 1, round 2, or both." }, 400);
+        let game;
+        try { ({ game } = await read()); }
+        catch { return json({ error: "Game storage is unavailable. Please retry." }, 503); }
+        try {
+            const bytes = await makeAnswerSheets(game, round);
+            const filename = round === "all" ? "Family_Game_Night_Answer_Sheets.pdf" : "Family_Game_Night_Round_" + round + ".pdf";
+            return new Response(bytes, { headers: { ...headers, "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="' + filename + '"' } });
+        } catch (error) {
+            return json({ error: error instanceof Error ? error.message : "Could not create the answer sheets." }, 422);
+        }
+    }
     if (path === "state") {
         const host = new URL(request.url).searchParams.get("view") === "host";
         if (host ? !authorized(request, "host") : !(authorized(request, "tv") || authorized(request, "host")))

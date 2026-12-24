@@ -93,3 +93,18 @@ test("host editor renders all 25 question and answer fields for either round",as
  vm.runInContext('editRound=0;g.played[0]=[0];editorPaint()',context);
  assert.equal((get('editor').innerHTML.match(/<fieldset class="editor-category" disabled/g)||[]).length,5);
 });
+
+test("downloadable answer sheets support saved category names and round selection", async () => {
+ const { makeAnswerSheets } = await import("./answer-sheets.js");
+ const { PDFDocument } = await import("pdf-lib");
+ const g = initialGame();
+ g.categories[0][0].name = "Family Traditions and Holiday Memories";
+ g.categories[1][0].name = "Música y películas";
+ const pdf = await PDFDocument.load(await makeAnswerSheets(g));
+ assert.equal(pdf.getPageCount(), 2);
+ for (const page of pdf.getPages()) assert.deepEqual(page.getSize(), {width:792,height:612});
+ assert.equal((await PDFDocument.load(await makeAnswerSheets(g,"1"))).getPageCount(),1);
+ assert.equal((await PDFDocument.load(await makeAnswerSheets(g,"2"))).getPageCount(),1);
+ g.categories[0][0].name = "Unsupported 🚀";
+ await assert.rejects(makeAnswerSheets(g), /Use Print sheets instead/);
+});
