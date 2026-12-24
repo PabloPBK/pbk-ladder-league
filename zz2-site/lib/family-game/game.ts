@@ -1,6 +1,6 @@
 export type Card = { question: string; answer: string };
 export type Category = { name: string; cards: Card[] };
-export type Player = { id: string; name: string; rounds: [number, number]; wager: number; finalCorrect: boolean };
+export type Player = { id: string; name: string; rounds: [number, number]; wager: number; finalCorrect: boolean; grades?: [Record<number, boolean>, Record<number, boolean>] };
 export type Game = {
   revision: number; mode: "teams" | "individuals"; players: Player[]; categories: [Category[], Category[]];
   final: { category: string; question: string; answer: string };
@@ -76,6 +76,24 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
     case "stopTimer":need(g.phase==="question"||g.phase==="finalQuestion","No timed question is open.");g.deadline=null;break;
     case "review":need(g.phase==="board"&&played.length===25,"Finish all 25 questions first.");g.phase="review";g.revealed=0;g.current=null;break;
     case "reveal":need(g.phase==="review"&&g.revealed<played.length,"No remaining answers.");g.current=played[g.revealed++];break;
+    case "reviewCard":{
+      need(g.phase==="review","Answer review is not open.");
+      const index=int(a.index,0,g.revealed-1);
+      g.current=played[index];break;
+    }
+    case "grade":{
+      need(g.phase==="review"&&g.current!==null&&played.slice(0,g.revealed).includes(g.current),"Reveal an answer before grading.");
+      const card=int(a.card,0,24);
+      need(card===g.current,"The displayed answer has changed.");
+      need(typeof a.correct==="boolean","Choose correct or no points.");
+      const p=g.players.find(p=>p.id===a.id);if(!p)throw Error("Unknown participant.");
+      // Older saved games have no grades; initialize lazily without changing existing scores.
+      const grades=(p.grades??=[{},{}])[g.round];
+      const wasCorrect=grades[card]===true;
+      const correct=a.correct===true;
+      p.rounds[g.round]+=((correct?1:0)-(wasCorrect?1:0))*points(g.round,card);
+      grades[card]=correct;break;
+    }
     case "standings":need(g.phase==="review"&&g.revealed===25,"Reveal every answer before scoring.");g.phase="standings";g.current=null;break;
     case "scores":{
       need(g.phase==="standings"&&Array.isArray(a.values)&&(a.values as unknown[]).length===g.players.length,"Enter all scores.");
@@ -99,7 +117,7 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
     case "finalAnswer":need(g.phase==="finalQuestion","Present the final question first.");g.phase="finalAnswer";g.deadline=null;break;
     case "finalScore":{need(g.phase==="finalAnswer","Reveal the final answer first.");const p=g.players.find(p=>p.id===a.id);if(!p)throw Error("Unknown participant.");p.finalCorrect=a.correct===true;break;}
     case "winner":need(g.phase==="finalAnswer","Score the final answer first.");g.phase="winner";break;
-    case "reset":{const next=initialGame();return {...next,revision:g.revision+1,categories:g.categories,final:g.final,duration:g.duration,finalDuration:g.finalDuration,mode:g.mode,players:g.players.map(p=>({...p,rounds:[0,0],wager:0,finalCorrect:false}))};}
+    case "reset":{const next=initialGame();return {...next,revision:g.revision+1,categories:g.categories,final:g.final,duration:g.duration,finalDuration:g.finalDuration,mode:g.mode,players:g.players.map(p=>({...p,rounds:[0,0],grades:[{},{}],wager:0,finalCorrect:false}))};}
     default:throw Error("Unknown action.");
   }
   g.revision++;return g;
@@ -107,7 +125,7 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
 export function tvView(g:Game){
   const card=g.current===null?null:getCard(g,g.current);
   return {
-    revision:g.revision, mode:g.mode, round:g.round, phase:g.phase, played:g.played[g.round], current:g.current, revealed:g.revealed, deadline:g.deadline,
+    revision:g.revision, mode:g.mode, round:g.round, phase:g.phase, played:g.played[g.round], current:g.current, revealed:g.revealed, reviewIndex:g.phase==="review"&&g.current!==null?g.played[g.round].indexOf(g.current)+1:null, deadline:g.deadline,
     categories:g.categories[g.round].map(c=>c.name),
     card:card?{question:card.question,answer:g.phase==="review"?card.answer:null,points:points(g.round,g.current!),category:g.categories[g.round][g.current!%5].name}:null,
     final:{category:g.final.category,question:["finalQuestion","finalAnswer","winner"].includes(g.phase)?g.final.question:null,answer:["finalAnswer","winner"].includes(g.phase)?g.final.answer:null},

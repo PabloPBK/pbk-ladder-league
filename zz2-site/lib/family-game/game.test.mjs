@@ -108,3 +108,71 @@ test("downloadable answer sheets support saved category names and round selectio
  g.categories[0][0].name = "Unsupported 🚀";
  await assert.rejects(makeAnswerSheets(g), /Use Print sheets instead/);
 });
+
+test("peer grading awards points exactly once and supports corrections across both rounds",()=>{
+ let g=act(initialGame(),{type:"setup",names:["Team A","Team B"]});
+ assert.equal(g.players[0].grades,undefined); // Legacy persisted states work without migration.
+ assert.throws(()=>act(g,{type:"grade",id:"1",card:0,correct:true}),/Reveal/);
+ for(const round of [0,1]){
+   const order=[24,...Array.from({length:24},(_,i)=>i)];
+   for(const id of order){g=act(g,{type:"select",id});g=act(g,{type:"board"});}
+   g=act(g,{type:"review"});
+   assert.throws(()=>act(g,{type:"grade",id:"1",card:24,correct:true}),/Reveal/);
+   g=act(g,{type:"reveal"});
+   const mark=(state,id,card,correct)=>act(state,{type:"grade",id,card,correct});
+   assert.throws(()=>mark(g,"1",0,true),/changed/);
+   assert.throws(()=>mark(g,"1",24,"true"),/Choose/);
+   assert.throws(()=>act(g,{type:"reviewCard",index:1}));
+   const val=points(round,24);
+   g=mark(g,"1",24,true);assert.equal(g.players[0].rounds[round],val);
+   g=mark(g,"1",24,true);assert.equal(g.players[0].rounds[round],val);
+   g=mark(g,"1",24,false);assert.equal(g.players[0].rounds[round],0);
+   g=mark(g,"2",24,false);assert.equal(g.players[1].rounds[round],0);
+   g=mark(g,"1",24,true);
+   for(let i=1;i<25;i++){g=act(g,{type:"reveal"});g=mark(g,"1",order[i],true);}
+   assert.equal(g.players[0].rounds[round],round===0?7500:15000);
+   assert.equal(g.players[1].rounds[round],0);
+   g=act(g,{type:"reviewCard",index:0});
+   assert.equal(tvView(g).reviewIndex,1);assert.equal(g.revealed,25);
+   assert.equal(tvView(g).card.points,val);
+   g=mark(g,"1",24,false);
+   assert.equal(g.players[0].rounds[round],(round===0?7500:15000)-val);
+   assert.equal(tvView(g).players[0].score,g.players[0].rounds[0]+g.players[0].rounds[1]);
+   assert.equal(Object.hasOwn(tvView(g).players[0],"grades"),false);
+   g=mark(g,"1",24,true);
+   g=act(g,{type:"standings"});
+   assert.throws(()=>mark(g,"1",24,true),/Reveal/);
+   assert.equal(g.players[0].rounds[round],round===0?7500:15000);
+   g=act(g,{type:"scores",values:[round===0?7300:14900,0]});
+   g=act(g,{type:"advance"});
+ }
+ assert.equal(g.players[0].rounds[0],7300);
+ assert.equal(g.players[0].rounds[1],14900);
+ assert.equal(tvView(g).players[0].score,22200);
+ const reset=act(g,{type:"reset"});
+ assert.deepEqual(reset.players[0].grades,[{},{}]);
+ assert.deepEqual(reset.players[0].rounds,[0,0]);
+});
+
+test("host answer review displays grading controls, selected marks, and navigation",async()=>{
+ const vm=await import("node:vm");
+ const html=renderScreen("host","testnonce");
+ const script=html.match(/<script nonce="testnonce">([\s\S]*?)<\/script>/)[1];
+ const elements=new Map();
+ const get=id=>{if(!elements.has(id))elements.set(id,{innerHTML:"",textContent:"",style:{}});return elements.get(id)};
+ let g=act(initialGame(),{type:"setup",names:["Team A","Team B"]});
+ for(let id=0;id<25;id++){g=act(g,{type:"select",id});g=act(g,{type:"board"});}
+ g=act(g,{type:"review"});g=act(g,{type:"reveal"});
+ g=act(g,{type:"grade",id:"1",card:0,correct:true});
+ const ctx=vm.createContext({document:{body:{dataset:{role:"host"}},getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:()=>new Promise(()=>{}),setInterval(){},structuredClone,game:g});
+ vm.runInContext(script,ctx);vm.runInContext("g=game;hostPaint()",ctx);
+ const rendered=get("game").innerHTML;
+ assert.match(rendered,/Grade this answer/);
+ assert.match(rendered,/data-action="grade:1:1" class="primary"/);
+ assert.match(rendered,/data-action="grade:2:0"/);
+ assert.match(rendered,/Correct \+100/);
+ assert.match(rendered,/\+100 awarded/);
+ assert.match(rendered,/Not marked/);
+ assert.match(rendered,/Previous answer/);
+ assert.match(get("standings").innerHTML,/100/);
+});
