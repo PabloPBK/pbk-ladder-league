@@ -151,7 +151,7 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
     case "finalAnswer":need(g.phase==="finalQuestion","Present the final question first.");g.phase="finalAnswer";g.deadline=null;break;
     case "finalScore":{need(g.phase==="finalAnswer","Reveal the final answer first.");const p=g.players.find(p=>p.id===a.id);if(!p)throw Error("Unknown participant.");p.finalCorrect=a.correct===true;break;}
     case "winner":need(g.phase==="finalAnswer","Score the final answer first.");g.phase="winner";break;
-    case "reset":{const next=initialGame();return {...next,revision:g.revision+1,categories:g.categories,final:g.final,duration:g.duration,finalDuration:g.finalDuration,mode:g.mode,players:g.players.map(p=>({...p,rounds:[0,0],grades:[{},{}],chips:0,wager:0,finalCorrect:false}))};}
+    case "reset":{const next=initialGame();return {...next,revision:g.revision+1,categories:g.categories,final:g.final,duration:g.duration,finalDuration:g.finalDuration,mode:g.mode,players:a.clearTeams===true?[]:g.players.map(p=>({...p,rounds:[0,0],grades:[{},{}],chips:0,wager:0,finalCorrect:false}))};}
     default:throw Error("Unknown action.");
   }
   g.revision++;return g;

@@ -284,3 +284,18 @@ test("digital chips are backward compatible, independent of points, and reset",(
  assert(html.includes('id="chips"'));
  assert(html.includes('song-answer-sheet.pdf'));
 });
+
+
+test("reset can clear participants while keeping question banks and timers",()=>{
+ let g=act(initialGame(),{type:"setup",names:["Elves","Reindeer"]});
+ g=act(g,{type:"chips",values:[5,3]});
+ g=act(g,{type:"settings",duration:43,finalDuration:81});
+ g.players[0].rounds[0]=100;
+ const reset=act(g,{type:"reset",clearTeams:true});
+ assert.deepEqual(reset.players,[]);
+ assert.deepEqual(reset.categories,g.categories);
+ assert.deepEqual(reset.final,g.final);
+ assert.equal(reset.duration,43);assert.equal(reset.finalDuration,81);
+ assert.deepEqual(reset.played,[[],[]]);assert.equal(reset.round,0);assert.equal(reset.phase,"board");
+ assert(renderScreen("host","testnonce").includes('data-action="resetTeams"'));
+});
