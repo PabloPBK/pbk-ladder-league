@@ -107,7 +107,7 @@ export async function POST(request) {
     let a;
     try {
         const text = await request.text();
-        if (text.length > 15000)
+        if (text.length > 150000)
             throw Error();
         a = JSON.parse(text);
         if (!a || typeof a !== "object")

@@ -56,6 +56,15 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
       need(Array.isArray(a.cards)&&a.cards.length===5,"Five questions are required.");
       g.categories[r][c]={name,cards:(a.cards as Card[]).map(q=>({question:line(q.question),answer:line(q.answer,300)}))};break;
     }
+    case "editBoard":{
+      const r=int(a.round,0,1) as 0|1;
+      need(g.played[r].length===0,"The board is locked after a question has been played.");
+      need(Array.isArray(a.categories)&&a.categories.length===5,"Five categories are required.");
+      g.categories[r]=(a.categories as Category[]).map((c,i)=>{
+        need(c&&Array.isArray(c.cards)&&c.cards.length===5,"Category "+(i+1)+" requires five questions.");
+        return {name:line(c.name,42),cards:c.cards.map(q=>({question:line(q?.question),answer:line(q?.answer,300)}))};
+      });break;
+    }
     case "editFinal":need(!["wager","finalQuestion","finalAnswer","winner"].includes(g.phase),"Final is already in progress.");g.final={category:line(a.category,70),question:line(a.question),answer:line(a.answer,300)};break;
     case "select":{
       need(g.phase==="board"&&g.players.length>0,"Set up participants and return to the board.");
