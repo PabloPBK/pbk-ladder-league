@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } from "@vercel/blob";
+import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import { act, initialGame, tvView } from "../../../lib/family-game/game";
 import { makeAnswerSheets } from "../../../lib/family-game/answer-sheets";
 import { renderLogin, renderScreen } from "../../../lib/family-game/screen";
@@ -52,27 +52,16 @@ function key() { return "family-game/" + (process.env.VERCEL_ENV === "production
 async function read() {
     const result = await get(key(), { access: "private", useCache: false });
     if (!result)
-        return { game: initialGame() };
+        return { game: initialGame(), exists: false };
     if (result.statusCode !== 200)
         throw Error("Read unsuccessful");
-    return { game: await new Response(result.stream).json(), etag: result.blob.etag };
+    return { game: await new Response(result.stream).json(), exists: true };
 }
-// Use the Blob API's metadata ETag for conditional writes, not the HTTP
-// representation from a private-file download (which may be quoted or transformed).
-async function readForWrite() {
-    let metadata;
-    try { metadata = await head(key()); }
-    catch (error) { if (!(error instanceof BlobNotFoundError)) throw error; }
-    const current = await read();
-    if (!metadata) {
-        if (current.etag !== undefined) throw new BlobPreconditionFailedError();
-        return current;
-    }
-    if (current.etag === undefined || !metadata.etag) throw new BlobPreconditionFailedError();
-    return { game: current.game, etag: metadata.etag };
-}
-async function write(game, etag) {
-    await put(key(), JSON.stringify(game), { access: "private", addRandomSuffix: false, allowOverwrite: !!etag, ifMatch: etag, contentType: "application/json", ttlDays: 30 });
+// The game is controlled by one host. The server checks the saved revision
+// immediately before applying each action; the host serializes its requests.
+// Blob conditional ETags are not interoperable on this project's storage.
+async function write(game, exists) {
+    await put(key(), JSON.stringify(game), { access: "private", addRandomSuffix: false, allowOverwrite: exists, contentType: "application/json", ttlDays: 30 });
 }
 export async function GET(request) {
     if (!enabled())
@@ -150,7 +139,7 @@ export async function POST(request) {
     }
     let current;
     try {
-        current = await readForWrite();
+        current = await read();
     }
     catch (error) {
         if (error instanceof BlobPreconditionFailedError) return json({ error: "Game state changed. Reload the host page before trying again." }, 409);
@@ -167,7 +156,7 @@ export async function POST(request) {
         return json({ error: e instanceof Error ? e.message : "Invalid action." }, 400);
     }
     try {
-        await write(next, current.etag);
+        await write(next, current.exists);
         return json(next);
     }
     catch (e) {
