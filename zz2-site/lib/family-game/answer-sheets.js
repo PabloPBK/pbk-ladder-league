@@ -132,7 +132,7 @@ export async function makeSongAnswerSheet() {
   draw("FAMILY GAME NIGHT",42,751,11,bold,palette.green);
   draw("Guess the Song",42,714,32,bold);
   draw("Write the song title. Each correct title earns 1 chip.",42,684,13);
-  draw("Each chip lets your team choose up to 3 Jeopardy questions.",42,665,12);
+  draw("Each chip lets your team choose 1 Jeopardy question.",42,665,12);
   draw("Team / Player:",42,630,13,bold);
   line(142,626,570);
   draw("SONG TITLE",77,598,10,bold,palette.muted);

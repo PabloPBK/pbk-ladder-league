@@ -23,7 +23,7 @@ async function load(){if(working||loading)return;loading=true;try{const next=awa
 async function send(action){if(working)return false;working=true;clearError();try{g=await request('/family-game/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...action,revision:g.revision})});paint();return true}catch(e){fail(e);return false}finally{working=false}}
 function board(cats,used,round,interactive,locked=false){let h='<div class="board">';for(const c of cats)h+='<div class="cat">'+esc(c)+'</div>';for(let id=0;id<25;id++){const val=(Math.floor(id/5)+1)*100*(round+1),done=used.includes(id);h+=interactive?'<button data-action="select:'+id+'" class="tile '+(done?'used':'')+'" '+((done||locked)?'disabled':'')+'>'+ (done?'—':fmt(val))+'</button>':'<div class="tile '+(done?'used':'')+'">'+(done?'—':fmt(val))+'</div>'}return h+'</div>'}
 function sorted(players){return [...players].sort((a,b)=>score(b)-score(a))}
-function score(p){return p.score??(p.rounds[0]+p.rounds[1]+(g.phase==='winner'?(p.finalCorrect?p.wager:-p.wager):0))}
+function score(p){return p.score??(p.rounds[0]+p.rounds[1]+(g.phase==='winner'&&p.finalCorrect?1000:0))}
 function chipLabel(p){const n=p.chips??0;return g.phase==='winner'?'':' <small class="chip-label">'+n+' '+(n===1?'chip':'chips')+'</small>'}
 function scoreList(players){let prior=null,rank=0;return '<div class="scoreList">'+sorted(players).map((p,i)=>{const s=score(p);if(prior!==s)rank=i+1;prior=s;return '<div class="scoreLine"><span>'+rank+'. '+esc(p.name)+chipLabel(p)+'</span><strong>'+fmt(s)+'</strong></div>'}).join('')+'</div>'}
 function compact(){
@@ -45,10 +45,10 @@ function tvPaint(){
     case 'review':h=g.card?question(g.card.question,'Answer '+(g.reviewIndex??g.revealed)+' / 25 · '+g.card.category+' · '+fmt(g.card.points)+' points',g.card.answer):question('Time to grade your sheets.','Answer review');break;
     case 'categoryStandings':h='<h2 class="tag">Category complete · '+esc(g.breakCategory)+'</h2><h2 style="text-align:center;margin:10px 0 18px">Updated standings</h2>'+scoreList(g.players)+'<div style="text-align:center;margin-top:18px"><p class="muted">'+(g.revealed===25?'Round totals in':'Next category in')+'</p>'+timed()+'</div>';break;
     case 'standings':h='<h2 class="tag">Cumulative standings</h2>'+scoreList(g.players);break;
-    case 'wager':h=question(g.final.category,'Final question · Write your wager');break;
-    case 'finalQuestion':h=question(g.final.question,'Final question · '+g.final.category,null,true);break;
+    case 'wager':h=question(g.final.category,'Final Jeopardy · 1,000 points');break;
+    case 'finalQuestion':h=question(g.final.question,'Final Jeopardy · 1,000 points · '+g.final.category,null,true);break;
     case 'finalAnswer':h=question(g.final.question,'Final answer',g.final.answer);break;
-    case 'winner':{let top=sorted(g.players);let winners=top.filter(p=>score(p)===score(top[0]));h='<div class="winnerSpark">✦ ✦ ✦</div><div class="winner">'+esc(winners.map(p=>p.name).join(' & '))+'</div><h2 style="text-align:center">Family Game Night '+(winners.length===1?'Champion':'Champions')+'</h2>'+scoreList(top);break}
+    case 'winner':{let top=sorted(g.players);let winners=top.filter(p=>score(p)===score(top[0]));h='<div class="winnerSpark">✦ ✦ ✦</div><div class="winner">'+esc(winners.map(p=>p.name).join(' & '))+'</div><h2 style="text-align:center">Family Game Night '+(winners.length===1?'Champion':'Champions')+'</h2><p style="text-align:center;margin:12px 0">White Elephant: choose turn numbers in finishing order.</p>'+scoreList(top);break}
   }
   $('content').innerHTML=h;
   const fullStandings=['categoryStandings','standings','winner'].includes(g.phase);
@@ -90,9 +90,9 @@ function hostPaint(){
     controls=button('Continue now','continueCategory','primary');
   }
   if(p==='standings'){h='<h2>Round totals</h2><p class="muted">Points from marked answers are already included. Adjust totals here only if a correction is needed. Overall standings update on the TV.</p>'+g.players.map(p=>'<div class="scoreRow"><span>'+esc(p.name)+' · cumulative '+fmt(score(p))+'</span><div class="row"><input type="number" min="0" max="'+(g.round===0?7500:15000)+'" id="s'+esc(p.id)+'" value="'+p.rounds[g.round]+'" aria-label="Round score"></div></div>').join('');controls=button('Save score adjustments','scores','primary')+button(g.round===0?'Start Double Points':'Start final round','advance')}
-  if(p==='wager'){h='<h2>Final category: '+esc(g.final.category)+'</h2><p class="muted">Collect written wagers and enter them below before revealing the question.</p>'+g.players.map(p=>'<div class="scoreRow"><span>'+esc(p.name)+' · max '+fmt(score(p))+'</span><div class="row"><input type="number" min="0" max="'+score(p)+'" id="w'+esc(p.id)+'" value="'+p.wager+'" aria-label="Wager"></div></div>').join('');controls=button('Save all wagers','wagers','primary')+button('Present final question','finalQuestion')}
-  if(p==='finalQuestion'){h=question(g.final.question,g.final.category,null,true);controls=button('Reveal final answer','finalAnswer','primary')+button('Restart timer','restartTimer')+button('Stop timer','stopTimer')}
-  if(p==='finalAnswer'){h=question(g.final.question,'Final answer',g.final.answer)+g.players.map(p=>'<div class="scoreRow"><span>'+esc(p.name)+' · wager '+fmt(p.wager)+'</span><div class="row">'+button('Correct','finalScore:'+p.id+':1',p.finalCorrect?'primary':'')+button('Incorrect','finalScore:'+p.id+':0',!p.finalCorrect?'danger':'')+'</div></div>').join('');controls=button('Celebrate winners','winner','primary')}
+  if(p==='wager'){h='<h2>Final category: '+esc(g.final.category)+'</h2><p class="muted">The final question is worth 1,000 points. Every team can earn the same points, regardless of its current score. No wagers.</p>';controls=button('Present final question','finalQuestion','primary')}
+  if(p==='finalQuestion'){h=question(g.final.question,'1,000 points · '+g.final.category,null,true);controls=button('Reveal final answer','finalAnswer','primary')+button('Restart timer','restartTimer')+button('Stop timer','stopTimer')}
+  if(p==='finalAnswer'){h=question(g.final.question,'Final answer',g.final.answer)+g.players.map(p=>'<div class="scoreRow"><span>'+esc(p.name)+' · '+(p.finalCorrect?'+1,000 points':'0 points')+'</span><div class="row">'+button('Correct +1,000','finalScore:'+p.id+':1',p.finalCorrect?'primary':'')+button('Incorrect +0','finalScore:'+p.id+':0',!p.finalCorrect?'danger':'')+'</div></div>').join('');controls=button('Celebrate winners','winner','primary')}
   if(p==='winner'){h='<h2>Final standings</h2>'+scoreList(g.players);controls=button('Reset game','reset','danger')}
   $('game').innerHTML=h+'<div class="row">'+controls+'</div>';
   $('standings').innerHTML=scoreList(g.players)||'<p>Add participants to begin.</p>';
@@ -100,7 +100,7 @@ function hostPaint(){
   printPaint();tick();
 }
 function chipsPaint(){
-  $('chips').innerHTML='<h2>Guess the Song · Chips</h2><p class="muted chip-help">1 correct song = 1 chip. Redeem a chip to choose up to 3 questions. Chips do not change points.</p><a class="btn" style="display:inline-block;margin-bottom:8px;font-size:.85rem" href="/family-game/song-answer-sheet.pdf">Song answer sheet PDF</a>'+(g.players.length?g.players.map(p=>'<div class="chip-row"><label for="chip'+esc(p.id)+'">'+esc(p.name)+'</label><input type="number" min="0" max="100" step="1" id="chip'+esc(p.id)+'" value="'+(p.chips??0)+'" aria-label="Chip balance for '+esc(p.name)+'"><div class="row">'+button('Award +1','chip:'+p.id+':1')+button('Redeem 1','chip:'+p.id+':-1')+'</div></div>').join('')+'<div style="margin-top:12px">'+button('Save chip balances','chips','primary')+'</div>':'<p class="muted">Save participants to award chips.</p>');
+  $('chips').innerHTML='<h2>Guess the Song · Chips</h2><p class="muted chip-help">1 correct song = 1 chip. Redeem 1 chip to choose 1 question. Chips do not change points.</p><a class="btn" style="display:inline-block;margin-bottom:8px;font-size:.85rem" href="/family-game/song-answer-sheet.pdf">Song answer sheet PDF</a>'+(g.players.length?g.players.map(p=>'<div class="chip-row"><label for="chip'+esc(p.id)+'">'+esc(p.name)+'</label><input type="number" min="0" max="100" step="1" id="chip'+esc(p.id)+'" value="'+(p.chips??0)+'" aria-label="Chip balance for '+esc(p.name)+'"><div class="row">'+button('Award +1','chip:'+p.id+':1')+button('Redeem 1','chip:'+p.id+':-1')+'</div></div>').join('')+'<div style="margin-top:12px">'+button('Save chip balances','chips','primary')+'</div>':'<p class="muted">Save participants to award chips.</p>');
 }
 function setupPaint(){
   const locked=g.played.some(p=>p.length)||g.phase!=='board';
@@ -199,14 +199,12 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button[dat
    return;
  }
  if(type==='scores')a={type,values:g.players.map(p=>Number($('s'+p.id).value))};
- if(type==='wagers')a={type,values:g.players.map(p=>Number($('w'+p.id).value))};
  if(type==='score')a={type,id,score:Number($('s'+id).value)};
- if(type==='wager')a={type,id,wager:Number($('w'+id).value)};
  if(type==='finalScore')a={type,id,correct:value==='1'};
  if(type==='reset'&&!confirm('Reset all scores, chips and played questions? Your question edits and participants will be retained.'))return;
  if(type==='resetTeams'){if(!confirm('Reset the game and remove all participants? Your questions and timers will be retained.'))return;a={type:'reset',clearTeams:true}}
  if(type==='advance'&&!confirm('Continue to the next round? Check that all scores have been saved.'))return;
- if(type==='finalQuestion'&&!confirm('Start Final? Make sure all wagers are saved.'))return;
+ if(type==='finalQuestion'&&!confirm('Start Final Jeopardy? A correct answer earns 1,000 points.'))return;
  if(type==='winner'&&!confirm('Show the winners? Check all final answers are graded.'))return;
  await send(a);
 });
