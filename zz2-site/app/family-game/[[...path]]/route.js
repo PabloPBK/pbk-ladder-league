@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 import { act, initialGame, resolveTimedState, tvView } from "../../../lib/family-game/game";
-import { makeAnswerSheets } from "../../../lib/family-game/answer-sheets";
+import { makeAnswerSheets, makeSongAnswerSheet } from "../../../lib/family-game/answer-sheets";
 import { renderLogin, renderScreen } from "../../../lib/family-game/screen";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -71,6 +71,15 @@ export async function GET(request) {
         return redirect("/family-game/host");
     if (path === "logout")
         return redirect("/family-game/host", ["host", "tv"].map(r => cookieName(r) + "=; Path=/family-game; HttpOnly; Secure; SameSite=Strict; Max-Age=0"));
+    if (path === "song-answer-sheet.pdf") {
+        if (!authorized(request, "host"))
+            return redirect("/family-game/host");
+        try {
+            return new Response(await makeSongAnswerSheet(), { headers: { ...headers, "Content-Type": "application/pdf", "Content-Disposition": 'attachment; filename="Guess the Song Answer Sheet.pdf"' } });
+        } catch {
+            return json({ error: "Could not create the song answer sheet." }, 422);
+        }
+    }
     if (path === "answer-sheets.pdf") {
         if (!authorized(request, "host"))
             return redirect("/family-game/host");

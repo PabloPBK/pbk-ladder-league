@@ -1,6 +1,6 @@
 export type Card = { question: string; answer: string };
 export type Category = { name: string; cards: Card[] };
-export type Player = { id: string; name: string; rounds: [number, number]; wager: number; finalCorrect: boolean; grades?: [Record<number, boolean>, Record<number, boolean>] };
+export type Player = { id: string; name: string; rounds: [number, number]; wager: number; chips?: number; finalCorrect: boolean; grades?: [Record<number, boolean>, Record<number, boolean>] };
 export type Game = {
   revision: number; mode: "teams" | "individuals"; players: Player[]; categories: [Category[], Category[]];
   final: { category: string; question: string; answer: string };
@@ -67,8 +67,12 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
       need(Array.isArray(a.names)&&a.names.length>=1&&a.names.length<=20,"Enter 1–20 names.");
       const names=(a.names as unknown[]).map(n=>line(n,50));
       need(new Set(names.map(n=>n.toLowerCase())).size===names.length,"Names must be unique.");
-      g.players=names.map((name,i)=>({id:String(i+1),name,rounds:[0,0],wager:0,finalCorrect:false}));
+      g.players=names.map((name,i)=>({id:String(i+1),name,rounds:[0,0],chips:g.players.find(p=>p.name.toLowerCase()===name.toLowerCase())?.chips??0,wager:0,finalCorrect:false}));
       g.mode=a.mode==="individuals"?"individuals":"teams";break;
+    }
+    case "chips":{
+      need(Array.isArray(a.values)&&a.values.length===g.players.length,"Enter chip balances for every participant.");
+      g.players.forEach((p,i)=>{p.chips=int((a.values as unknown[])[i],0,100)});break;
     }
     case "settings": g.duration=int(a.duration,5,180);g.finalDuration=int(a.finalDuration,5,300);break;
     case "edit":{
@@ -147,7 +151,7 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
     case "finalAnswer":need(g.phase==="finalQuestion","Present the final question first.");g.phase="finalAnswer";g.deadline=null;break;
     case "finalScore":{need(g.phase==="finalAnswer","Reveal the final answer first.");const p=g.players.find(p=>p.id===a.id);if(!p)throw Error("Unknown participant.");p.finalCorrect=a.correct===true;break;}
     case "winner":need(g.phase==="finalAnswer","Score the final answer first.");g.phase="winner";break;
-    case "reset":{const next=initialGame();return {...next,revision:g.revision+1,categories:g.categories,final:g.final,duration:g.duration,finalDuration:g.finalDuration,mode:g.mode,players:g.players.map(p=>({...p,rounds:[0,0],grades:[{},{}],wager:0,finalCorrect:false}))};}
+    case "reset":{const next=initialGame();return {...next,revision:g.revision+1,categories:g.categories,final:g.final,duration:g.duration,finalDuration:g.finalDuration,mode:g.mode,players:g.players.map(p=>({...p,rounds:[0,0],grades:[{},{}],chips:0,wager:0,finalCorrect:false}))};}
     default:throw Error("Unknown action.");
   }
   g.revision++;return g;
@@ -159,6 +163,6 @@ export function tvView(g:Game){
     categories:g.categories[g.round].map(c=>c.name),
     card:card?{question:card.question,answer:g.phase==="review"?card.answer:null,points:points(g.round,g.current!),category:g.categories[g.round][g.current!%5].name}:null,
     final:{category:g.final.category,question:["finalQuestion","finalAnswer","winner"].includes(g.phase)?g.final.question:null,answer:["finalAnswer","winner"].includes(g.phase)?g.final.answer:null},
-    players:g.players.map(p=>({name:p.name,score:total(p,g.phase==="winner")})).sort((a,b)=>b.score-a.score)
+    players:g.players.map(p=>({name:p.name,score:total(p,g.phase==="winner"),chips:p.chips??0})).sort((a,b)=>b.score-a.score)
   };
 }

@@ -41,7 +41,8 @@ test("question edit locking and TV projection",()=>{
  assert.equal(tvView(g).categories[0],"Custom");assert.equal(Object.hasOwn(tvView(g),"rounds"),false);
  g=act(g,{type:"select",id:0});assert.throws(()=>act(g,{type:"edit",round:0,category:0,name:"Bad",cards:cat.cards}));
  const html=renderScreen("tv","testnonce");const script=html.match(/<script nonce="testnonce">([\s\S]*?)<\/script>/)[1];assert.doesNotThrow(()=>new Function(script));
- assert(!html.includes(cat.cards[0].answer));
+ assert.equal(tvView(g).card.answer,null);
+ assert(!html.includes(cat.cards[0].question));
 });
 test("full-board saves are atomic, isolated and locked after play",()=>{
  const orig=initialGame();
@@ -255,8 +256,31 @@ test("TV shows compact ranked standings during play and hides them on full stand
  for(let id=1;id<25;id++){game=act(game,{type:"select",id});game=act(game,{type:"board"});}
  game=act(game,{type:"review"});
  for(let i=0;i<5;i++){game=act(game,{type:"reveal"});game=act(game,{type:"grade",id:"2",card:game.current,correct:true});}
- paint(tvView(game));assert.match(get("compact").innerHTML,/1,500/);assert(get("compact").innerHTML.indexOf('>B</span>')<get("compact").innerHTML.indexOf('>A</span>'));
+ game=act(game,{type:"chips",values:[4,7,1]});
+ paint(tvView(game));assert.match(get("compact").innerHTML,/7 chips/);assert.match(get("compact").innerHTML,/1,500/);assert(get("compact").innerHTML.indexOf('>B</span>')<get("compact").innerHTML.indexOf('>A</span>'));
  game=act(game,{type:"categoryStandings"});
  paint(tvView(game));assert.equal(get("compact").hidden,true);assert.equal(get("compact").innerHTML,"");assert.equal(get("tvLayout").className,"tv-layout");assert.match(get("content").innerHTML,/Updated standings/);
  paint(tvView(resolveTimedState(game,game.deadline)));assert.equal(get("compact").hidden,false);
+});
+
+test("digital chips are backward compatible, independent of points, and reset",()=>{
+ let g=act(initialGame(),{type:"setup",names:["Elves","Reindeer"]});
+ delete g.players[0].chips;
+ assert.equal(tvView(g).players[0].chips,0);
+ g=act(g,{type:"chips",values:[5,3]});
+ assert.deepEqual(tvView(g).players.map(p=>p.chips),[5,3]);
+ assert.throws(()=>act(g,{type:"chips",values:[-1,3]}));
+ assert.throws(()=>act(g,{type:"chips",values:[1.5,3]}));
+ assert.throws(()=>act(g,{type:"chips",values:[1]}));
+ g=act(g,{type:"chips",values:[4,3]});
+ assert.equal(total(g.players[0]),0);
+ g.phase="standings";
+ g=act(g,{type:"advance"});
+ assert.equal(g.round,1);
+ assert.deepEqual(tvView(g).players.map(p=>p.chips),[4,3]);
+ g=act(g,{type:"reset"});
+ assert.deepEqual(tvView(g).players.map(p=>p.chips),[0,0]);
+ const html=renderScreen("host","testnonce");
+ assert(html.includes('id="chips"'));
+ assert(html.includes('song-answer-sheet.pdf'));
 });

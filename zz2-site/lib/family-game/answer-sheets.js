@@ -118,3 +118,33 @@ export async function makeAnswerSheets(game, selection = "all") {
   }
   return pdf.save();
 }
+
+// One printable US Letter page; the host provides the music separately.
+export async function makeSongAnswerSheet() {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle("Guess the Song - Answer Sheet");
+  const page = pdf.addPage([612, 792]);
+  const regular = await pdf.embedFont(StandardFonts.Helvetica);
+  const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const draw = (value,x,y,size=12,font=regular,color=palette.ink) =>
+    page.drawText(value,{x,y,size,font,color});
+  const line = (x,y,end) => page.drawLine({start:{x,y},end:{x:end,y},color:palette.line,thickness:.7});
+  draw("FAMILY GAME NIGHT",42,751,11,bold,palette.green);
+  draw("Guess the Song",42,714,32,bold);
+  draw("Write the song title. Each correct title earns 1 chip.",42,684,13);
+  draw("Each chip lets your team choose up to 3 Jeopardy questions.",42,665,12);
+  draw("Team / Player:",42,630,13,bold);
+  line(142,626,570);
+  draw("SONG TITLE",77,598,10,bold,palette.muted);
+  for(let i=0;i<15;i++){
+    const y=568-i*30;
+    draw(String(i+1).padStart(2,"0")+".",42,y,12,bold);
+    line(77,y-4,570);
+  }
+  line(42,116,570);
+  draw("Correct answers:",42,91,12,bold);
+  line(147,88,253);
+  draw("Chips earned:",330,91,12,bold);
+  line(423,88,570);
+  return pdf.save();
+}
