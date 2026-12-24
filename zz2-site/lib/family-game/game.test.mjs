@@ -176,3 +176,22 @@ test("host answer review displays grading controls, selected marks, and navigati
  assert.match(rendered,/Previous answer/);
  assert.match(get("standings").innerHTML,/100/);
 });
+test("participant saves show progress, success, and server failures beside the input", async()=>{
+ const vm=await import("node:vm");
+ const html=renderScreen("host","testnonce");
+ const script=html.match(/<script nonce="testnonce">([\s\S]*?)<\/script>/)[1];
+ const els=new Map(),get=id=>{if(!els.has(id))els.set(id,{innerHTML:"",textContent:"",className:"",style:{},value:"",disabled:false});return els.get(id)};
+ const ctx=vm.createContext({document:{body:{dataset:{role:"host"}},getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:()=>new Promise(()=>{}),setInterval(){},structuredClone,initial:initialGame(),next:act(initialGame(),{type:"setup",names:["A","B"],mode:"teams"}),btn:{disabled:false}});
+ vm.runInContext(script,ctx);vm.runInContext("g=initial;hostPaint()",ctx);
+ assert.match(get("game").innerHTML,/Save your teams in Participants/);
+ assert.match(get("setup").innerHTML,/No participants saved yet/);
+ get("mode").value="teams";get("names").value="A\nB";
+ vm.runInContext("send=async()=>{ $('error').textContent='Could not save the game. Please retry.'; return false }",ctx);
+ await vm.runInContext("saveParticipants(btn)",ctx);
+ assert.equal(get("participantStatus").textContent,"Could not save the game. Please retry.");
+ assert.equal(get("names").value,"A\nB");
+ vm.runInContext("send=async()=>{g=next;hostPaint();return true}",ctx);
+ await vm.runInContext("saveParticipants(btn)",ctx);
+ assert.equal(get("participantStatus").textContent,"Saved 2 teams! Questions are unlocked.");
+ assert(!get("game").innerHTML.includes("Save your teams in Participants"));
+});

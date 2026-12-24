@@ -18,7 +18,7 @@ function clearError(){ $('error').style.display='none'; }
 async function request(url,options){const r=await fetch(url,{cache:'no-store',...options});if(r.status===401){location.reload();throw Error('Session expired.')}const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d}
 async function load(){if(working)return;try{const next=await request('/family-game/state?view='+(isTV?'tv':'host'));if(!g||next.revision!==g.revision){g=next;paint()}clearError();$('connection').textContent='Connected'}catch(e){fail(e);$('connection').textContent='Reconnecting…'}}
 async function send(action){if(working)return false;working=true;clearError();try{g=await request('/family-game/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...action,revision:g.revision})});paint();return true}catch(e){fail(e);return false}finally{working=false}}
-function board(cats,used,round,interactive){let h='<div class="board">';for(const c of cats)h+='<div class="cat">'+esc(c)+'</div>';for(let id=0;id<25;id++){const val=(Math.floor(id/5)+1)*100*(round+1),done=used.includes(id);h+=interactive?'<button data-action="select:'+id+'" class="tile '+(done?'used':'')+'" '+(done?'disabled':'')+'>'+ (done?'—':fmt(val))+'</button>':'<div class="tile '+(done?'used':'')+'">'+(done?'—':fmt(val))+'</div>'}return h+'</div>'}
+function board(cats,used,round,interactive,locked=false){let h='<div class="board">';for(const c of cats)h+='<div class="cat">'+esc(c)+'</div>';for(let id=0;id<25;id++){const val=(Math.floor(id/5)+1)*100*(round+1),done=used.includes(id);h+=interactive?'<button data-action="select:'+id+'" class="tile '+(done?'used':'')+'" '+((done||locked)?'disabled':'')+'>'+ (done?'—':fmt(val))+'</button>':'<div class="tile '+(done?'used':'')+'">'+(done?'—':fmt(val))+'</div>'}return h+'</div>'}
 function sorted(players){return [...players].sort((a,b)=>score(b)-score(a))}
 function score(p){return p.score??(p.rounds[0]+p.rounds[1]+(g.phase==='winner'?(p.finalCorrect?p.wager:-p.wager):0))}
 function scoreList(players){let prior=null,rank=0;return '<div class="scoreList">'+sorted(players).map((p,i)=>{const s=score(p);if(prior!==s)rank=i+1;prior=s;return '<div class="scoreLine"><span>'+rank+'. '+esc(p.name)+'</span><strong>'+fmt(s)+'</strong></div>'}).join('')+'</div>'}
@@ -53,7 +53,7 @@ function hostPaint(){
   $('roundLabel').textContent=roundName(g.round);
   const p=g.phase,played=g.played[g.round],cat=g.categories[g.round],id=g.current,c=id===null?null:cat[id%5].cards[Math.floor(id/5)];
   let h='',controls='';
-  if(p==='board'){h='<div class="row spread"><h2>Game board</h2><small>'+played.length+'/25 played</small></div>'+board(cat.map(c=>c.name),played,g.round,true);controls=button('Begin answer review','review','primary',played.length!==25)}
+  if(p==='board'){h='<div class="row spread"><h2>Game board</h2><small>'+played.length+'/25 played</small></div>'+(!g.players.length?'<p class="muted">Save your teams in Participants to unlock the questions.</p>':'')+board(cat.map(c=>c.name),played,g.round,true,!g.players.length);controls=button('Begin answer review','review','primary',played.length!==25)}
   if(p==='question'){h=question(c.question,cat[id%5].name+' · '+fmt((Math.floor(id/5)+1)*100*(g.round+1))+' points',null,true);controls=button('Back to board','board','primary')+button('Restart timer','restartTimer')+button('Stop timer','stopTimer')}
   if(p==='review'){
     if(c){
@@ -80,8 +80,27 @@ function hostPaint(){
 }
 function setupPaint(){
   const locked=g.played.some(p=>p.length)||g.phase!=='board';
-  $('setup').innerHTML='<h2>Participants</h2><label for="mode">Play as</label><select id="mode" '+(locked?'disabled':'')+'><option value="teams" '+(g.mode==='teams'?'selected':'')+'>Teams</option><option value="individuals" '+(g.mode==='individuals'?'selected':'')+'>Individuals</option></select><label for="names" style="margin-top:12px">One name per line</label><textarea id="names" '+(locked?'disabled':'')+'>'+esc(g.players.map(p=>p.name).join('\n'))+'</textarea><div class="row" style="margin-top:10px">'+button('Save participants','setup','primary',locked)+'</div>';
+  $('setup').innerHTML='<h2>Participants</h2><label for="mode">Play as</label><select id="mode" '+(locked?'disabled':'')+'><option value="teams" '+(g.mode==='teams'?'selected':'')+'>Teams</option><option value="individuals" '+(g.mode==='individuals'?'selected':'')+'>Individuals</option></select><label for="names" style="margin-top:12px">One name per line</label><textarea id="names" '+(locked?'disabled':'')+'>'+esc(g.players.map(p=>p.name).join('\n'))+'</textarea><div class="row" style="margin-top:10px">'+button('Save participants','setup','primary',locked)+'</div><p id="participantStatus" class="editor-status '+(g.players.length?'saved':'dirty')+'" role="status" aria-live="polite" style="margin-top:10px">'+(g.players.length?g.players.length+' saved '+(g.mode==='teams'?'teams':'players')+'.':'No participants saved yet.')+'</p>';
   $('settings').innerHTML='<h2>Timers (seconds)</h2><div class="gap"><div><label for="duration">Regular question</label><input id="duration" type="number" min="5" max="180" value="'+g.duration+'"></div><div><label for="finalDuration">Final question</label><input id="finalDuration" type="number" min="5" max="300" value="'+g.finalDuration+'"></div>'+button('Save timers','settings')+'</div>';
+}
+function participantStatus(message,kind){
+ const status=$('participantStatus');if(status){status.textContent=message;status.className='editor-status '+kind}
+}
+async function saveParticipants(b){
+ if(working){participantStatus('Another update is in progress. Please wait.','dirty');return}
+ const mode=$('mode').value,names=$('names').value.split(/\n/).map(s=>s.trim()).filter(Boolean);
+ if(!names.length||names.length>20||names.some(n=>n.length>50)){participantStatus('Enter 1–20 names, one per line (50 characters max).','failed');return}
+ if(new Set(names.map(n=>n.toLowerCase())).size!==names.length){participantStatus('Team or player names must be unique.','failed');return}
+ participantStatus('Saving '+names.length+' '+(mode==='teams'?'teams':'players')+'…','dirty');
+ b.disabled=true;$('names').disabled=true;$('mode').disabled=true;
+ try{
+   const saved=await send({type:'setup',mode,names});
+   if(saved){participantStatus('Saved '+g.players.length+' '+(g.mode==='teams'?'teams':'players')+'! Questions are unlocked.','saved')}
+   else{participantStatus($('error').textContent||'Save failed. Please try again.','failed')}
+ }finally{
+   b.disabled=false;
+   if(g.phase==='board'&&!g.played.some(x=>x.length)){$('names').disabled=false;$('mode').disabled=false}
+ }
 }
 function editorLocked(){return editRound===2?['wager','finalQuestion','finalAnswer','winner'].includes(g.phase):g.played[editRound].length>0}
 function captureDraft(){
@@ -134,11 +153,10 @@ function printPaint(){
 }
 function paint(){if(isTV)tvPaint();else hostPaint()}
 function tick(){const el=$('timer');if(!el)return;if(!g.deadline){el.textContent='Timer stopped';return}const seconds=Math.max(0,Math.ceil((g.deadline-Date.now())/1000));el.textContent=seconds===0?'Time’s up!':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
-document.addEventListener('input',e=>{if(editorOpen&&e.target.closest('#editor')&&!editorLocked()){captureDraft();markEditor(dirty(editRound)?'Unsaved changes':'No unsaved changes.','dirty')}});
+document.addEventListener('input',e=>{if(e.target.id==='names'||e.target.id==='mode')participantStatus('Unsaved changes — click Save participants.','dirty');if(editorOpen&&e.target.closest('#editor')&&!editorLocked()){captureDraft();markEditor(dirty(editRound)?'Unsaved changes':'No unsaved changes.','dirty')}});
 window.addEventListener('beforeunload',e=>{if(editorOpen&&[0,1,2].some(dirty)){e.preventDefault();e.returnValue=''}});
-document.addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled||!g)return;const [type,id,value]=b.dataset.action.split(':');if(type==='downloadPdf'){await downloadPdf('all');return}if(type==='downloadRound'){await downloadPdf(id);return}if(type==='print'){printPaint();window.print();return}if(working)return;if(type==='openEditor'){openEditor();return}if(type==='closeEditor'){closeEditor();return}if(type==='openRound'){captureDraft();editRound=Number(id);editorPaint();window.scrollTo(0,0);return}if(type==='saveBoard'){await saveBoard();return}if(type==='fullscreen'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.();return}
+document.addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled||!g)return;const [type,id,value]=b.dataset.action.split(':');if(type==='downloadPdf'){await downloadPdf('all');return}if(type==='downloadRound'){await downloadPdf(id);return}if(type==='print'){printPaint();window.print();return}if(type==='setup'){await saveParticipants(b);return}if(working)return;if(type==='openEditor'){openEditor();return}if(type==='closeEditor'){closeEditor();return}if(type==='openRound'){captureDraft();editRound=Number(id);editorPaint();window.scrollTo(0,0);return}if(type==='saveBoard'){await saveBoard();return}if(type==='fullscreen'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.();return}
  let a={type};
- if(type==='setup')a={type,mode:$('mode').value,names:$('names').value.split(/\n/).map(s=>s.trim()).filter(Boolean)};
  if(type==='settings')a={type,duration:Number($('duration').value),finalDuration:Number($('finalDuration').value)};
  if(type==='select')a={type,id:Number(id)};
  if(type==='reviewCard')a={type,index:Number(id)};

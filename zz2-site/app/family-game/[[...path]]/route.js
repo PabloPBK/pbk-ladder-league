@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } from "@vercel/blob";
 import { act, initialGame, tvView } from "../../../lib/family-game/game";
 import { makeAnswerSheets } from "../../../lib/family-game/answer-sheets";
 import { renderLogin, renderScreen } from "../../../lib/family-game/screen";
@@ -56,6 +56,20 @@ async function read() {
     if (result.statusCode !== 200)
         throw Error("Read unsuccessful");
     return { game: await new Response(result.stream).json(), etag: result.blob.etag };
+}
+// Use the Blob API's metadata ETag for conditional writes, not the HTTP
+// representation from a private-file download (which may be quoted or transformed).
+async function readForWrite() {
+    let metadata;
+    try { metadata = await head(key()); }
+    catch (error) { if (!(error instanceof BlobNotFoundError)) throw error; }
+    const current = await read();
+    if (!metadata) {
+        if (current.etag !== undefined) throw new BlobPreconditionFailedError();
+        return current;
+    }
+    if (current.etag === undefined || !metadata.etag) throw new BlobPreconditionFailedError();
+    return { game: current.game, etag: metadata.etag };
 }
 async function write(game, etag) {
     await put(key(), JSON.stringify(game), { access: "private", addRandomSuffix: false, allowOverwrite: !!etag, ifMatch: etag, contentType: "application/json", ttlDays: 30 });
@@ -136,9 +150,11 @@ export async function POST(request) {
     }
     let current;
     try {
-        current = await read();
+        current = await readForWrite();
     }
-    catch {
+    catch (error) {
+        if (error instanceof BlobPreconditionFailedError) return json({ error: "Game state changed. Reload the host page before trying again." }, 409);
+        console.warn("Family game read failed:", error instanceof Error ? error.constructor.name : "UnknownError");
         return json({ error: "Game storage is unavailable. Please retry." }, 503);
     }
     if (a.revision !== current.game.revision)
@@ -155,6 +171,7 @@ export async function POST(request) {
         return json(next);
     }
     catch (e) {
+        console.warn("Family game save failed:", e instanceof Error ? e.constructor.name : "UnknownError");
         return json({ error: e instanceof BlobPreconditionFailedError ? "Game state changed. Reload the host page." : "Could not save the game. Please retry." }, e instanceof BlobPreconditionFailedError ? 409 : 503);
     }
 }
