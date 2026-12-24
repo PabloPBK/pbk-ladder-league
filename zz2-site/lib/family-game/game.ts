@@ -4,8 +4,8 @@ export type Player = { id: string; name: string; rounds: [number, number]; wager
 export type Game = {
   revision: number; mode: "teams" | "individuals"; players: Player[]; categories: [Category[], Category[]];
   final: { category: string; question: string; answer: string };
-  round: 0 | 1; phase: "board" | "question" | "review" | "standings" | "wager" | "finalQuestion" | "finalAnswer" | "winner";
-  played: [number[], number[]]; current: number | null; revealed: number; duration: number; finalDuration: number; deadline: number | null;
+  round: 0 | 1; phase: "board" | "question" | "review" | "categoryStandings" | "standings" | "wager" | "finalQuestion" | "finalAnswer" | "winner";
+  played: [number[], number[]]; reviewOrder?: number[]; current: number | null; revealed: number; duration: number; finalDuration: number; deadline: number | null;
 };
 const category = (name: string, pairs: [string,string][]): Category => ({name, cards: pairs.map(([question,answer])=>({question,answer}))});
 export function initialGame(): Game {
@@ -37,6 +37,28 @@ export const total = (p:Player,finished:boolean) => subtotal(p)+(finished?(p.fin
 const int = (n:unknown,min:number,max:number) => {if(typeof n!=="number"||!Number.isInteger(n)||n<min||n>max) throw Error("Enter a valid number.");return n};
 const line = (s:unknown,max=500) => {if(typeof s!=="string"||!s.trim()||s.trim().length>max)throw Error("Enter valid text.");return s.trim()};
 const need = (v:unknown,msg:string) => {if(!v)throw Error(msg)};
+// New rounds review one whole category at a time, in board order.
+export const reviewOrder = (g:Game) => g.reviewOrder ?? g.played[g.round];
+export const CATEGORY_STANDINGS_MS = 20_000;
+function continueCategory(g:Game){
+  const order=reviewOrder(g);
+  g.deadline=null;
+  if(g.revealed===order.length){g.phase="standings";g.current=null;}
+  else{g.phase="review";g.current=order[g.revealed++];}
+}
+// A timed break expires on the server's clock, even if the TV or host is
+// backgrounded. The next POST will persist this derived revision.
+export function resolveTimedState(old:Game,now=Date.now()):Game{
+  if(old.phase!=="categoryStandings"||old.deadline===null||now<old.deadline)return old;
+  const g=structuredClone(old);
+  continueCategory(g);g.revision++;
+  return g;
+}
+export function categoryComplete(g:Game){
+  const order=reviewOrder(g);
+  return g.phase==="review"&&g.current!==null&&g.current===order[g.revealed-1]&&
+    order.slice(0,g.revealed).filter(id=>id%5===g.current!%5).length===5;
+}
 export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
   const g=structuredClone(old); const played=g.played[g.round];
   switch(a.type){
@@ -74,15 +96,15 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
     case "board":need(g.phase==="question","No question is open.");g.phase="board";g.current=null;g.deadline=null;break;
     case "restartTimer":need(g.phase==="question"||g.phase==="finalQuestion","No timed question is open.");g.deadline=now+(g.phase==="finalQuestion"?g.finalDuration:g.duration)*1000;break;
     case "stopTimer":need(g.phase==="question"||g.phase==="finalQuestion","No timed question is open.");g.deadline=null;break;
-    case "review":need(g.phase==="board"&&played.length===25,"Finish all 25 questions first.");g.phase="review";g.revealed=0;g.current=null;break;
-    case "reveal":need(g.phase==="review"&&g.revealed<played.length,"No remaining answers.");g.current=played[g.revealed++];break;
+    case "review":need(g.phase==="board"&&played.length===25,"Finish all 25 questions first.");g.phase="review";g.revealed=0;g.current=null;g.reviewOrder=Array.from({length:25},(_,i)=>(i%5)*5+Math.floor(i/5));break;
+    case "reveal":need(g.phase==="review"&&g.revealed<played.length,"No remaining answers.");g.current=reviewOrder(g)[g.revealed++];break;
     case "reviewCard":{
       need(g.phase==="review","Answer review is not open.");
       const index=int(a.index,0,g.revealed-1);
-      g.current=played[index];break;
+      g.current=reviewOrder(g)[index];break;
     }
     case "grade":{
-      need(g.phase==="review"&&g.current!==null&&played.slice(0,g.revealed).includes(g.current),"Reveal an answer before grading.");
+      need(g.phase==="review"&&g.current!==null&&reviewOrder(g).slice(0,g.revealed).includes(g.current),"Reveal an answer before grading.");
       const card=int(a.card,0,24);
       need(card===g.current,"The displayed answer has changed.");
       need(typeof a.correct==="boolean","Choose correct or no points.");
@@ -94,6 +116,14 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
       p.rounds[g.round]+=((correct?1:0)-(wasCorrect?1:0))*points(g.round,card);
       grades[card]=correct;break;
     }
+    case "categoryStandings":{
+      need(categoryComplete(g),"Finish reviewing all five answers in the category first.");
+      g.phase="categoryStandings";g.deadline=now+CATEGORY_STANDINGS_MS;break;
+    }
+    case "continueCategory":{
+      need(g.phase==="categoryStandings","No category standings break is active.");
+      continueCategory(g);break;
+    }
     case "standings":need(g.phase==="review"&&g.revealed===25,"Reveal every answer before scoring.");g.phase="standings";g.current=null;break;
     case "scores":{
       need(g.phase==="standings"&&Array.isArray(a.values)&&(a.values as unknown[]).length===g.players.length,"Enter all scores.");
@@ -104,7 +134,7 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
       const p=g.players.find(p=>p.id===a.id);if(!p)throw Error("Unknown participant.");
       p.rounds[g.round]=int(a.score,0,g.round===0?7500:15000);break;
     }
-    case "advance":need(g.phase==="standings","Complete the standings first.");if(g.round===0){g.round=1;g.phase="board";g.current=null;g.revealed=0;}else{g.phase="wager";}break;
+    case "advance":need(g.phase==="standings","Complete the standings first.");if(g.round===0){g.round=1;g.phase="board";g.current=null;g.revealed=0;delete g.reviewOrder;}else{g.phase="wager";}break;
     case "wagers":{
       need(g.phase==="wager"&&Array.isArray(a.values)&&(a.values as unknown[]).length===g.players.length,"Enter all wagers.");
       g.players.forEach((p,i)=>{p.wager=int((a.values as unknown[])[i],0,subtotal(p))});break;
@@ -123,9 +153,9 @@ export function act(old:Game, a:Record<string,unknown>, now=Date.now()):Game{
   g.revision++;return g;
 }
 export function tvView(g:Game){
-  const card=g.current===null?null:getCard(g,g.current);
+  const card=g.current===null||g.phase==="categoryStandings"?null:getCard(g,g.current);
   return {
-    revision:g.revision, mode:g.mode, round:g.round, phase:g.phase, played:g.played[g.round], current:g.current, revealed:g.revealed, reviewIndex:g.phase==="review"&&g.current!==null?g.played[g.round].indexOf(g.current)+1:null, deadline:g.deadline,
+    revision:g.revision, mode:g.mode, round:g.round, phase:g.phase, played:g.played[g.round], current:g.current, revealed:g.revealed, reviewIndex:g.phase==="review"&&g.current!==null?reviewOrder(g).indexOf(g.current)+1:null, deadline:g.deadline, breakCategory:g.phase==="categoryStandings"&&g.current!==null?g.categories[g.round][g.current%5].name:null,
     categories:g.categories[g.round].map(c=>c.name),
     card:card?{question:card.question,answer:g.phase==="review"?card.answer:null,points:points(g.round,g.current!),category:g.categories[g.round][g.current!%5].name}:null,
     final:{category:g.final.category,question:["finalQuestion","finalAnswer","winner"].includes(g.phase)?g.final.question:null,answer:["finalAnswer","winner"].includes(g.phase)?g.final.answer:null},

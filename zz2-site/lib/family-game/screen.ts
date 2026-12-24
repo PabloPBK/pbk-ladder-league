@@ -9,14 +9,14 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=v=>Number(v).toLocaleString('en-US');
 const isTV=document.body.dataset.role==='tv';
-let g=null,working=false,editRound=0,editorOpen=false,boardDrafts=null,finalDraft=null;
+let g=null,working=false,loading=false,editRound=0,editorOpen=false,boardDrafts=null,finalDraft=null;
 
 const roundName=r=>r===0?'Round 1 • Classic':'Round 2 • Double Points';
 function button(label,action,cls='',disabled=false){return '<button data-action="'+esc(action)+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+esc(label)+'</button>'}
 function fail(e){const x=$('error');x.textContent=e.message||e;x.style.display='block'}
 function clearError(){ $('error').style.display='none'; }
 async function request(url,options){const r=await fetch(url,{cache:'no-store',...options});if(r.status===401){location.reload();throw Error('Session expired.')}const d=await r.json();if(!r.ok)throw Error(d.error||'Request failed');return d}
-async function load(){if(working)return;try{const next=await request('/family-game/state?view='+(isTV?'tv':'host'));if(!g||next.revision!==g.revision){g=next;paint()}clearError();$('connection').textContent='Connected'}catch(e){fail(e);$('connection').textContent='Reconnecting…'}}
+async function load(){if(working||loading)return;loading=true;try{const next=await request('/family-game/state?view='+(isTV?'tv':'host'));if(working)return;if(!g||next.revision>g.revision){g=next;paint()}clearError();$('connection').textContent='Connected'}catch(e){fail(e);$('connection').textContent='Reconnecting…'}finally{loading=false}}
 async function send(action){if(working)return false;working=true;clearError();try{g=await request('/family-game/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...action,revision:g.revision})});paint();return true}catch(e){fail(e);return false}finally{working=false}}
 function board(cats,used,round,interactive,locked=false){let h='<div class="board">';for(const c of cats)h+='<div class="cat">'+esc(c)+'</div>';for(let id=0;id<25;id++){const val=(Math.floor(id/5)+1)*100*(round+1),done=used.includes(id);h+=interactive?'<button data-action="select:'+id+'" class="tile '+(done?'used':'')+'" '+((done||locked)?'disabled':'')+'>'+ (done?'—':fmt(val))+'</button>':'<div class="tile '+(done?'used':'')+'">'+(done?'—':fmt(val))+'</div>'}return h+'</div>'}
 function sorted(players){return [...players].sort((a,b)=>score(b)-score(a))}
@@ -32,6 +32,7 @@ function tvPaint(){
     case 'board':h=board(g.categories,g.played,g.round,false);break;
     case 'question':h=question(g.card.question,g.card.category+' · '+fmt(g.card.points)+' POINTS',null,true);h+='<p class="muted" style="text-align:center">Write your answer on your sheet</p>';break;
     case 'review':h=g.card?question(g.card.question,'Answer '+(g.reviewIndex??g.revealed)+' / 25 · '+g.card.category+' · '+fmt(g.card.points)+' points',g.card.answer):question('Time to grade your sheets.','Answer review');break;
+    case 'categoryStandings':h='<h2 class="tag">Category complete · '+esc(g.breakCategory)+'</h2><h2 style="text-align:center;margin:10px 0 18px">Updated standings</h2>'+scoreList(g.players)+'<div style="text-align:center;margin-top:18px"><p class="muted">'+(g.revealed===25?'Round totals in':'Next category in')+'</p>'+timed()+'</div>';break;
     case 'standings':h='<h2 class="tag">Cumulative standings</h2>'+scoreList(g.players);break;
     case 'wager':h=question(g.final.category,'Final question · Write your wager');break;
     case 'finalQuestion':h=question(g.final.question,'Final question · '+g.final.category,null,true);break;
@@ -39,7 +40,7 @@ function tvPaint(){
     case 'winner':{let top=sorted(g.players);let winners=top.filter(p=>score(p)===score(top[0]));h='<div class="winnerSpark">✦ ✦ ✦</div><div class="winner">'+esc(winners.map(p=>p.name).join(' & '))+'</div><h2 style="text-align:center">Family Game Night '+(winners.length===1?'Champion':'Champions')+'</h2>'+scoreList(top);break}
   }
   $('content').innerHTML=h;
-  $('compact').innerHTML=['standings','winner'].includes(g.phase)?'':compact();
+  $('compact').innerHTML=['categoryStandings','standings','winner'].includes(g.phase)?'':compact();
   tick();
 }
 function gradePanel(id,points){
@@ -57,16 +58,22 @@ function hostPaint(){
   if(p==='question'){h=question(c.question,cat[id%5].name+' · '+fmt((Math.floor(id/5)+1)*100*(g.round+1))+' points',null,true);controls=button('Back to board','board','primary')+button('Restart timer','restartTimer')+button('Stop timer','stopTimer')}
   if(p==='review'){
     if(c){
-      const index=played.indexOf(id),val=(Math.floor(id/5)+1)*100*(g.round+1);
+      const order=g.reviewOrder??played,index=order.indexOf(id),val=(Math.floor(id/5)+1)*100*(g.round+1);
       h=question(c.question,'Answer '+(index+1)+' of 25 · '+cat[id%5].name+' · '+fmt(val)+' points',c.answer)+gradePanel(id,val);
       controls=button('Previous answer','reviewCard:'+(index-1),'',index===0);
       if(index+1<g.revealed)controls+=button('Next answer','reviewCard:'+(index+1),'primary');
+      else if(order.slice(0,g.revealed).filter(card=>card%5===id%5).length===5)controls+=button('Finish category · Show standings','categoryStandings','primary');
       else if(g.revealed<25)controls+=button('Reveal next answer','reveal','primary');
       else controls+=button('Review round totals','standings','primary');
     }else{
-      h=question('Swap answer sheets with another team','All questions are complete');
+      h=question('Swap answer sheets with another team','Review five answers per category');
       controls=button('Reveal first answer','reveal','primary');
     }
+  }
+  if(p==='categoryStandings'){
+    const next=(g.reviewOrder??played)[g.revealed];
+    h='<h2>Category complete: '+esc(cat[id%5].name)+'</h2><p class="muted">Updated cumulative standings are on the TV for 20 seconds.</p>'+scoreList(g.players)+'<div class="clue" style="min-height:120px;padding:12px"><p class="muted">'+(next===undefined?'Round totals in':'Next: '+esc(cat[next%5].name))+'</p>'+timed()+'</div>';
+    controls=button('Continue now','continueCategory','primary');
   }
   if(p==='standings'){h='<h2>Round totals</h2><p class="muted">Points from marked answers are already included. Adjust totals here only if a correction is needed. Overall standings update on the TV.</p>'+g.players.map(p=>'<div class="scoreRow"><span>'+esc(p.name)+' · cumulative '+fmt(score(p))+'</span><div class="row"><input type="number" min="0" max="'+(g.round===0?7500:15000)+'" id="s'+esc(p.id)+'" value="'+p.rounds[g.round]+'" aria-label="Round score"></div></div>').join('');controls=button('Save score adjustments','scores','primary')+button(g.round===0?'Start Double Points':'Start final round','advance')}
   if(p==='wager'){h='<h2>Final category: '+esc(g.final.category)+'</h2><p class="muted">Collect written wagers and enter them below before revealing the question.</p>'+g.players.map(p=>'<div class="scoreRow"><span>'+esc(p.name)+' · max '+fmt(score(p))+'</span><div class="row"><input type="number" min="0" max="'+score(p)+'" id="w'+esc(p.id)+'" value="'+p.wager+'" aria-label="Wager"></div></div>').join('');controls=button('Save all wagers','wagers','primary')+button('Present final question','finalQuestion')}
@@ -152,7 +159,7 @@ function printPaint(){
  $('print').innerHTML=[0,1].map(r=>'<section class="sheet"><h1>Family Game Night — '+esc(roundName(r))+'</h1><p>Name / Team: _________________________________________</p><p class="note">Write each answer in the matching category and point-value cell. Leave blanks if unsure. Grade after the host reveals the answers.</p><table><thead><tr><th>Points</th>'+g.categories[r].map(c=>'<th>'+esc(c.name)+'</th>').join('')+'</tr></thead><tbody>'+[1,2,3,4,5].map(n=>'<tr><th>'+fmt(n*100*(r+1))+'</th>'+'<td>________________</td>'.repeat(5)+'</tr>').join('')+'<tr><th>Subtotal</th>'+'<td></td>'.repeat(5)+'</tr></tbody></table><p>Round total: ____________________</p>'+(r===1?'<h2>Final question</h2><p>Wager: _____________________</p><div class="line"></div><div class="line"></div><p>Final score: _____________________</p>':'')+'</section>').join('');
 }
 function paint(){if(isTV)tvPaint();else hostPaint()}
-function tick(){const el=$('timer');if(!el)return;if(!g.deadline){el.textContent='Timer stopped';return}const seconds=Math.max(0,Math.ceil((g.deadline-Date.now())/1000));el.textContent=seconds===0?'Time’s up!':Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
+function tick(){const el=$('timer');if(!el)return;if(!g.deadline){el.textContent='Timer stopped';return}const seconds=Math.max(0,Math.ceil((g.deadline-Date.now())/1000));el.textContent=seconds===0?(g.phase==='categoryStandings'?'Continuing…':'Time’s up!'):Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')}
 document.addEventListener('input',e=>{if(e.target.id==='names'||e.target.id==='mode')participantStatus('Unsaved changes — click Save participants.','dirty');if(editorOpen&&e.target.closest('#editor')&&!editorLocked()){captureDraft();markEditor(dirty(editRound)?'Unsaved changes':'No unsaved changes.','dirty')}});
 window.addEventListener('beforeunload',e=>{if(editorOpen&&[0,1,2].some(dirty)){e.preventDefault();e.returnValue=''}});
 document.addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled||!g)return;const [type,id,value]=b.dataset.action.split(':');if(type==='downloadPdf'){await downloadPdf('all');return}if(type==='downloadRound'){await downloadPdf(id);return}if(type==='print'){printPaint();window.print();return}if(type==='setup'){await saveParticipants(b);return}if(working)return;if(type==='openEditor'){openEditor();return}if(type==='closeEditor'){closeEditor();return}if(type==='openRound'){captureDraft();editRound=Number(id);editorPaint();window.scrollTo(0,0);return}if(type==='saveBoard'){await saveBoard();return}if(type==='fullscreen'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen?.();return}
@@ -179,7 +186,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button[dat
  if(type==='winner'&&!confirm('Show the winners? Check all final answers are graded.'))return;
  await send(a);
 });
-load();setInterval(tick,200);if(isTV)setInterval(load,2500);
+load();setInterval(tick,200);setInterval(()=>{if(isTV||g?.phase==='categoryStandings')load()},1500);
 `;
 export function renderScreen(role:"host"|"tv",nonce:string){
  const inner=role==="tv"

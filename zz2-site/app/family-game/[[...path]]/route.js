@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
-import { act, initialGame, tvView } from "../../../lib/family-game/game";
+import { act, initialGame, resolveTimedState, tvView } from "../../../lib/family-game/game";
 import { makeAnswerSheets } from "../../../lib/family-game/answer-sheets";
 import { renderLogin, renderScreen } from "../../../lib/family-game/screen";
 export const dynamic = "force-dynamic";
@@ -94,7 +94,8 @@ export async function GET(request) {
             return json({ error: "Authentication required." }, 401);
         try {
             const { game } = await read();
-            return json(host ? game : tvView(game));
+            const effective = resolveTimedState(game);
+            return json(host ? effective : tvView(effective));
         }
         catch {
             return json({ error: "Game storage is unavailable. Please retry." }, 503);
@@ -140,6 +141,7 @@ export async function POST(request) {
     let current;
     try {
         current = await read();
+        current.game = resolveTimedState(current.game);
     }
     catch (error) {
         if (error instanceof BlobPreconditionFailedError) return json({ error: "Game state changed. Reload the host page before trying again." }, 409);

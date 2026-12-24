@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { act, initialGame, tvView, points, total } from "./game.ts";
+import { act, initialGame, tvView, points, total, resolveTimedState, categoryComplete } from "./game.ts";
 import { renderScreen } from "./screen.ts";
 test("complete written-answer game",()=>{
  let g=initialGame();
@@ -21,7 +21,7 @@ test("complete written-answer game",()=>{
      if(id<24)assert.throws(()=>act(g,{type:"review"}));
    }
    g=act(g,{type:"review"});
-   for(let id=0;id<25;id++){g=act(g,{type:"reveal"});assert.equal(tvView(g).card?.answer,g.categories[r][id%5].cards[Math.floor(id/5)].answer);}
+   for(const id of g.reviewOrder){g=act(g,{type:"reveal"});assert.equal(tvView(g).card?.answer,g.categories[r][id%5].cards[Math.floor(id/5)].answer);}
    g=act(g,{type:"standings"});g=act(g,{type:"scores",values:[1000,2000]});
    g=act(g,{type:"advance"});
  }
@@ -114,34 +114,35 @@ test("peer grading awards points exactly once and supports corrections across bo
  assert.equal(g.players[0].grades,undefined); // Legacy persisted states work without migration.
  assert.throws(()=>act(g,{type:"grade",id:"1",card:0,correct:true}),/Reveal/);
  for(const round of [0,1]){
-   const order=[24,...Array.from({length:24},(_,i)=>i)];
-   for(const id of order){g=act(g,{type:"select",id});g=act(g,{type:"board"});}
+   const playedOrder=[24,...Array.from({length:24},(_,i)=>i)];
+   for(const id of playedOrder){g=act(g,{type:"select",id});g=act(g,{type:"board"});}
    g=act(g,{type:"review"});
+   const order=g.reviewOrder;
    assert.throws(()=>act(g,{type:"grade",id:"1",card:24,correct:true}),/Reveal/);
    g=act(g,{type:"reveal"});
    const mark=(state,id,card,correct)=>act(state,{type:"grade",id,card,correct});
-   assert.throws(()=>mark(g,"1",0,true),/changed/);
-   assert.throws(()=>mark(g,"1",24,"true"),/Choose/);
+   assert.throws(()=>mark(g,"1",24,true),/changed/);
+   assert.throws(()=>mark(g,"1",0,"true"),/Choose/);
    assert.throws(()=>act(g,{type:"reviewCard",index:1}));
-   const val=points(round,24);
-   g=mark(g,"1",24,true);assert.equal(g.players[0].rounds[round],val);
-   g=mark(g,"1",24,true);assert.equal(g.players[0].rounds[round],val);
-   g=mark(g,"1",24,false);assert.equal(g.players[0].rounds[round],0);
-   g=mark(g,"2",24,false);assert.equal(g.players[1].rounds[round],0);
-   g=mark(g,"1",24,true);
+   const val=points(round,0);
+   g=mark(g,"1",0,true);assert.equal(g.players[0].rounds[round],val);
+   g=mark(g,"1",0,true);assert.equal(g.players[0].rounds[round],val);
+   g=mark(g,"1",0,false);assert.equal(g.players[0].rounds[round],0);
+   g=mark(g,"2",0,false);assert.equal(g.players[1].rounds[round],0);
+   g=mark(g,"1",0,true);
    for(let i=1;i<25;i++){g=act(g,{type:"reveal"});g=mark(g,"1",order[i],true);}
    assert.equal(g.players[0].rounds[round],round===0?7500:15000);
    assert.equal(g.players[1].rounds[round],0);
    g=act(g,{type:"reviewCard",index:0});
    assert.equal(tvView(g).reviewIndex,1);assert.equal(g.revealed,25);
    assert.equal(tvView(g).card.points,val);
-   g=mark(g,"1",24,false);
+   g=mark(g,"1",0,false);
    assert.equal(g.players[0].rounds[round],(round===0?7500:15000)-val);
    assert.equal(tvView(g).players[0].score,g.players[0].rounds[0]+g.players[0].rounds[1]);
    assert.equal(Object.hasOwn(tvView(g).players[0],"grades"),false);
-   g=mark(g,"1",24,true);
+   g=mark(g,"1",0,true);
    g=act(g,{type:"standings"});
-   assert.throws(()=>mark(g,"1",24,true),/Reveal/);
+   assert.throws(()=>mark(g,"1",0,true),/Reveal/);
    assert.equal(g.players[0].rounds[round],round===0?7500:15000);
    g=act(g,{type:"scores",values:[round===0?7300:14900,0]});
    g=act(g,{type:"advance"});
@@ -194,4 +195,42 @@ test("participant saves show progress, success, and server failures beside the i
  await vm.runInContext("saveParticipants(btn)",ctx);
  assert.equal(get("participantStatus").textContent,"Saved 2 teams! Questions are unlocked.");
  assert(!get("game").innerHTML.includes("Save your teams in Participants"));
+});
+
+test("five 20-second standings breaks automatically continue on the server clock",()=>{
+ let g=act(initialGame(),{type:"setup",names:["A","B"]});
+ for(const round of [0,1]){
+  for(let id=24;id>=0;id--){g=act(g,{type:"select",id});g=act(g,{type:"board"});}
+  g=act(g,{type:"review"});
+  assert.deepEqual(g.reviewOrder,[0,5,10,15,20,1,6,11,16,21,2,7,12,17,22,3,8,13,18,23,4,9,14,19,24]);
+  g=act(g,{type:"reveal"});
+  for(let category=0;category<5;category++){
+   for(let row=0;row<5;row++){
+    assert.equal(g.current,category+row*5);
+    g=act(g,{type:"grade",id:"1",card:g.current,correct:true});
+    if(row<4){assert(!categoryComplete(g));assert.throws(()=>act(g,{type:"categoryStandings"}));g=act(g,{type:"reveal"});}
+   }
+   assert(categoryComplete(g));
+   const start=100000+category*30000;
+   g=act(g,{type:"categoryStandings"},start);
+   assert.equal(g.deadline,start+20000);
+   const tv=tvView(g);
+   assert.equal(tv.phase,"categoryStandings");
+   assert.equal(tv.breakCategory,g.categories[round][category].name);
+   assert.equal(tv.card,null);
+   assert.equal(tv.players[0].score,(round===1?7500:0)+(category+1)*1500*(round+1));
+   assert.equal(resolveTimedState(g,start+19999),g);
+   const next=resolveTimedState(g,start+20000);
+   assert.equal(next.revision,g.revision+1);
+   assert.equal(next.deadline,null);
+   assert.deepEqual(resolveTimedState(g,start+30000),next);
+   assert.equal(resolveTimedState(next,start+30000),next);
+   if(category<4){assert.equal(next.phase,"review");assert.equal(next.current,category+1);assert.equal(next.revealed,(category+1)*5+1);}
+   else{assert.equal(next.phase,"standings");assert.equal(next.current,null);}
+   assert.deepEqual(act(g,{type:"continueCategory"},start+1000),next);
+   g=next;
+  }
+  g=act(g,{type:"advance"});
+ }
+ assert.equal(g.phase,"wager");assert.equal(tvView(g).players[0].score,22500);
 });
