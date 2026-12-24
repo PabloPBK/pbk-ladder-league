@@ -234,3 +234,29 @@ test("five 20-second standings breaks automatically continue on the server clock
  }
  assert.equal(g.phase,"wager");assert.equal(tvView(g).players[0].score,22500);
 });
+
+test("TV shows compact ranked standings during play and hides them on full standings",async()=>{
+ const vm=await import("node:vm");
+ const html=renderScreen("tv","testnonce");
+ assert.match(html,/<div class="tv-layout with-side" id="tvLayout"><div id="content"><\/div><aside class="tv-side"/);
+ const script=html.match(/<script nonce="testnonce">([\s\S]*?)<\/script>/)[1];
+ const els=new Map(),get=id=>{if(!els.has(id))els.set(id,{innerHTML:"",textContent:"",className:"",style:{},hidden:false});return els.get(id)};
+ let game=act(initialGame(),{type:"setup",names:["A","B","C"]});
+ const ctx=vm.createContext({document:{body:{dataset:{role:"tv"}},getElementById:get,addEventListener(){}},window:{addEventListener(){}},fetch:()=>new Promise(()=>{}),setInterval(){},structuredClone,state:tvView(game)});
+ vm.runInContext(script,ctx);
+ const paint=state=>{ctx.state=state;vm.runInContext("g=state;tvPaint()",ctx)};
+ paint(tvView(game));
+ assert.equal(get("compact").hidden,false);
+ assert.match(get("compact").innerHTML,/Live standings/);assert.match(get("compact").innerHTML,/side-rank/);
+ assert.equal(get("tvLayout").className,"tv-layout with-side");
+ game=act(game,{type:"select",id:0});
+ paint(tvView(game));assert.equal(get("compact").hidden,false);assert.match(get("content").innerHTML,/Write your answer/);
+ game=act(game,{type:"board"});
+ for(let id=1;id<25;id++){game=act(game,{type:"select",id});game=act(game,{type:"board"});}
+ game=act(game,{type:"review"});
+ for(let i=0;i<5;i++){game=act(game,{type:"reveal"});game=act(game,{type:"grade",id:"2",card:game.current,correct:true});}
+ paint(tvView(game));assert.match(get("compact").innerHTML,/1,500/);assert(get("compact").innerHTML.indexOf('>B</span>')<get("compact").innerHTML.indexOf('>A</span>'));
+ game=act(game,{type:"categoryStandings"});
+ paint(tvView(game));assert.equal(get("compact").hidden,true);assert.equal(get("compact").innerHTML,"");assert.equal(get("tvLayout").className,"tv-layout");assert.match(get("content").innerHTML,/Updated standings/);
+ paint(tvView(resolveTimedState(game,game.deadline)));assert.equal(get("compact").hidden,false);
+});
