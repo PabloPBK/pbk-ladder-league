@@ -6,7 +6,7 @@ import { canShowOperationsShortcut } from "../lib/data/operations-navigation";
 import { canUseStaffRoute } from "../lib/data/staff-access-context";
 import { staffModules, type StaffPermissionMap } from "../lib/data/staff-module-access";
 import { staffRouteRule } from "../lib/data/staff-route-access";
-import { giftCertificateInput, giftCertificatePath, certificateNumber, certificateDate } from "../lib/data/gift-certificates";
+import { giftCertificateInput, giftCertificatePath, certificateNumber, certificateDate, giftVerificationInput } from "../lib/data/gift-certificates";
 
 test("gift certificates require a receipt and preserve exact cents", () => {
   const form = new FormData();
@@ -93,4 +93,69 @@ test("historical inventory keeps imported values pending and has server-only rea
   await assert.rejects(db.exec("update public.facility_gift_certificate_inventory set verification_status='open'"), /permission denied/);
   await db.exec("reset role; set role authenticated");
   await assert.rejects(db.query("select * from public.facility_gift_certificate_inventory"), /permission denied/);
+});
+
+test("reconciliation uses exact cents and only outstanding certificates can carry a balance", () => {
+  const form = new FormData();
+  form.set("status", "open");
+  assert.ok(giftVerificationInput(form, true).error);
+  form.set("giftBalance", "0");
+  assert.ok(giftVerificationInput(form, true).error);
+  form.set("creditBalance", "12.09");
+  assert.deepEqual(giftVerificationInput(form, true), { status: "open", giftCents: 0, creditCents: 1209 });
+  assert.ok(giftVerificationInput(form, false).error);
+  form.set("giftBalance", "24.91");
+  assert.deepEqual(giftVerificationInput(form, false), { status: "open", giftCents: 2491, creditCents: 0 });
+  for (const status of ["redeemed", "void"]) {
+    form.set("status", status);
+    assert.deepEqual(giftVerificationInput(form, true), { status, giftCents: 0, creditCents: 0 });
+  }
+  form.set("status", "open");
+  for (const balance of ["-1", "1.234", "1e3"]) {
+    form.set("giftBalance", balance);
+    assert.ok(giftVerificationInput(form, true).error);
+  }
+});
+
+test("database reconciliation protects recorded figures and rejects a stale version", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  const actor = "10000000-0000-4000-8000-000000000001";
+  await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; create table auth.users(id uuid primary key); insert into auth.users values ('${actor}');`);
+  for (const file of ["20261222202000_facility_gift_certificates.sql", "20261222205000_historical_gift_certificate_inventory.sql",
+    "20261226183100_gift_certificate_reconciliation.sql"]) {
+    await db.exec(await readFile(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"));
+  }
+  await db.exec(`insert into public.facility_gift_certificate_inventory
+    (facility_code, certificate_number, recorded_gift_cents, recorded_club_credit_cents, source_page)
+    values ('lynnwood', 1149, 5000, 1000, 4), ('poulsbo', 1149, 4000, 0, 1);`);
+  await db.exec("set role service_role");
+  const result = await db.query(`update public.facility_gift_certificate_inventory set verification_status='open',
+    remaining_gift_cents=2500, remaining_club_credit_cents=1000, verified_at=now(), verified_by=$1, verification_version=1
+    where facility_code='lynnwood' and certificate_number=1149 and verification_version=0
+    returning recorded_gift_cents, remaining_gift_cents, remaining_club_credit_cents, verification_version`, [actor]);
+  assert.deepEqual(result.rows, [{ recorded_gift_cents: 5000, remaining_gift_cents: 2500,
+    remaining_club_credit_cents: 1000, verification_version: 1 }]);
+  const stale = await db.query(`update public.facility_gift_certificate_inventory set verification_status='void',
+    remaining_gift_cents=0, remaining_club_credit_cents=0, verification_version=1
+    where facility_code='lynnwood' and certificate_number=1149 and verification_version=0 returning certificate_number`);
+  assert.equal(stale.rows.length, 0);
+  await assert.rejects(db.exec(`update public.facility_gift_certificate_inventory set verification_status='redeemed'
+    where facility_code='lynnwood' and certificate_number=1149`), /check constraint/);
+  await assert.rejects(db.exec("update public.facility_gift_certificate_inventory set recorded_gift_cents=10"), /permission denied/);
+  const issued = await db.query<{ result: { certificate: { verification_status: string, certificate_number: number } } }>(
+    `select public.issue_facility_gift_certificate('10000000-0000-4000-8000-000000000011','lynnwood','PB-1',4500,null,null,$1,false) as result`,
+    [actor],
+  );
+  assert.equal(issued.rows[0].result.certificate.verification_status, "pending");
+  const closed = await db.query(`update public.facility_gift_certificates
+    set verification_status='void', remaining_gift_cents=0, verified_at=now(), verified_by=$1, verification_version=1
+    where facility_code='lynnwood' and certificate_number=$2 and verification_version=0 returning verification_status`,
+  [actor, issued.rows[0].result.certificate.certificate_number]);
+  assert.deepEqual(closed.rows, [{ verification_status: "void" }]);
+  assert.deepEqual((await db.query(`select verification_status from public.facility_gift_certificate_inventory
+    where facility_code='poulsbo' and certificate_number=1149`)).rows, [{ verification_status: "pending" }]);
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(db.exec("update public.facility_gift_certificate_inventory set remaining_gift_cents=0"), /permission denied/);
 });

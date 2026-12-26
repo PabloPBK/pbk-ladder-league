@@ -5,6 +5,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { certificateDate, certificateNumber, certificateValue, type GiftCertificate, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { findGiftCertificates, issueGiftCertificate } from "./actions";
 import { GiftCertificate as PrintableCertificate } from "./GiftCertificate";
+import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
 import { HistoricalGiftInventory } from "./HistoricalGiftInventory";
 import styles from "./gift-certificate.module.css";
 
@@ -24,6 +25,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords }: 
   const [searching, setSearching] = useState(false);
   const [issuing, setIssuing] = useState(false);
   const [duplicate, setDuplicate] = useState(false);
+  const [verified, setVerified] = useState<number | null>(null);
   const [searched, setSearched] = useState(false);
   const issueForm = useRef<HTMLFormElement>(null);
   const preview = useRef<HTMLDivElement>(null);
@@ -138,6 +140,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords }: 
             </label>
             <button type="submit" className={secondary} disabled={searching}>{searching ? "Searching…" : "Search"}</button>
           </form>
+          {verified !== null && <p role="status" className="mt-3 text-sm text-green-200">Certificate #{verified} updated.</p>}
           {lookupError && <p role="alert" className="mt-3 text-sm text-red-200">{lookupError}</p>}
           <div className="mt-5">
             <h3 className="text-sm font-bold text-[#b4c5db]">{searched ? "Search results" : "Recent certificates"}</h3>
@@ -148,9 +151,16 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords }: 
                     <div className="min-w-0">
                       <p className="font-semibold">{certificateNumber(row.certificate_number)} · {certificateValue(row.amount_cents)}</p>
                       <p className="break-all text-sm text-[#b4c5db]">{row.podplay_receipt} · {certificateDate(row.issued_at)}{row.purchaser && " · " + row.purchaser}</p>
+                      <div className="mt-1 text-sm"><GiftVerificationSummary record={row} /></div>
                     </div>
-                    <button type="button" className={secondary} onClick={() => openPreview(row)}
-                      aria-label={`Preview ${certificateNumber(row.certificate_number)} for reprint`}>Preview / Reprint</button>
+                    <div className="flex flex-wrap gap-2">
+                      <GiftVerificationEditor kind="issued" record={row} onSaved={verification => {
+                        setRecords(current => current.map(item => item.id === row.id ? { ...item, ...verification } : item));
+                        setVerified(row.certificate_number);
+                      }} />
+                      <button type="button" className={secondary} onClick={() => openPreview(row)}
+                        aria-label={`Preview ${certificateNumber(row.certificate_number)} for reprint`}>Preview / Reprint</button>
+                    </div>
                   </li>
                 ))}
               </ul>

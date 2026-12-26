@@ -3,18 +3,15 @@
 import { useState } from "react";
 import { certificateValue, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 
-const pageSize = 15;
-const verificationLabels: Record<HistoricalGiftCertificate["verification_status"], string> = {
-  pending: "Pending verification",
-  open: "Verified open",
-  redeemed: "Redeemed",
-  void: "Void",
-};
+import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
 
-export function HistoricalGiftInventory({ records, className }: {
+const pageSize = 15;
+export function HistoricalGiftInventory({ records: initialRecords, className }: {
   records: HistoricalGiftCertificate[];
   className: string;
 }) {
+  const [records, setRecords] = useState(initialRecords);
+  const [saved, setSaved] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const term = search.trim().toLowerCase().replace(/^#/, "");
@@ -28,6 +25,7 @@ export function HistoricalGiftInventory({ records, className }: {
     <section className={className} aria-labelledby="historical-gift-inventory">
       <h2 id="historical-gift-inventory" className="text-lg font-bold">Historical certificate inventory</h2>
       <p className="mt-1 text-sm text-[#b4c5db]">{records.length} recorded · {pending} pending PodPlay verification</p>
+      {saved !== null && <p role="status" className="mt-2 text-sm text-green-200">Certificate #{saved} updated.</p>}
       {records.length > 0 && (
         <>
           <label className="mt-4 grid max-w-lg gap-1.5 text-sm font-semibold">
@@ -50,7 +48,14 @@ export function HistoricalGiftInventory({ records, className }: {
               <tbody className="divide-y divide-[#33465d]">
                 {visible.map(row => (
                   <tr key={row.certificate_number} className="align-top">
-                    <th scope="row" className="py-3 pr-3 font-semibold">#{row.certificate_number}</th>
+                    <th scope="row" className="space-y-1.5 py-3 pr-3 font-semibold">
+                      <p>#{row.certificate_number}</p>
+                      <GiftVerificationEditor kind="historical" record={row} onSaved={verification => {
+                        setRecords(current => current.map(item => item.certificate_number === row.certificate_number
+                          ? { ...item, ...verification } : item));
+                        setSaved(row.certificate_number);
+                      }} />
+                    </th>
                     <td className="py-3 pr-3">
                       {row.purchaser ?? "Unknown"}
                       {row.notes && (
@@ -62,9 +67,7 @@ export function HistoricalGiftInventory({ records, className }: {
                     </td>
                     <td className="whitespace-nowrap py-3 pr-3">{certificateValue(row.recorded_gift_cents)}</td>
                     <td className="whitespace-nowrap py-3 pr-3">{certificateValue(row.recorded_club_credit_cents)}</td>
-                    <td className={`py-3 ${row.verification_status === "pending" ? "text-pbk-gold" : "text-[#b4c5db]"}`}>
-                      {verificationLabels[row.verification_status]}
-                    </td>
+                    <td className="py-3"><GiftVerificationSummary record={row} /></td>
                   </tr>
                 ))}
               </tbody>

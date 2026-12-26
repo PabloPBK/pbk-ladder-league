@@ -1,7 +1,7 @@
 "use server";
 
-import { giftCertificateFacility, giftCertificateInput, type GiftCertificate } from "@/lib/data/gift-certificates";
-import { giftCertificateRecords, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
+import { giftCertificateFacility, giftCertificateInput, giftVerificationInput, type GiftCertificate, type GiftVerification } from "@/lib/data/gift-certificates";
+import { giftCertificateRecords, giftVerificationColumns, historicalCreditColumn, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 type ActionError = { error: string };
@@ -39,7 +39,10 @@ export async function issueGiftCertificate(form: FormData, requestId: string, al
     if (data?.status === "duplicate") return { duplicate: true };
     if (data?.status === "conflict") return { error: "This request was already used. Search for the existing certificate or start a new one." };
     if (data?.status !== "issued" || !data.certificate) throw new Error("INVALID_ISSUANCE");
-    return { certificate: data.certificate };
+    const { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient,
+      issued_at, verification_status, verification_version, remaining_gift_cents } = data.certificate as GiftCertificate;
+    return { certificate: { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient,
+      issued_at, verification_status, verification_version, remaining_gift_cents } };
   } catch (error) {
     return giftCertificateError(error);
   }
@@ -70,6 +73,44 @@ export async function findGiftCertificates(query: string): Promise<{ records: Gi
       for (const certificate of result.data ?? []) records.set(certificate.id, certificate);
     }
     return { records: [...records.values()].sort((a, b) => b.certificate_number - a.certificate_number).slice(0, 25) };
+  } catch (error) {
+    return giftCertificateError(error);
+  }
+}
+
+export async function saveGiftVerification(
+  kind: "historical" | "issued", certificateNumber: number, version: number, form: FormData,
+): Promise<{ verification: GiftVerification } | ActionError> {
+  try {
+    const user = await requireGiftCertificateAccess();
+    if ((kind !== "historical" && kind !== "issued")
+      || !Number.isInteger(certificateNumber) || certificateNumber < 1 || certificateNumber > 2147483647
+      || !Number.isInteger(version) || version < 0 || version >= 2147483647) {
+      return { error: "Reload the inventory and try again." };
+    }
+    const historical = kind === "historical";
+    const input = giftVerificationInput(form, historical);
+    if (input.error) return { error: input.error };
+
+    const { data, error } = await supabaseAdmin
+      .from(historical ? "facility_gift_certificate_inventory" : "facility_gift_certificates")
+      .update({
+        verification_status: input.status,
+        verification_version: version + 1,
+        remaining_gift_cents: input.giftCents,
+        ...(historical ? { remaining_club_credit_cents: input.creditCents } : {}),
+        verified_at: new Date().toISOString(),
+        verified_by: user.id,
+      })
+      .eq("facility_code", giftCertificateFacility)
+      .eq("certificate_number", certificateNumber)
+      .eq("verification_version", version)
+      .select(historical ? giftVerificationColumns + "," + historicalCreditColumn : giftVerificationColumns)
+      .maybeSingle()
+      .overrideTypes<GiftVerification | null, { merge: false }>();
+    if (error) throw error;
+    if (!data) return { error: "The record may have changed. Reload the inventory before saving again." };
+    return { verification: data };
   } catch (error) {
     return giftCertificateError(error);
   }

@@ -16,12 +16,15 @@ export async function requireGiftCertificateAccess() {
   return user;
 }
 
+export const giftVerificationColumns = "verification_status,verification_version,remaining_gift_cents";
+export const historicalCreditColumn = "remaining_club_credit_cents";
+
 export function giftCertificateRecords(filter?: {
   column: "certificate_number" | "receipt_key" | "purchaser_key";
   value: number | string;
 }) {
   const query = supabaseAdmin.from("facility_gift_certificates")
-    .select("id,certificate_number,podplay_receipt,amount_cents,purchaser,recipient,issued_at")
+    .select("id,certificate_number,podplay_receipt,amount_cents,purchaser,recipient,issued_at," + giftVerificationColumns)
     .eq("facility_code", giftCertificateFacility);
   if (filter) query.eq(filter.column, filter.value);
   return query
@@ -33,7 +36,8 @@ export function giftCertificateRecords(filter?: {
 
 export function historicalGiftCertificateRecords() {
   return supabaseAdmin.from("facility_gift_certificate_inventory")
-    .select("certificate_number,purchaser,recorded_gift_cents,recorded_club_credit_cents,verification_status,source_page,source_exception,notes")
+    .select("certificate_number,purchaser,recorded_gift_cents,recorded_club_credit_cents,source_page,source_exception,notes,"
+      + giftVerificationColumns + "," + historicalCreditColumn)
     .eq("facility_code", giftCertificateFacility)
     .order("certificate_number")
     .returns<HistoricalGiftCertificate[]>();
