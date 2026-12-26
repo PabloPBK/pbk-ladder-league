@@ -35,15 +35,16 @@ export async function issueGiftCertificate(form: FormData, requestId: string, al
       p_recipient: input.recipient,
       p_actor: user.id,
       p_allow_repeat: allowRepeat === true,
+      p_message: input.message,
     });
     if (error) throw error;
     if (data?.status === "duplicate") return { duplicate: true };
     if (data?.status === "conflict") return { error: "This request was already used. Search for the existing certificate or start a new one." };
     if (data?.status !== "issued" || !data.certificate) throw new Error("INVALID_ISSUANCE");
-    const { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient,
+    const { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient, gift_message,
       issued_at, verification_status, verification_version, remaining_gift_cents } = data.certificate as GiftCertificate;
     revalidatePath(giftCertificatePath);
-    return { certificate: { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient,
+    return { certificate: { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient, gift_message,
       issued_at, verification_status, verification_version, remaining_gift_cents } };
   } catch (error) {
     return giftCertificateError(error);

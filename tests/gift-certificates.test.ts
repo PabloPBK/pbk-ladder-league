@@ -15,8 +15,15 @@ test("gift certificates require a receipt and preserve exact cents", () => {
   form.set("receipt", "  P-00312  ");
   form.set("recipient", "  Alex & Sam  ");
   assert.deepEqual(giftCertificateInput(form), {
-    receipt: "P-00312", amountCents: 4209, purchaser: null, recipient: "Alex & Sam",
+    receipt: "P-00312", amountCents: 4209, purchaser: null, recipient: "Alex & Sam", message: null,
   });
+  form.set("message", "  Happy Birthday!  ");
+  assert.equal(giftCertificateInput(form).message, "Happy Birthday!");
+  for (const message of ["A".repeat(121), "Merry\nChristmas"]) {
+    form.set("message", message);
+    assert.ok(giftCertificateInput(form).error);
+  }
+  form.delete("message");
   for (const amount of ["0", "-10", "1e3", "1.999", "12345678", "0.00"]) {
     form.set("amount", amount);
     assert.ok(giftCertificateInput(form).error, amount);
@@ -49,6 +56,7 @@ test("issuance warns on reused receipts, allows a separate certificate, and retu
   await db.exec(await readFile(new URL("../supabase/migrations/20261222202000_facility_gift_certificates.sql", import.meta.url), "utf8"));
   const numbering = await readFile(new URL("../supabase/migrations/20261222202400_continue_gift_certificate_numbering.sql", import.meta.url), "utf8");
   await db.exec(numbering);
+  await db.exec(await readFile(new URL("../supabase/migrations/20261226185000_gift_certificate_messages.sql", import.meta.url), "utf8"));
   await db.exec("set role service_role");
   const issue = async (id: string, receipt: string, repeat: boolean, facility = "lynnwood") =>
     (await db.query<{ result: { status: string; certificate?: { certificate_number: number } } }>(
@@ -70,8 +78,19 @@ test("issuance warns on reused receipts, allows a separate certificate, and retu
   await db.exec("set role service_role");
   const later = await issue("10000000-0000-4000-8000-000000000014", "PB-2", false);
   assert.equal(later.certificate?.certificate_number, 1153);
+  const withMessage = (message: string) => db.query<{ result: { status: string; certificate?: { gift_message: string } } }>(
+    "select public.issue_facility_gift_certificate($1,'lynnwood','PB-3',4500,null,null,$2,false,$3) as result",
+    ["10000000-0000-4000-8000-000000000015", actor, message],
+  ).then(response => response.rows[0].result);
+  const holiday = await withMessage("Merry Christmas!");
+  assert.equal(holiday.certificate?.gift_message, "Merry Christmas!");
+  assert.deepEqual(await withMessage("Merry Christmas!"), holiday);
+  assert.equal((await withMessage("Happy Birthday!")).status, "conflict");
+  const stored = await db.query("select gift_message from public.facility_gift_certificates where podplay_receipt='PB-3'");
+  assert.deepEqual(stored.rows, [{ gift_message: "Merry Christmas!" }]);
 
   await db.exec("reset role; set role authenticated");
+  await assert.rejects(withMessage("Merry Christmas!"), /permission denied/);
   await assert.rejects(issue(first, "PB-1", false), /permission denied/);
   await assert.rejects(db.query("select * from public.facility_gift_certificates"), /permission denied/);
 });

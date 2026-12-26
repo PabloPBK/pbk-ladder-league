@@ -1,4 +1,5 @@
 export const giftCertificatePath = "/admin/gift-certificates";
+export const giftMessageMaxLength = 120;
 export const giftCertificateFacility = "lynnwood";
 
 export type GiftCertificateSummary = {
@@ -23,6 +24,7 @@ export type GiftCertificate = GiftVerification & {
   amount_cents: number;
   purchaser: string | null;
   recipient: string | null;
+  gift_message: string | null;
   issued_at: string;
 };
 
@@ -54,7 +56,11 @@ export function giftCertificateInput(form: FormData) {
   if ([purchaser, recipient].some(name => name.length > 80 || /[\p{Cc}\p{Cf}]/u.test(name))) {
     return { error: "Names must be at most 80 characters and entered on one line." } as const;
   }
-  return { receipt, amountCents, purchaser: purchaser || null, recipient: recipient || null } as const;
+  const message = String(form.get("message") ?? "").trim();
+  if (message.length > giftMessageMaxLength || /[\p{Cc}\u2028\u2029]/u.test(message)) {
+    return { error: `Enter a gift message of up to ${giftMessageMaxLength} characters on one line.` } as const;
+  }
+  return { receipt, amountCents, purchaser: purchaser || null, recipient: recipient || null, message: message || null } as const;
 }
 
 export type HistoricalGiftCertificate = GiftVerification & {

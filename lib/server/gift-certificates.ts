@@ -24,7 +24,7 @@ export function giftCertificateRecords(filter?: {
   value: number | string;
 }) {
   const query = supabaseAdmin.from("facility_gift_certificates")
-    .select("id,certificate_number,podplay_receipt,amount_cents,purchaser,recipient,issued_at," + giftVerificationColumns)
+    .select("id,certificate_number,podplay_receipt,amount_cents,purchaser,recipient,gift_message,issued_at," + giftVerificationColumns)
     .eq("facility_code", giftCertificateFacility);
   if (filter) query.eq(filter.column, filter.value);
   return query

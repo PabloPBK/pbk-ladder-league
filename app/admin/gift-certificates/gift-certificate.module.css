@@ -68,6 +68,13 @@
   overflow-wrap: anywhere;
 }
 
+.message {
+  margin-top: 0.09in;
+  color: #344057;
+  font: italic 1rem/1.25 Georgia, serif;
+  overflow-wrap: anywhere;
+}
+
 .stamp {
   min-height: 1.17in;
   padding: 0.07in;

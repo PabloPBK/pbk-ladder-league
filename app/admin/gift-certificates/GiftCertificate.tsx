@@ -18,6 +18,7 @@ export function GiftCertificate({ certificate, showPurchaser = false }: {
             <h2>Gift Certificate</h2>
             <p className={styles.value}>{certificateValue(certificate.amount_cents)}</p>
             {certificate.recipient && <p className={styles.recipient}>Presented to <strong>{certificate.recipient}</strong></p>}
+            {certificate.gift_message && <p className={styles.message}>{certificate.gift_message}</p>}
             {showPurchaser && certificate.purchaser && (
               <p className={styles.recipient}>Purchased by <strong>{certificate.purchaser}</strong></p>
             )}

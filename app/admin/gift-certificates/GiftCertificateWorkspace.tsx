@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { certificateDate, certificateNumber, certificateValue, type GiftCertificate, type GiftCertificateSummary, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
+import { certificateDate, certificateNumber, certificateValue, giftMessageMaxLength, type GiftCertificate, type GiftCertificateSummary, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { findGiftCertificates, issueGiftCertificate } from "./actions";
 import { GiftCertificate as PrintableCertificate } from "./GiftCertificate";
 import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
@@ -123,6 +123,10 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
               </label>
               <label className="grid gap-1.5 text-sm font-semibold">Recipient name (optional)
                 <input className={field} name="recipient" maxLength={80} autoComplete="off" />
+              </label>
+              <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">Gift message (optional)
+                <input className={field} name="message" maxLength={giftMessageMaxLength}
+                  placeholder="Happy Birthday!" autoComplete="off" />
               </label>
             </fieldset>
             {issueError && <p role="alert" className="rounded-lg border border-red-400/50 p-3 text-sm text-red-200">{issueError}</p>}
