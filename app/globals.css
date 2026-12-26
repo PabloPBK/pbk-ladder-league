@@ -63,12 +63,6 @@ body {
 
 @media print {
   body * { visibility: hidden !important; }
-  body.gift-certificate-printing {
-    min-height: 0 !important;
-    margin: 0;
-    background: white;
-    color-scheme: light;
-  }
   .court-assignment-print, .court-assignment-print * { visibility: visible !important; }
   .court-assignment-print { display: block !important; position: absolute; inset: 0; padding: 24px; color: #000; background: #fff; font-family: Arial, sans-serif; }
   .court-assignment-print h1 { font-size: 26px; font-weight: 800; margin-bottom: 4px; }

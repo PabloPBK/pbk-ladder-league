@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { createPortal } from "react-dom";
+import { useRef, useState, type FormEvent } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { certificateDate, certificateNumber, certificateValue, giftMessageMaxLength, type GiftCertificate, type GiftCertificateSummary, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { findGiftCertificates, issueGiftCertificate } from "./actions";
@@ -23,6 +22,8 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
   const [records, setRecords] = useState(initialRecords);
   const [certificate, setCertificate] = useState<GiftCertificate | null>(null);
   const [showPurchaser, setShowPurchaser] = useState(false);
+  const [printError, setPrintError] = useState("");
+  const [printing, setPrinting] = useState(false);
   const [issueError, setIssueError] = useState("");
   const [lookupError, setLookupError] = useState("");
   const [searching, setSearching] = useState(false);
@@ -35,17 +36,46 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
   const requestId = useRef<string | null>(null);
   const issueInProgress = useRef(false);
 
-  const hasPreview = certificate !== null;
-  useEffect(() => {
-    if (!hasPreview) return;
-    document.body.classList.add("gift-certificate-printing");
-    return () => document.body.classList.remove("gift-certificate-printing");
-  }, [hasPreview]);
-
   function openPreview(next: GiftCertificate) {
     setShowPurchaser(false);
+    setPrintError("");
     setCertificate(next);
     requestAnimationFrame(() => preview.current?.focus());
+  }
+
+  async function printCertificate() {
+    if (!certificate || printing) return;
+    const tab = window.open("about:blank", "_blank");
+    if (!tab) {
+      setPrintError("Allow pop-ups for this site, then try opening the print PDF again.");
+      return;
+    }
+    tab.opener = null;
+    setPrintError("");
+    setPrinting(true);
+    try {
+      const logo = new window.Image();
+      logo.src = "/pbk-logo.png";
+      const [{ buildGiftCertificatePdf }] = await Promise.all([
+        import("@/lib/data/gift-certificate-pdf"),
+        logo.decode(),
+      ]);
+      const pdf = await buildGiftCertificatePdf(certificate, showPurchaser, logo);
+      if (!tab.closed) {
+        const url = URL.createObjectURL(new Blob([pdf], { type: "application/pdf" }));
+        tab.location.replace(url);
+        const checkTab = window.setInterval(() => {
+          if (!tab.closed) return;
+          window.clearInterval(checkTab);
+          URL.revokeObjectURL(url);
+        }, 5000);
+      }
+    } catch {
+      tab.close();
+      setPrintError("The certificate PDF could not be opened. Try again.");
+    } finally {
+      setPrinting(false);
+    }
   }
 
   async function issue(allowRepeat = false) {
@@ -166,17 +196,14 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
                     Show purchaser name on certificate
                   </label>
                 )}
-                <button type="button" className={button} onClick={() => window.print()}>Print certificate</button>
+                <button type="button" className={button} disabled={printing} onClick={() => void printCertificate()}>
+                  {printing ? "Opening PDF…" : "Print certificate"}
+                </button>
               </div>
             </div>
+            {printError && <p role="alert" className="mb-3 text-sm text-red-200">{printError}</p>}
             <PrintableCertificate certificate={certificate} showPurchaser={showPurchaser} />
           </section>
-        )}
-        {certificate && createPortal(
-          <div className={styles.printSheet}>
-            <PrintableCertificate certificate={certificate} showPurchaser={showPurchaser} />
-          </div>,
-          document.body,
         )}
 
         <section className={panel} aria-labelledby="gift-certificate-lookup">
