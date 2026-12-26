@@ -1,6 +1,12 @@
 export const giftCertificatePath = "/admin/gift-certificates";
 export const giftCertificateFacility = "lynnwood";
 
+export type GiftCertificateSummary = {
+  pending_count: number;
+  outstanding_gift_cents: number;
+  outstanding_club_credit_cents: number;
+};
+
 export type GiftVerificationStatus = "pending" | "open" | "redeemed" | "void";
 
 export type GiftVerification = {

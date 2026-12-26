@@ -159,3 +159,49 @@ test("database reconciliation protects recorded figures and rejects a stale vers
   await db.exec("reset role; set role authenticated");
   await assert.rejects(db.exec("update public.facility_gift_certificate_inventory set remaining_gift_cents=0"), /permission denied/);
 });
+
+test("the summary includes every Lynnwood certificate and only verified outstanding balances", async t => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key);");
+  for (const file of [
+    "20261222202000_facility_gift_certificates.sql",
+    "20261222205000_historical_gift_certificate_inventory.sql",
+    "20261226183100_gift_certificate_reconciliation.sql",
+    "20261226183500_gift_certificate_inventory_summary.sql",
+  ]) await db.exec(await readFile(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"));
+
+  await db.exec(`
+    insert into public.facility_gift_certificates
+      (id, facility_code, podplay_receipt, amount_cents, verification_status, remaining_gift_cents, verified_at)
+    values
+      (gen_random_uuid(), 'lynnwood', 'p-1', 2000, 'open', 500, now()),
+      (gen_random_uuid(), 'lynnwood', 'p-2', 100000, 'redeemed', 0, now()),
+      (gen_random_uuid(), 'poulsbo', 'p-3', 100000, 'open', 100000, now());
+    insert into public.facility_gift_certificates (id, facility_code, podplay_receipt, amount_cents)
+      select gen_random_uuid(), 'lynnwood', 'pending-' || n, 9999 from generate_series(1, 30) as n;
+    insert into public.facility_gift_certificate_inventory (
+      facility_code, certificate_number, recorded_gift_cents, recorded_club_credit_cents,
+      verification_status, remaining_gift_cents, remaining_club_credit_cents, verified_at, source_page
+    ) values
+      ('lynnwood', 1001, 5000, 2000, 'open', 1250, 450, now(), 1),
+      ('lynnwood', 1002, 5000, 2000, 'pending', null, null, null, 1),
+      ('lynnwood', 1003, 5000, 2000, 'void', 0, 0, now(), 1),
+      ('poulsbo', 1001, 5000, 2000, 'open', 1000, 500, now(), 1);
+    set role service_role;
+  `);
+  const summary = async () => (await db.query(
+    "select public.facility_gift_certificate_summary('lynnwood') as summary"
+  )).rows[0];
+  assert.deepEqual(await summary(), { summary: {
+    pending_count: 31, outstanding_gift_cents: 1750, outstanding_club_credit_cents: 450,
+  } });
+  await db.exec(`update public.facility_gift_certificate_inventory
+    set verification_status='open', remaining_gift_cents=0, remaining_club_credit_cents=200, verified_at=now()
+    where facility_code='lynnwood' and certificate_number=1002`);
+  assert.deepEqual(await summary(), { summary: {
+    pending_count: 30, outstanding_gift_cents: 1750, outstanding_club_credit_cents: 650,
+  } });
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(summary(), /permission denied/);
+});

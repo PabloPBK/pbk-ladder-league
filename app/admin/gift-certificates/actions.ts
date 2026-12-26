@@ -1,6 +1,7 @@
 "use server";
 
-import { giftCertificateFacility, giftCertificateInput, giftVerificationInput, type GiftCertificate, type GiftVerification } from "@/lib/data/gift-certificates";
+import { revalidatePath } from "next/cache";
+import { giftCertificateFacility, giftCertificatePath, giftCertificateInput, giftVerificationInput, type GiftCertificate, type GiftVerification } from "@/lib/data/gift-certificates";
 import { giftCertificateRecords, giftVerificationColumns, historicalCreditColumn, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -41,6 +42,7 @@ export async function issueGiftCertificate(form: FormData, requestId: string, al
     if (data?.status !== "issued" || !data.certificate) throw new Error("INVALID_ISSUANCE");
     const { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient,
       issued_at, verification_status, verification_version, remaining_gift_cents } = data.certificate as GiftCertificate;
+    revalidatePath(giftCertificatePath);
     return { certificate: { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient,
       issued_at, verification_status, verification_version, remaining_gift_cents } };
   } catch (error) {
@@ -110,6 +112,7 @@ export async function saveGiftVerification(
       .overrideTypes<GiftVerification | null, { merge: false }>();
     if (error) throw error;
     if (!data) return { error: "The record may have changed. Reload the inventory before saving again." };
+    revalidatePath(giftCertificatePath);
     return { verification: data };
   } catch (error) {
     return giftCertificateError(error);

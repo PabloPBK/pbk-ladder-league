@@ -1,6 +1,6 @@
 import "server-only";
 
-import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
+import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type GiftCertificateSummary, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { canUseStaffRoute } from "@/lib/data/staff-access-context";
 import { staffRouteRule } from "@/lib/data/staff-route-access";
 import { readStaffAccessContext, requireStaffUser } from "@/lib/server/require-auth";
@@ -41,4 +41,10 @@ export function historicalGiftCertificateRecords() {
     .eq("facility_code", giftCertificateFacility)
     .order("certificate_number")
     .returns<HistoricalGiftCertificate[]>();
+}
+
+export async function readGiftCertificateSummary(): Promise<GiftCertificateSummary> {
+  const { data, error } = await supabaseAdmin.rpc("facility_gift_certificate_summary", { p_facility: giftCertificateFacility });
+  if (error) throw error;
+  return data as GiftCertificateSummary;
 }

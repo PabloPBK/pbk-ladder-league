@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { certificateDate, certificateNumber, certificateValue, type GiftCertificate, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
+import { certificateDate, certificateNumber, certificateValue, type GiftCertificate, type GiftCertificateSummary, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { findGiftCertificates, issueGiftCertificate } from "./actions";
 import { GiftCertificate as PrintableCertificate } from "./GiftCertificate";
 import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
@@ -14,9 +14,10 @@ const field = "min-w-0 rounded-lg border border-[#50637c] bg-[#0f1726] px-3 py-2
 const button = "rounded-lg bg-pbk-gold px-4 py-2.5 font-bold text-[#111e32] hover:brightness-110 disabled:opacity-60";
 const secondary = "rounded-lg border border-[#50637c] px-4 py-2.5 font-semibold text-white hover:bg-[#25354c] disabled:opacity-60";
 
-export function GiftCertificateWorkspace({ initialRecords, historicalRecords }: {
+export function GiftCertificateWorkspace({ initialRecords, historicalRecords, summary }: {
   initialRecords: GiftCertificate[];
   historicalRecords: HistoricalGiftCertificate[];
+  summary: GiftCertificateSummary;
 }) {
   const [records, setRecords] = useState(initialRecords);
   const [certificate, setCertificate] = useState<GiftCertificate | null>(null);
@@ -85,6 +86,24 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords }: 
     <AppLayout title="Gift Certificates" description="Lynnwood · Create a printable gift certificate after payment in PodPlay."
       backLink={{ href: "/admin/programs/facility", label: "Facility Operations" }}>
       <div className="mx-auto max-w-5xl space-y-6">
+        <section aria-label="Lynnwood gift certificate summary">
+          <dl className="grid gap-3 sm:grid-cols-3" aria-live="polite">
+            <div className={panel}>
+              <dt className="text-sm font-semibold text-[#b4c5db]">Pending verification</dt>
+              <dd className="mt-2 text-2xl font-bold text-pbk-gold">{summary.pending_count.toLocaleString("en-US")}</dd>
+            </div>
+            <div className={panel}>
+              <dt className="text-sm font-semibold text-[#b4c5db]">Outstanding gift certificate balance</dt>
+              <dd className="mt-2 text-2xl font-bold">{certificateValue(summary.outstanding_gift_cents)}</dd>
+            </div>
+            <div className={panel}>
+              <dt className="text-sm font-semibold text-[#b4c5db]">Outstanding club credit</dt>
+              <dd className="mt-2 text-2xl font-bold">{certificateValue(summary.outstanding_club_credit_cents)}</dd>
+            </div>
+          </dl>
+          <p className="mt-2 text-sm text-[#b4c5db]">Outstanding totals include only balances verified in PodPlay.</p>
+        </section>
+
         <div className={panel}>
           <h2 className="text-lg font-bold">Create a certificate</h2>
           <form ref={issueForm} className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void issue(); }}
