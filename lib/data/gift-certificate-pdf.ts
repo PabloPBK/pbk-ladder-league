@@ -123,12 +123,20 @@ export async function buildGiftCertificatePdf(
 
   rule(25, 515, 308, gold);
   text("CERTIFICATE", 25, 325, "bold 9px Arial, sans-serif", gold);
-  text(certificateNumber(certificate.certificate_number), 25, 342, "11px Arial, sans-serif");
+  text(certificate.podplay_receipt === "TRAINING-0000" ? "TEST-0001" : certificateNumber(certificate.certificate_number), 25, 342, "11px Arial, sans-serif");
   text("PODPLAY RECEIPT", 156, 325, "bold 9px Arial, sans-serif", gold);
   details([{ text: certificate.podplay_receipt }], 156, 331, 232, 34, 11);
   text("ISSUED", 408, 325, "bold 9px Arial, sans-serif", gold);
   text(certificateDate(certificate.issued_at), 408, 342, "11px Arial, sans-serif");
 
+  if (certificate.podplay_receipt === "TRAINING-0000") {
+    ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(12, 90, 516, 44);
+    ctx.textAlign = "center";
+    text("TRAINING ONLY — NOT VALID FOR REDEMPTION", 270, 118, "bold 17px Arial, sans-serif", "#b91c1c");
+    ctx.restore();
+  }
   const pdf = await PDFDocument.create();
   pdf.setTitle("Gift Certificate " + certificateNumber(certificate.certificate_number));
   const page = pdf.addPage([612, 792]);
