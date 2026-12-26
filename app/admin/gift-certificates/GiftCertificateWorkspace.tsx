@@ -19,6 +19,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
   historicalRecords: HistoricalGiftCertificate[];
   summary: GiftCertificateSummary;
 }) {
+  const [training, setTraining] = useState(false);
   const [records, setRecords] = useState(initialRecords);
   const [certificate, setCertificate] = useState<GiftCertificate | null>(null);
   const [showPurchaser, setShowPurchaser] = useState(false);
@@ -90,8 +91,9 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
       if ("error" in result) setIssueError(result.error);
       else if ("duplicate" in result) setDuplicate(true);
       else {
-        setRecords(current => [result.certificate, ...current.filter(row => row.id !== result.certificate.id)].slice(0, 25));
+        if (result.certificate.podplay_receipt !== "TRAINING-0000") setRecords(current => [result.certificate, ...current.filter(row => row.id !== result.certificate.id)].slice(0, 25));
         issueForm.current.reset();
+        setTraining(false);
         requestId.current = null;
         setDuplicate(false);
         openPreview(result.certificate);
@@ -152,7 +154,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
             onChange={() => { requestId.current = null; setDuplicate(false); setIssueError(""); }}>
             <fieldset disabled={issuing} className="grid gap-4 sm:grid-cols-2">
               <label className="grid gap-1.5 text-sm font-semibold">PodPlay receipt number
-                <input className={field} name="receipt" required maxLength={80} autoComplete="off" />
+                <input className={field} name="receipt" onChange={event => setTraining(event.target.value.trim().toUpperCase() === "TRAINING-0000")} required maxLength={80} autoComplete="off" />
               </label>
               <label className="grid gap-1.5 text-sm font-semibold">Gift value in USD
                 <input className={field} name="amount" required inputMode="decimal" placeholder="50.00" maxLength={10}
@@ -169,6 +171,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
                   placeholder="Happy Birthday!" autoComplete="off" />
               </label>
             </fieldset>
+            {training && <p role="status" className="rounded-lg border border-yellow-400 p-3 font-bold text-yellow-200">TRAINING MODE — no real certificate or financial record will be created.</p>}
             {issueError && <p role="alert" className="rounded-lg border border-red-400/50 p-3 text-sm text-red-200">{issueError}</p>}
             {duplicate ? (
               <div className="space-y-3 rounded-lg border border-pbk-gold/60 p-4 text-sm">
@@ -188,7 +191,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
             <div className={styles.previewHeader}>
               <div>
                 <h2 className="text-lg font-bold">Certificate preview</h2>
-                <p className="mt-1 text-sm text-[#b4c5db]">Match the value to the receipt, then stamp and initial the printed certificate.</p>
+                <p className="mt-1 text-sm text-[#b4c5db]">{certificate.podplay_receipt === "TRAINING-0000" ? "Training only — not valid for redemption." : "Match the value to the receipt, then stamp and initial the printed certificate."}</p>
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 {certificate.purchaser && (
