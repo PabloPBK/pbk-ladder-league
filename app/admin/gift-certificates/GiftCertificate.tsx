@@ -15,7 +15,7 @@ export function GiftCertificate({ certificate, showPurchaser = false }: {
         </div>
         <div className={styles.details}>
           <div className={styles.offer}>
-            <h2>Gift Certificate</h2>
+            <h2>{certificate.podplay_receipt === "TRAINING-0000" ? "TRAINING ONLY — NOT VALID FOR REDEMPTION" : "Gift Certificate"}</h2>
             <p className={styles.value}>{certificateValue(certificate.amount_cents)}</p>
             {certificate.recipient && <p className={styles.recipient}>Presented to <strong>{certificate.recipient}</strong></p>}
             {certificate.gift_message && <p className={styles.message}>{certificate.gift_message}</p>}
@@ -29,7 +29,7 @@ export function GiftCertificate({ certificate, showPurchaser = false }: {
           </div>
         </div>
         <dl className={styles.metadata}>
-          <div><dt>Certificate</dt><dd>{certificateNumber(certificate.certificate_number)}</dd></div>
+          <div><dt>Certificate</dt><dd>{certificate.podplay_receipt === "TRAINING-0000" ? "TEST-0001" : certificateNumber(certificate.certificate_number)}</dd></div>
           <div><dt>PodPlay receipt</dt><dd>{certificate.podplay_receipt}</dd></div>
           <div><dt>Issued</dt><dd>{certificateDate(certificate.issued_at)}</dd></div>
         </dl>
