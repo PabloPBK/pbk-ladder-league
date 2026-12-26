@@ -3,6 +3,7 @@
 
 import Link from "next/link";
 import { canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/lib/data/operations-navigation";
+import { giftCertificatePath } from "@/lib/data/gift-certificates";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
 import { NavIcon } from "@/components/navigation/programs";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -84,6 +85,7 @@ const departments: Department[] = [
 ];
 
 const dailyTasks = [
+  { title: "Gift Certificates", href: giftCertificatePath, icon: "gift" },
   { title: "Run League Night", href: "/admin", icon: "trophy" },
   { title: "Edit today’s schedule", href: "/admin/facility-schedule", icon: "calendar" },
   { title: "Register a PB101+ guest", href: "/admin/pb101/guests", icon: "user" },
@@ -101,7 +103,10 @@ export default function Home() {
     ...department, title: "Poulsbo Tournaments", href: "/admin/events/tournaments",
     description: "Find and manage tournaments at Pickleball Kingdom Poulsbo.",
   } : department);
-  const visibleTasks = session?.frontDesk ? [] : dailyTasks.filter(({ href }) => canShowOperationsShortcut(session, href, "POST"));
+  const visibleTasks = dailyTasks.filter(({ href }) =>
+    (!session?.frontDesk || href === giftCertificatePath) &&
+    canShowOperationsShortcut(session, href, "POST")
+  );
 
   return (
     <AppLayout
