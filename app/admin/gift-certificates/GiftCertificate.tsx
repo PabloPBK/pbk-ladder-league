@@ -2,7 +2,10 @@ import Image from "next/image";
 import { certificateDate, certificateNumber, certificateValue, type GiftCertificate as CertificateRecord } from "@/lib/data/gift-certificates";
 import styles from "./gift-certificate.module.css";
 
-export function GiftCertificate({ certificate }: { certificate: CertificateRecord }) {
+export function GiftCertificate({ certificate, showPurchaser = false }: {
+  certificate: CertificateRecord;
+  showPurchaser?: boolean;
+}) {
   return (
     <article className={styles.certificate} aria-label="Gift certificate preview">
       <div className={styles.inner}>
@@ -15,6 +18,9 @@ export function GiftCertificate({ certificate }: { certificate: CertificateRecor
             <h2>Gift Certificate</h2>
             <p className={styles.value}>{certificateValue(certificate.amount_cents)}</p>
             {certificate.recipient && <p className={styles.recipient}>Presented to <strong>{certificate.recipient}</strong></p>}
+            {showPurchaser && certificate.purchaser && (
+              <p className={styles.recipient}>Purchased by <strong>{certificate.purchaser}</strong></p>
+            )}
           </div>
           <div className={styles.verification}>
             <div className={styles.stamp}>Club stamp required</div>

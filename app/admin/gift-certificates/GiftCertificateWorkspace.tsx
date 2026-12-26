@@ -21,6 +21,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
 }) {
   const [records, setRecords] = useState(initialRecords);
   const [certificate, setCertificate] = useState<GiftCertificate | null>(null);
+  const [showPurchaser, setShowPurchaser] = useState(false);
   const [issueError, setIssueError] = useState("");
   const [lookupError, setLookupError] = useState("");
   const [searching, setSearching] = useState(false);
@@ -34,6 +35,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
   const issueInProgress = useRef(false);
 
   function openPreview(next: GiftCertificate) {
+    setShowPurchaser(false);
     setCertificate(next);
     requestAnimationFrame(() => preview.current?.focus());
   }
@@ -144,9 +146,18 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
                 <h2 className="text-lg font-bold">Certificate preview</h2>
                 <p className="mt-1 text-sm text-[#b4c5db]">Match the value to the receipt, then stamp and initial the printed certificate.</p>
               </div>
-              <button type="button" className={button} onClick={() => window.print()}>Print certificate</button>
+              <div className="flex flex-wrap items-center gap-3">
+                {certificate.purchaser && (
+                  <label className="flex items-center gap-2 text-sm font-semibold">
+                    <input type="checkbox" className="h-4 w-4 accent-yellow-400" checked={showPurchaser}
+                      onChange={event => setShowPurchaser(event.target.checked)} />
+                    Show purchaser name on certificate
+                  </label>
+                )}
+                <button type="button" className={button} onClick={() => window.print()}>Print certificate</button>
+              </div>
             </div>
-            <PrintableCertificate certificate={certificate} />
+            <PrintableCertificate certificate={certificate} showPurchaser={showPurchaser} />
           </section>
         )}
 
