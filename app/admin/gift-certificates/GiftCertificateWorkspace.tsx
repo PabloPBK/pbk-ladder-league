@@ -31,6 +31,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
   const [duplicate, setDuplicate] = useState(false);
   const [verified, setVerified] = useState<number | null>(null);
   const [searched, setSearched] = useState(false);
+  const [lookupTerm, setLookupTerm] = useState("");
   const issueForm = useRef<HTMLFormElement>(null);
   const preview = useRef<HTMLDivElement>(null);
   const requestId = useRef<string | null>(null);
@@ -109,10 +110,11 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
     setSearching(true);
     setLookupError("");
     try {
-      const result = await findGiftCertificates(term);
+      const result = await findGiftCertificates(term.trim().replace(/^#/, ""));
       if ("error" in result) setLookupError(result.error);
       else {
         setRecords(result.records);
+        setLookupTerm(term);
         setSearched(Boolean(term.trim()));
       }
     } catch {
@@ -207,10 +209,10 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
         )}
 
         <section className={panel} aria-labelledby="gift-certificate-lookup">
-          <h2 id="gift-certificate-lookup" className="text-lg font-bold">Find a PBKNW-issued certificate</h2>
+          <h2 id="gift-certificate-lookup" className="text-lg font-bold">Find a gift certificate</h2>
           <form onSubmit={search} className="mt-4 flex flex-wrap items-end gap-2">
             <label className="grid min-w-[14rem] flex-1 gap-1.5 text-sm font-semibold">
-              Certificate number, PodPlay receipt, or full purchaser name
+              Certificate number, PodPlay receipt, or purchaser name
               <input className={field} name="query" maxLength={80} autoComplete="off" />
             </label>
             <button type="submit" className={secondary} disabled={searching}>{searching ? "Searching…" : "Search"}</button>
@@ -218,7 +220,7 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
           {verified !== null && <p role="status" className="mt-3 text-sm text-green-200">Certificate #{verified} updated.</p>}
           {lookupError && <p role="alert" className="mt-3 text-sm text-red-200">{lookupError}</p>}
           <div className="mt-5">
-            <h3 className="text-sm font-bold text-[#b4c5db]">{searched ? "Search results" : "Recent certificates"}</h3>
+            <h3 className="text-sm font-bold text-[#b4c5db]">{searched ? "Newly issued certificate results" : "Recent certificates"}</h3>
             {records.length ? (
               <ul className="mt-2 divide-y divide-[#33465d]">
                 {records.map(row => (
@@ -240,12 +242,12 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
                 ))}
               </ul>
             ) : (
-              <p role="status" className="mt-3 text-sm text-[#b4c5db]">{searched ? "No certificates matched your search." : "No certificates have been created yet."}</p>
+              <p role="status" className="mt-3 text-sm text-[#b4c5db]">{searched ? "No newly issued certificates matched. See historical inventory below." : "No certificates have been created yet."}</p>
             )}
           </div>
         </section>
 
-        <HistoricalGiftInventory records={historicalRecords} className={panel} />
+        <HistoricalGiftInventory records={historicalRecords} className={panel} lookupTerm={lookupTerm} />
       </div>
     </AppLayout>
   );
