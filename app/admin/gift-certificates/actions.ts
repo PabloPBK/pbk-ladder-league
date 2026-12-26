@@ -26,6 +26,12 @@ export async function issueGiftCertificate(form: FormData, requestId: string, al
       return { error: "Start a new certificate and try again." };
     }
 
+    if (input.receipt.toUpperCase() === "TRAINING-0000") {
+      return { certificate: { id: requestId, certificate_number: 0, podplay_receipt: "TRAINING-0000",
+        amount_cents: input.amountCents, purchaser: input.purchaser, recipient: input.recipient,
+        gift_message: input.message, issued_at: new Date().toISOString(),
+        verification_status: "void", verification_version: 0, remaining_gift_cents: 0 } };
+    }
     const { data, error } = await supabaseAdmin.rpc("issue_facility_gift_certificate", {
       p_id: requestId,
       p_facility: giftCertificateFacility,
