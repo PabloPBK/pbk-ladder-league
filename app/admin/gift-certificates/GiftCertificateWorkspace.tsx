@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { certificateDate, certificateNumber, certificateValue, giftMessageMaxLength, type GiftCertificate, type GiftCertificateSummary, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { findGiftCertificates, issueGiftCertificate } from "./actions";
@@ -33,6 +34,13 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
   const preview = useRef<HTMLDivElement>(null);
   const requestId = useRef<string | null>(null);
   const issueInProgress = useRef(false);
+
+  const hasPreview = certificate !== null;
+  useEffect(() => {
+    if (!hasPreview) return;
+    document.body.classList.add("gift-certificate-printing");
+    return () => document.body.classList.remove("gift-certificate-printing");
+  }, [hasPreview]);
 
   function openPreview(next: GiftCertificate) {
     setShowPurchaser(false);
@@ -163,6 +171,12 @@ export function GiftCertificateWorkspace({ initialRecords, historicalRecords, su
             </div>
             <PrintableCertificate certificate={certificate} showPurchaser={showPurchaser} />
           </section>
+        )}
+        {certificate && createPortal(
+          <div className={styles.printSheet}>
+            <PrintableCertificate certificate={certificate} showPurchaser={showPurchaser} />
+          </div>,
+          document.body,
         )}
 
         <section className={panel} aria-labelledby="gift-certificate-lookup">

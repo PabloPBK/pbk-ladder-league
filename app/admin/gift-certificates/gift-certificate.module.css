@@ -134,31 +134,25 @@
   .metadata { grid-template-columns: repeat(2, 1fr); }
 }
 
+.printSheet {
+  display: none;
+}
+
 @media print {
   @page { size: letter portrait; margin: 0.5in; }
 
-  /* Keep the certificate in the DOM while removing every surrounding UI sibling. */
-  :global(html):has(.certificate) {
-    background: white !important;
-    color-scheme: light !important;
-  }
-
-  :global(body):has(.certificate) :where(*):has(.certificate) {
-    display: block !important;
-    min-height: 0 !important;
-    height: auto !important;
-    max-height: none !important;
-    max-width: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    outline: 0 !important;
-    background: white !important;
-  }
-
-  :global(body):has(.certificate) :where(*):has(.certificate) > :where(:not(:has(.certificate), .certificate)),
-  :global(body):has(.certificate) > :where(:not(:has(.certificate), .certificate)) {
+  /* The print sheet is a direct child of body, outside the Operations Hub layout. */
+  :global(body.gift-certificate-printing) > :not(.printSheet) {
     display: none !important;
+  }
+
+  :global(body.gift-certificate-printing) > .printSheet {
+    display: block !important;
+  }
+
+  :global(body.gift-certificate-printing) > .printSheet,
+  :global(body.gift-certificate-printing) > .printSheet * {
+    visibility: visible !important;
   }
 
   .certificate {
