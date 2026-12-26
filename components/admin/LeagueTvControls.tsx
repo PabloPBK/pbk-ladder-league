@@ -46,7 +46,10 @@ export function LeagueTvControls({ eventId }: { eventId: string }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Unable to send to TV.");
-      setStatus(`${mode === "courts" ? "Court assignments" : "Session live standings"} sent to ${result.screenName}. The TV returns to its usual display when the session ends.`);
+      const returnTime = mode === "courts" && result.scheduledEnd
+        ? "15 minutes before the scheduled end"
+        : "when the session is marked complete";
+      setStatus(`${mode === "courts" ? "Court assignments" : "Session live standings"} sent to ${result.screenName}. The TV returns to its usual display ${returnTime}.`);
       dialog.current?.close();
     } catch (error) {
       setError(error instanceof Error ? error.message : "Unable to send to TV.");

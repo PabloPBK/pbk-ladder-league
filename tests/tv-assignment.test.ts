@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { leagueCourtCutoffReached, linkedLeagueEndTime } from "../lib/data/league-court-display";
 import { circuitTvFromLegacySession, legacyCircuitTvSessionId, savedTvAssignment, tvAssignmentValue, tvModesShowing } from "../lib/data/tv-assignment";
 
 test("saved built-in TV modes match their dropdown value after reload", () => {
@@ -28,4 +29,22 @@ test("older TV players can open the assigned rotation through an allowlisted ses
   assert.equal(circuitTvFromLegacySession("tournament-display-unrecognized--0"), undefined);
   assert.equal(circuitTvFromLegacySession("../tournament-display-all_tournament_rotation--0"), undefined);
   assert.equal(circuitTvFromLegacySession("00000000-0000-4000-8000-000000000010"), undefined);
+});
+
+test("the court display cutoff follows the scheduled Pacific end time", () => {
+  assert.equal(leagueCourtCutoffReached("2026-12-26", "11:00", new Date("2026-12-26T18:44:59Z")), false);
+  assert.equal(leagueCourtCutoffReached("2026-12-26", "11:00", new Date("2026-12-26T18:45:00Z")), true);
+  assert.equal(leagueCourtCutoffReached("2026-07-18", "11:00", new Date("2026-07-18T17:45:00Z")), true);
+  assert.equal(leagueCourtCutoffReached("2026-12-26", "11:00", new Date("2026-12-26T03:00:00Z")), false);
+  assert.equal(leagueCourtCutoffReached("2026-12-26", null, new Date("2026-12-27T19:00:00Z")), false);
+});
+
+test("the lobby schedule can override the registration time only for the linked session and day", () => {
+  const schedule = { schedule_date: "2026-12-26", events: [
+    { type: "League", start: "09:00", end: "11:00", leagueSnapshot: { eventId: "morning" } },
+    { type: "League", start: "11:00", end: "13:00", leagueSnapshot: { eventId: "afternoon" } },
+  ] };
+  assert.equal(linkedLeagueEndTime(schedule, "afternoon", "2026-12-26"), "13:00");
+  assert.equal(linkedLeagueEndTime(schedule, "afternoon", "2026-12-27"), null);
+  assert.equal(linkedLeagueEndTime(schedule, "other", "2026-12-26"), null);
 });

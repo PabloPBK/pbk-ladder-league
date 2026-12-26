@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 
+import { leagueCourtCutoffReached } from "@/lib/data/league-court-display";
 import { isUuid } from "@/lib/data/league-listings";
 import { getStaffApiDenial } from "@/lib/server/require-auth";
+import { getLeagueCourtEnd } from "@/lib/server/league-tv";
 import { getTVDatabase } from "@/lib/server/tv-database";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
@@ -40,6 +42,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
     if (screenError) throw screenError;
     if (!screen) return NextResponse.json({ error: "That TV is unavailable." }, { status: 404 });
 
+    let scheduledEnd: string | null = null;
+    if (body.mode === "courts") {
+      const { data: event, error: eventError } = await supabaseAdmin.from("league_events")
+        .select("id,season_id,event_date").eq("id", eventId).maybeSingle();
+      if (eventError) throw eventError;
+      if (event) {
+        scheduledEnd = await getLeagueCourtEnd(event);
+        if (leagueCourtCutoffReached(event.event_date, scheduledEnd)) {
+          return NextResponse.json({ error: "The court assignment display closes 15 minutes before the scheduled session ends." }, { status: 409 });
+        }
+      }
+    }
+
     const { data: assigned, error } = await supabaseAdmin.rpc("assign_league_session_tv", {
       p_screen_id: screen.id, p_event_id: eventId, p_mode: body.mode,
     });
@@ -47,7 +62,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ eve
     if (!assigned) {
       return NextResponse.json({ error: "Start the session and generate Round 1 before sending it to a TV." }, { status: 409 });
     }
-    return NextResponse.json({ screenName: screen.name }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ screenName: screen.name, scheduledEnd }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Unable to assign a league session TV", error);
     return NextResponse.json({ error: "Unable to send the session to that TV." }, { status: 500 });
