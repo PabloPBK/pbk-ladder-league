@@ -6,18 +6,20 @@ import { certificateValue, type HistoricalGiftCertificate } from "@/lib/data/gif
 import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
 
 const pageSize = 15;
-export function HistoricalGiftInventory({ records: initialRecords, className }: {
+export function HistoricalGiftInventory({ records: initialRecords, className, lookupTerm }: {
   records: HistoricalGiftCertificate[];
   className: string;
+  lookupTerm?: string;
 }) {
   const [records, setRecords] = useState(initialRecords);
   const [saved, setSaved] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
-  const term = search.trim().toLowerCase().replace(/^#/, "");
+  const term = (lookupTerm ?? search).trim().toLowerCase().replace(/^(?:gc-\s*|#)/, "");
   const matches = records.filter(row => String(row.certificate_number).includes(term)
     || row.purchaser?.toLowerCase().includes(term));
-  const start = page * pageSize;
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
+  const start = currentPage * pageSize;
   const visible = matches.slice(start, start + pageSize);
   const pending = records.filter(row => row.verification_status === "pending").length;
 
@@ -28,12 +30,12 @@ export function HistoricalGiftInventory({ records: initialRecords, className }: 
       {saved !== null && <p role="status" className="mt-2 text-sm text-green-200">Certificate #{saved} updated.</p>}
       {records.length > 0 && (
         <>
-          <label className="mt-4 grid max-w-lg gap-1.5 text-sm font-semibold">
+          {lookupTerm === undefined && <label className="mt-4 grid max-w-lg gap-1.5 text-sm font-semibold">
             Search by certificate number or purchaser
             <input type="search" value={search}
               onChange={event => { setSearch(event.target.value); setPage(0); }}
               className="min-w-0 rounded-lg border border-[#50637c] bg-[#0f1726] px-3 py-2.5 text-white" />
-          </label>
+          </label>}
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
               <thead className="text-[#b4c5db]">
@@ -79,9 +81,9 @@ export function HistoricalGiftInventory({ records: initialRecords, className }: 
               {matches.length > pageSize && (
                 <div className="flex gap-2">
                   <button type="button" className="rounded-lg border border-[#50637c] px-3 py-2 disabled:opacity-50"
-                    disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+                    disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
                   <button type="button" className="rounded-lg border border-[#50637c] px-3 py-2 disabled:opacity-50"
-                    disabled={start + pageSize >= matches.length} onClick={() => setPage(page + 1)}>Next</button>
+                    disabled={start + pageSize >= matches.length} onClick={() => setPage(currentPage + 1)}>Next</button>
                 </div>
               )}
             </div>
