@@ -10,8 +10,8 @@ const paid = { date: "2026-12-24", program: "other", activityName: "Intermediate
 
 test("PB101 prepares several activities and dates together, preserving included and paid activity rules", () => {
   const result = preparePB101Activities([openPlay, guided, { ...openPlay, date: "2026-12-23" }, paid], guest, today);
-  assert.equal(result.ok, true);
   if (!result.ok) throw new Error(result.message);
+  assert.equal(result.ok, true);
   assert.equal(result.records.length, 4);
   assert.deepEqual(result.records[0], {
     attendance_date: "2026-12-22", program: openPlay.program, activity_name: null, attendance_status: "attended",
