@@ -7,6 +7,7 @@ import { issueGiftCertificate, saveGiftSaleCorrection, searchGiftCertificates, m
 import { GiftCertificate as PrintableCertificate } from "./GiftCertificate";
 import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
 import { GiftRedemptionDetails, GiftRedemptionHistoryEditor } from "./GiftRedemptionHistory";
+import { GiftAccountantReports } from "./GiftAccountantReports";
 import { filterGiftSales, giftSalesReport, type GiftSalesFilters } from "@/lib/data/gift-sales-report";
 import styles from "./gift-certificate.module.css";
 
@@ -22,6 +23,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
   canCorrect: boolean;
 }) {
   const [training, setTraining] = useState(false);
+  const [accountantOpen,setAccountantOpen]=useState(false);
   const [records, setRecords] = useState<GiftLookupRecord[]>([]);
   const [certificate, setCertificate] = useState<GiftCertificate | null>(null);
   const [showPurchaser, setShowPurchaser] = useState(false);
@@ -151,7 +153,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
   }
 
   async function loadView(next: "search"|"sales"|"reconciliation"|"inventory"|"review"|"redemptions", term = query) {
-    setLoading(true); setLookupError(""); setAudit(null); setView(next); setInventoryPage(0); setRecords([]);
+    setAccountantOpen(false); setLoading(true); setLookupError(""); setAudit(null); setView(next); setInventoryPage(0); setRecords([]);
     try {
       const result = next === "search" ? await searchGiftCertificates(term) : await managementGiftRecords(next);
       if ("error" in result) setLookupError(result.error);
@@ -203,11 +205,13 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">
             <button className={secondary} onClick={()=>void loadView("sales")}>Certificate Reports</button>
+            {canCorrect&&<button className={secondary} type="button" onClick={()=>{setView("");setRecords([]);setAccountantOpen(open=>!open);}}>Accountant Reports</button>}
             <button className={secondary} onClick={()=>void loadView("reconciliation")}>Reconciliation</button>
             <button className={secondary} onClick={()=>void loadView("inventory")}>Historical Inventory</button>
             <button className={secondary} onClick={()=>void loadView("redemptions")}>Redemption History</button>
           </div>
         </section>}
+        {canCorrect&&accountantOpen&&<GiftAccountantReports onClose={()=>setAccountantOpen(false)}/>}
         <div className={panel}>
           <h2 className="text-lg font-bold">Sell Gift Certificate</h2>
           <form ref={issueForm} className="mt-4 space-y-4" onSubmit={event => { event.preventDefault(); void issue(); }}

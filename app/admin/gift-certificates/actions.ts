@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { giftCertificateFacility, giftCertificatePath, giftTrainingReceipt, isGiftTrainingReceipt, giftCertificateInput, giftMatches, giftCertificateSearchNumber, type GiftCertificate, type GiftLookupRecord } from "@/lib/data/gift-certificates";
 import { giftSalesColumns, giftSalesStaff, giftLookupRecords, requireGiftManagement, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import type { GiftAccountantData, GiftAccountantHistoryValue } from "@/lib/data/gift-accountant-report";
 
 type ActionError = { error: string };
 type Issuance = { certificate: GiftCertificate } | { duplicate: true } | ActionError;
@@ -236,5 +237,23 @@ export async function giftRegisterAudit(reference:string):Promise<{records:Recor
       .eq("facility_code",giftCertificateFacility).eq("certificate_reference",reference).order("created_at",{ascending:false});
     if(error)throw error;
     return {records:data??[]};
+  }catch(error){return giftCertificateError(error);}
+}
+
+
+export async function giftAccountantReportData():Promise<GiftAccountantData|ActionError>{
+  try{
+    await requireGiftManagement();
+    const records=await giftLookupRecords();
+    const historyValues:GiftAccountantHistoryValue[]=[];
+    for(let offset=0;;offset+=500){
+      const {data,error}=await supabaseAdmin.from("facility_gift_certificate_inventory")
+        .select("certificate_number,recorded_gift_cents,recorded_club_credit_cents")
+        .eq("facility_code",giftCertificateFacility).order("certificate_number").range(offset,offset+499).returns<GiftAccountantHistoryValue[]>();
+      if(error)throw error;
+      historyValues.push(...(data??[]));
+      if(!data||data.length<500)break;
+    }
+    return {records,historyValues,generatedAt:new Date().toISOString()};
   }catch(error){return giftCertificateError(error);}
 }
