@@ -21,7 +21,7 @@ test("full redemption migration preserves records, activates completed sales, an
   await db.exec(`insert into public.facility_gift_certificate_inventory(facility_code,certificate_number,purchaser,recorded_gift_cents,recorded_club_credit_cents,source_page)
     values ('lynnwood',1001,'Historical Organization',5000,0,1),('poulsbo',1001,'Other facility',7000,0,1);
     insert into public.facility_gift_certificate_inventory(facility_code,certificate_number,recorded_gift_cents,recorded_club_credit_cents,source_page,verification_status,remaining_gift_cents,remaining_club_credit_cents,verified_at)
-    values ('lynnwood',1002,400,0,1,'open',40000,0,now());`);
+    values ('lynnwood',1002,400,0,1,'open',40000,0,now()), ('lynnwood',1003,5000,1000,1,'open',5000,0,now());`);
   await db.exec(await readFile(new URL("../supabase/migrations/20261227154045_gift_certificate_full_redemption.sql",import.meta.url),"utf8"));
   await db.exec("set role service_role");
   const sale=(await db.query<{result:{certificate:GiftLookupRecord}}>("select public.issue_facility_gift_sale_with_organization($1,'lynnwood','PB-1',4500,'Buyer','Recipient',$2,false,null,$3,'Entrant','Organization XYZ') as result",[id,actor,seller])).rows[0].result.certificate;
@@ -32,6 +32,7 @@ test("full redemption migration preserves records, activates completed sales, an
   assert.equal((await rows()).filter(x=>giftMatches(x,"organization xyz")).length,1);
   assert.equal((await rows()).filter(x=>giftMatches(x,"historical organization")).length,1);
   assert.equal(summarizeGiftCertificates(await rows()).pending_count,1);
+  assert.equal((await rows()).find(x=>x.certificate_number===1003)?.needs_review,false);
   const corrected=await db.query("select public.correct_historical_gift_details('lynnwood',1001,0,$1,'HIST-1','2026-01-01',null,'Historical Recipient','Historical Organization','Known seller',null,'Receipt reviewed') as status",[actor]);
   assert.deepEqual(corrected.rows,[{status:"saved"}]);
   assert.equal((await rows()).find(x=>x.certificate_number===1001)?.verification_status,"pending");

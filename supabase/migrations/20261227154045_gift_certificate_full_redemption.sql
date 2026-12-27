@@ -66,7 +66,7 @@ WITH records AS (
   SELECT 'historical',facility_code,'historical-'||certificate_number,certificate_number,podplay_receipt,recorded_gift_cents,purchaser,
     recipient,organization,NULL,imported_at,NULL,sold_by_name,entered_by_name,sale_date,0,verification_status,verification_version,notes,
     (verification_status='open' AND (recorded_gift_cents<=0 OR remaining_gift_cents IS DISTINCT FROM recorded_gift_cents
-     OR coalesce(remaining_club_credit_cents,0)>0 OR recorded_club_credit_cents>0))
+     OR coalesce(remaining_club_credit_cents,0)>0))
   FROM public.facility_gift_certificate_inventory
 )
 SELECT records.*, r.state AS redemption_state,r.employee_name AS redemption_employee,
@@ -123,9 +123,7 @@ BEGIN
       OR NOT coalesce(p_confirm,false) OR nullif(btrim(p_notes),'') IS NULL OR cert.needs_review
       THEN RETURN jsonb_build_object('status','unavailable'); END IF;
     IF p_operation<>'void' AND cert.verification_status<>'pending' THEN RETURN jsonb_build_object('status','unavailable'); END IF;
-    IF p_operation='verify' AND (cert.amount_cents<=0 OR (p_kind='historical' AND EXISTS (
-      SELECT 1 FROM public.facility_gift_certificate_inventory WHERE facility_code=p_facility AND certificate_number=p_number
-        AND recorded_club_credit_cents>0))) THEN RETURN jsonb_build_object('status','unavailable'); END IF;
+    IF p_operation='verify' AND cert.amount_cents<=0 THEN RETURN jsonb_build_object('status','unavailable'); END IF;
     new_status := CASE p_operation WHEN 'verify' THEN 'open' WHEN 'verify_redeemed' THEN 'redeemed' ELSE 'void' END;
     INSERT INTO public.facility_gift_certificate_sales_audit(facility_code,certificate_number,action,actor_user_id,previous,updated)
       VALUES(p_facility,p_number,'verification_'||p_operation,p_actor,to_jsonb(cert),jsonb_build_object('status',new_status,'evidence',p_notes,'kind',p_kind));

@@ -69,7 +69,7 @@ export function GiftVerificationEditor({ record, canCorrect, onSaved }: {
           <option value="verify">Verify as active</option><option value="verify_redeemed">Verify historically redeemed</option><option value="void">Void</option></select> : <p>Void this active certificate.</p>}
         <label className="block">Evidence / reason (required)<textarea className={field} name="notes" required maxLength={2000}/></label>
         {locked && mode==="recover_complete" && <label className="block">PodPlay reference<input name="reference" className={field} maxLength={200}/></label>}
-        <label className="flex gap-2"><input name="confirm" type="checkbox" required/> I verified the underlying records in PodPlay and confirm this action.</label>
+        <label className="flex gap-2"><input name="confirm" type="checkbox" required/> I verified the underlying records in PodPlay and confirm this action. For active verification, the full value remains available and no certificate credit has been transferred.</label>
         <button className={button} disabled={busy}>Save management decision</button>
       </form>
     </details>}
