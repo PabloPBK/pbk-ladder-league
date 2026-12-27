@@ -116,7 +116,7 @@ export async function managementGiftRecords(mode: "sales" | "reconciliation" | "
     await requireGiftManagement();
     const records = await giftLookupRecords();
     if (mode === "redemptions") return { records: records.filter(row => row.verification_status === "redeemed" || row.historical_register).reverse() };
-    if (mode === "sales") return { records: records.filter(row => row.kind === "issued") };
+    if (mode === "sales") return { records };
     if (mode === "reconciliation") return { records: records.filter(row => row.verification_status === "pending") };
     if (mode === "review") return { records: records.filter(row => row.needs_review || row.redemption_state === "reserved") };
     if (mode === "inventory") return { records };

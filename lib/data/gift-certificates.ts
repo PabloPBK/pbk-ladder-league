@@ -14,6 +14,8 @@ export type GiftCertificateSummary = {
   redeemed_unknown_count?: number;
   void_count: number;
   sales_value: number;
+  sales_count: number;
+  sales_unknown_count: number;
   review_count: number;
 };
 
@@ -135,7 +137,7 @@ export type GiftLookupRecord = GiftCertificate & {
   };
 };
 
-export function giftMatches(row: GiftLookupRecord, query: string) {
+export function giftMatches(row: GiftCertificate & Partial<GiftLookupRecord>, query: string) {
   const term = query.trim().toLowerCase();
   if (!term) return false;
   return row.certificate_number === giftCertificateSearchNumber(term) ||
@@ -148,11 +150,12 @@ export function summarizeGiftCertificates(rows: GiftLookupRecord[]): GiftCertifi
   const pending = rows.filter(row => row.verification_status === "pending");
   const redeemed = rows.filter(row => row.verification_status === "redeemed");
   const sum = (items: GiftLookupRecord[]) => items.reduce((total, item) => total + item.amount_cents, 0);
+  const sales = summarizeRecordedCertificateValue(rows);
   return { active_count: active.length, outstanding_gift_cents: sum(active), outstanding_club_credit_cents: 0,
     pending_count: pending.length, pending_value: sum(pending), redeemed_count: redeemed.length, redeemed_value: redeemed.reduce((total,row)=>total+(giftRedeemedValue(row)??0),0),
     redeemed_unknown_count: redeemed.filter(row=>giftRedeemedValue(row)===null).length,
     void_count: rows.filter(row => row.verification_status === "void").length,
-    sales_value: sum(rows.filter(row => row.kind === "issued")), review_count: rows.filter(row => row.needs_review || row.redemption_state === "reserved").length };
+    sales_value: sales.value, sales_count: sales.count, sales_unknown_count: sales.unknownCount, review_count: rows.filter(row => row.needs_review || row.redemption_state === "reserved").length };
 }
 
 export type GiftRegisterRecord = {
@@ -173,6 +176,26 @@ export function giftRedeemedValue(row: GiftLookupRecord): number|null {
 export function giftLookupCertificateValue(row: GiftLookupRecord): string {
   if (row.kind === "archive" && row.historical_register?.recorded_base_cents == null) return "Not recorded separately";
   return certificateValue(row.amount_cents);
+}
+
+
+// A historical register-only record may have an unsplit value (including historical
+// promotional credit) rather than a separate face value. Preserve that recorded total;
+// never count a matched historical record twice or treat a redemption as a new sale.
+export function giftRecordedCertificateValue(row: GiftCertificate | GiftLookupRecord): number | null {
+  if ("kind" in row && row.kind === "archive") {
+    return row.historical_register?.recorded_redeemed_cents ?? row.historical_register?.redeemed_value_cents ?? null;
+  }
+  return row.amount_cents > 0 ? row.amount_cents : null;
+}
+
+export function summarizeRecordedCertificateValue(rows: GiftCertificate[]) {
+  const included = rows.filter(row => row.verification_status !== "void" && !isGiftTrainingReceipt(row.podplay_receipt));
+  return {
+    count: included.length,
+    value: included.reduce((sum,row)=>sum+(giftRecordedCertificateValue(row)??0),0),
+    unknownCount: included.filter(row=>giftRecordedCertificateValue(row)===null).length,
+  };
 }
 
 // One certificate, one result: overlap with a previously imported inventory row keeps its

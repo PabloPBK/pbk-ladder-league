@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { certificateNumber, certificateValue, giftLookupCertificateValue, giftRedeemedValue, giftCertificateSaleDate, giftMessageMaxLength, isGiftTrainingReceipt, type GiftCertificate, type GiftCertificateSummary, type GiftSalesEmployee, type GiftLookupRecord } from "@/lib/data/gift-certificates";
+import { certificateNumber, certificateValue, giftLookupCertificateValue, giftRedeemedValue, giftRecordedCertificateValue, summarizeRecordedCertificateValue, giftCertificateSaleDate, giftMessageMaxLength, isGiftTrainingReceipt, type GiftCertificate, type GiftCertificateSummary, type GiftSalesEmployee, type GiftLookupRecord } from "@/lib/data/gift-certificates";
 import { issueGiftCertificate, saveGiftSaleCorrection, searchGiftCertificates, managementGiftRecords, correctHistoricalGiftDetails, giftManagementAudit, giftRegisterAudit } from "./actions";
 import { GiftCertificate as PrintableCertificate } from "./GiftCertificate";
 import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
@@ -54,7 +54,8 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
       else {setVerified(row.certificate_number);void loadView(view||"search");}
     } finally {setSavingCorrection(false);}
   }
-  const matches = view === "sales" ? filterGiftSales(records, filters) as GiftLookupRecord[] : records;
+  const matches = view === "sales" ? filterGiftSales(records, filters) : records;
+  const reportTotal=summarizeRecordedCertificateValue(matches);
   const pageSize = 15;
   const page = Math.min(inventoryPage, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
   const issueForm = useRef<HTMLFormElement>(null);
@@ -197,11 +198,11 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
             <div><dt><button className="text-left underline" type="button" onClick={()=>void loadView("redemptions")}>Redeemed certificates</button></dt><dd className="text-xl font-bold">{summary.redeemed_count}</dd></div>
             <div><dt>Total redeemed value</dt><dd className="text-xl font-bold">{certificateValue(summary.redeemed_value)}{(summary.redeemed_unknown_count??0)>0&&<span className="block text-xs font-normal">Excludes {summary.redeemed_unknown_count} unknown values</span>}</dd></div>
             <div><dt>Voided certificates</dt><dd className="text-xl font-bold">{summary.void_count}</dd></div>
-            <div><dt>PBKNW certificate sales</dt><dd className="text-xl font-bold">{certificateValue(summary.sales_value)}</dd></div>
+            <div><dt><button type="button" className="text-left underline" onClick={()=>void loadView("sales")}>Total certificate value</button></dt><dd className="text-xl font-bold">{certificateValue(summary.sales_value)}</dd><p className="text-xs text-[#b4c5db]">{summary.sales_count} non-void certificates{summary.sales_unknown_count>0&&<> · {summary.sales_unknown_count} with unknown value</>}</p></div>
             <div><dt><button className="underline" onClick={()=>void loadView("review")}>Management review</button></dt><dd className="text-xl font-bold">{summary.review_count}</dd></div>
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button className={secondary} onClick={()=>void loadView("sales")}>Sales Reports</button>
+            <button className={secondary} onClick={()=>void loadView("sales")}>Certificate Reports</button>
             <button className={secondary} onClick={()=>void loadView("reconciliation")}>Reconciliation</button>
             <button className={secondary} onClick={()=>void loadView("inventory")}>Historical Inventory</button>
             <button className={secondary} onClick={()=>void loadView("redemptions")}>Redemption History</button>
@@ -291,19 +292,23 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
           {loading && <p role="status">Loading certificates…</p>}
           {view && !loading && <div className="mt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold">{view === "search" ? "Search results" : view === "sales" ? "Sales reports" : view === "inventory" ? "Full inventory" : view === "review" ? "Management review" : view === "redemptions" ? "Redemption History" : "Pending verification"} · {matches.length}</h3>
+              <h3 className="font-bold">{view === "search" ? "Search results" : view === "sales" ? "Certificate reports" : view === "inventory" ? "Full inventory" : view === "review" ? "Management review" : view === "redemptions" ? "Redemption History" : "Pending verification"} · {matches.length}</h3>
               {view==="redemptions"&&<p className="font-semibold">Recorded redeemed value: {certificateValue(matches.reduce((total,row)=>total+(giftRedeemedValue(row)??0),0))}{matches.some(row=>row.verification_status!=="redeemed")&&<span className="block text-xs text-yellow-200">{matches.filter(row=>row.verification_status!=="redeemed").length} register conflicts require management confirmation.</span>}</p>}
-              {view==="sales" && canCorrect && <button type="button" className={secondary} disabled={!matches.length || printing} onClick={()=>void printSales(matches)}>Print Sales Report</button>}
+              {view==="sales" && canCorrect && <button type="button" className={secondary} disabled={!matches.length || printing} onClick={()=>void printSales(matches)}>Print Certificate Report</button>}
               <button className={secondary} onClick={()=>{setView("");setRecords([])}}>Close results</button>
             </div>
-            {view==="sales" && canCorrect && <div className="my-3 grid gap-2 sm:grid-cols-3">
+            {view==="sales" && canCorrect && <div className="my-3 space-y-3">
+              <p className="font-semibold">{reportTotal.count} non-void certificates · {certificateValue(reportTotal.value)} recorded value</p>
+              <p className="text-xs text-[#b4c5db]">Includes historical and newly issued certificates; excludes voided values. Historical totals may include promotions or donations, not verified cash receipts. Date filters exclude records without a sale date.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+              <label>Search<input type="search" className={field+" w-full"} value={filters.query} onChange={e=>setFilters(f=>({...f,query:e.target.value}))} placeholder="Certificate, name or receipt"/></label>
               <label>From<input type="date" className={field} value={filters.from} onChange={e=>setFilters(f=>({...f,from:e.target.value}))}/></label>
               <label>Through<input type="date" className={field} value={filters.to} onChange={e=>setFilters(f=>({...f,to:e.target.value}))}/></label>
               <label>Employee<select className={field} value={filters.employee} onChange={e=>setFilters(f=>({...f,employee:e.target.value}))}><option value="">All</option>{employees.map(e=><option key={e.id}>{e.display_name}</option>)}</select></label>
-            </div>}
+            </div></div>}
             <ul className="divide-y divide-[#33465d]">
               {matches.slice(page*pageSize,(page+1)*pageSize).map(row=><li key={row.id} className="space-y-3 py-4">
-                <p className="font-bold">#{certificateNumber(row.certificate_number)} · Certificate value {giftLookupCertificateValue(row)}</p>
+                <p className="font-bold">#{certificateNumber(row.certificate_number)} · {view==="sales" ? "Recorded value "+(giftRecordedCertificateValue(row)===null?"Not recorded":certificateValue(giftRecordedCertificateValue(row)!)) : "Certificate value "+giftLookupCertificateValue(row)}</p>
                 <dl className="grid gap-2 text-sm sm:grid-cols-2">
                   {Object.entries({"Purchaser":row.purchaser,"Recipient":row.recipient,"Organization":row.organization,"Sold by":row.sold_by_name,"Entered by":row.entered_by_name,"PodPlay receipt":row.podplay_receipt,"Sale date":giftCertificateSaleDate(row),"Notes":row.notes??row.gift_message}).map(([name,value])=><div key={name}><dt className="text-[#b4c5db]">{name}</dt><dd>{value??"Not recorded"}</dd></div>)}
                 </dl>
@@ -314,7 +319,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
                 {row.kind!=="archive"&&<GiftVerificationEditor key={row.id+row.verification_version+row.redemption_state} record={row} canCorrect={canCorrect} onSaved={()=>void loadView(view || "search")}/>}
                 <div className="flex flex-wrap gap-2">
                   {(row.kind==="issued" || (row.verification_status==="open" && !row.needs_review && !row.redemption_state)) && <button className={secondary} onClick={()=>openPreview(row)}>Preview / Reprint</button>}
-                  {row.kind!=="archive"&&<button className={secondary} disabled={printing} onClick={()=>void printSales([row],true)}>Print Sales Record</button>}
+                  <button className={secondary} disabled={printing} onClick={()=>void printSales([row],true)}>{row.kind==="archive"?"Print Certificate Record":"Print Sales Record"}</button>
                 </div>
                 {canCorrect && <><button className={secondary} onClick={()=>void showAudit(row)}>Review audit / redemption history</button>
                   {audit?.id===row.id&&<pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded bg-[#0f1726] p-3 text-xs">{audit.text}</pre>}</>}
