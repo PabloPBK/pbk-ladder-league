@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { giftCertificateFacility, giftCertificatePath, giftCertificateInput, giftVerificationInput, type GiftCertificate, type GiftVerification } from "@/lib/data/gift-certificates";
-import { giftCertificateRecords, giftVerificationColumns, historicalCreditColumn, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
+import { giftCertificateFacility, giftCertificatePath, giftTrainingReceipt, isGiftTrainingReceipt, giftCertificateInput, giftVerificationInput, type GiftCertificate, type GiftVerification } from "@/lib/data/gift-certificates";
+import { giftSalesColumns, giftSalesStaff, giftVerificationColumns, historicalCreditColumn, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 type ActionError = { error: string };
@@ -26,13 +26,16 @@ export async function issueGiftCertificate(form: FormData, requestId: string, al
       return { error: "Start a new certificate and try again." };
     }
 
-    if (input.receipt.toUpperCase() === "TRAINING-0000") {
-      return { certificate: { id: requestId, certificate_number: 0, podplay_receipt: "TRAINING-0000",
+    if (isGiftTrainingReceipt(input.receipt)) {
+      return { certificate: { id: requestId, certificate_number: 0, podplay_receipt: giftTrainingReceipt,
         amount_cents: input.amountCents, purchaser: input.purchaser, recipient: input.recipient,
         gift_message: input.message, issued_at: new Date().toISOString(),
         verification_status: "void", verification_version: 0, remaining_gift_cents: 0 } };
     }
-    const { data, error } = await supabaseAdmin.rpc("issue_facility_gift_certificate", {
+    const seller = form.get("soldBy");
+    if (typeof seller !== "string" || !uuid.test(seller)) return { error: "Choose the employee who sold this certificate." };
+    const staff = await giftSalesStaff(user.id);
+    const { data, error } = await supabaseAdmin.rpc("issue_facility_gift_sale", {
       p_id: requestId,
       p_facility: giftCertificateFacility,
       p_receipt: input.receipt,
@@ -42,46 +45,55 @@ export async function issueGiftCertificate(form: FormData, requestId: string, al
       p_actor: user.id,
       p_allow_repeat: allowRepeat === true,
       p_message: input.message,
+      p_seller: seller,
+      p_entered_name: staff.currentName ?? user.email ?? "Staff account",
     });
     if (error) throw error;
+    if (data?.status === "invalid_seller") return { error: "Choose an active Lynnwood employee." };
     if (data?.status === "duplicate") return { duplicate: true };
     if (data?.status === "conflict") return { error: "This request was already used. Search for the existing certificate or start a new one." };
     if (data?.status !== "issued" || !data.certificate) throw new Error("INVALID_ISSUANCE");
     const { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient, gift_message,
-      issued_at, verification_status, verification_version, remaining_gift_cents } = data.certificate as GiftCertificate;
+      issued_at, verification_status, verification_version, remaining_gift_cents,
+      sold_by_employee_id, sold_by_name, entered_by_name, sale_date, sales_version } = data.certificate as GiftCertificate;
     revalidatePath(giftCertificatePath);
     return { certificate: { id, certificate_number, podplay_receipt, amount_cents, purchaser, recipient, gift_message,
-      issued_at, verification_status, verification_version, remaining_gift_cents } };
+      issued_at, verification_status, verification_version, remaining_gift_cents,
+      sold_by_employee_id, sold_by_name, entered_by_name, sale_date, sales_version } };
   } catch (error) {
     return giftCertificateError(error);
   }
 }
 
-export async function findGiftCertificates(query: string): Promise<{ records: GiftCertificate[] } | ActionError> {
-  try {
-    await requireGiftCertificateAccess();
-    const term = String(query).trim().toLowerCase();
-    if (term.length > 80) return { error: "Use a certificate number, receipt number, or full purchaser name." };
-    if (!term) {
-      const { data, error } = await giftCertificateRecords();
-      if (error) throw error;
-      return { records: data ?? [] };
-    }
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    const number = /^(?:gc-)?0*(\d{1,10})$/.exec(term);
-    const searches = [
-      giftCertificateRecords({ column: "receipt_key", value: term }),
-      giftCertificateRecords({ column: "purchaser_key", value: term }),
-    ];
-    if (number && Number(number[1]) <= 2147483647) {
-      searches.push(giftCertificateRecords({ column: "certificate_number", value: Number(number[1]) }));
+export async function saveGiftSaleCorrection(number: number, version: number, form: FormData):
+  Promise<{ certificate: GiftCertificate } | ActionError> {
+  try {
+    const user = await requireGiftCertificateAccess();
+    if (!(await giftSalesStaff(user.id)).canCorrect) throw new Error("STAFF_ACCESS_DENIED");
+    const seller = String(form.get("soldBy") ?? "");
+    const receipt = String(form.get("receipt") ?? "").trim();
+    const date = String(form.get("saleDate") ?? "");
+    if (!Number.isInteger(number) || number < 1 || number > 2147483647
+      || !Number.isInteger(version) || version < 0 || version >= 2147483647) return { error: "Reload and try again." };
+    if ((seller && !uuid.test(seller)) || receipt.length > 80 || /[\p{Cc}\p{Cf}]/u.test(receipt)
+      || isGiftTrainingReceipt(receipt) || (date && !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
+      return { error: "Check the salesperson, PodPlay receipt, and sale date." };
     }
-    const records = new Map<string, GiftCertificate>();
-    for (const result of await Promise.all(searches)) {
-      if (result.error) throw result.error;
-      for (const certificate of result.data ?? []) records.set(certificate.id, certificate);
-    }
-    return { records: [...records.values()].sort((a, b) => b.certificate_number - a.certificate_number).slice(0, 25) };
+    if (!seller && !receipt && !date) return { error: "Enter a value to update." };
+    const { data, error } = await supabaseAdmin.rpc("correct_facility_gift_sale", {
+      p_facility: giftCertificateFacility, p_number: number, p_version: version, p_actor: user.id,
+      p_seller: seller || null, p_receipt: receipt || null, p_sale_date: date || null,
+    });
+    if (error) throw error;
+    if (data !== "saved") return { error: data === "duplicate" ? "That receipt is already on another certificate."
+      : data === "invalid_seller" ? "Choose an active Lynnwood employee." : "The sale changed. Reload and try again." };
+    const record = await supabaseAdmin.from("facility_gift_certificates").select(giftSalesColumns)
+      .eq("facility_code", giftCertificateFacility).eq("certificate_number", number).single();
+    if (record.error) throw record.error;
+    revalidatePath(giftCertificatePath);
+    return { certificate: record.data as unknown as GiftCertificate };
   } catch (error) {
     return giftCertificateError(error);
   }

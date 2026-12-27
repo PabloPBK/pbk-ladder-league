@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { certificateDate, certificateNumber, certificateValue, type GiftCertificate as CertificateRecord } from "@/lib/data/gift-certificates";
+import { giftCertificateSaleDate, certificateNumber, certificateValue, type GiftCertificate as CertificateRecord } from "@/lib/data/gift-certificates";
 import styles from "./gift-certificate.module.css";
 
 export function GiftCertificate({ certificate, showPurchaser = false }: {
@@ -30,8 +30,8 @@ export function GiftCertificate({ certificate, showPurchaser = false }: {
         </div>
         <dl className={styles.metadata}>
           <div><dt>Certificate</dt><dd>{certificate.podplay_receipt === "TRAINING-0000" ? "TEST-0001" : certificateNumber(certificate.certificate_number)}</dd></div>
-          <div><dt>PodPlay receipt</dt><dd>{certificate.podplay_receipt}</dd></div>
-          <div><dt>Issued</dt><dd>{certificateDate(certificate.issued_at)}</dd></div>
+          <div><dt>PodPlay receipt</dt><dd>{certificate.podplay_receipt ?? "Pending verification"}</dd></div>
+          <div><dt>Issued</dt><dd>{giftCertificateSaleDate(certificate)}</dd></div>
         </dl>
       </div>
     </article>

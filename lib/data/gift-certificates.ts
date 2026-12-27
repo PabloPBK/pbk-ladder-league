@@ -1,3 +1,4 @@
+export const giftTrainingReceipt = "TRAINING-0000";
 export const giftCertificatePath = "/admin/gift-certificates";
 export const giftMessageMaxLength = 120;
 export const giftCertificateFacility = "lynnwood";
@@ -20,13 +21,35 @@ export type GiftVerification = {
 export type GiftCertificate = GiftVerification & {
   id: string;
   certificate_number: number;
-  podplay_receipt: string;
+  podplay_receipt: string | null;
+  sold_by_employee_id?: string | null;
+  sold_by_name?: string | null;
+  entered_by_name?: string | null;
+  sale_date?: string | null;
+  sales_version?: number;
   amount_cents: number;
   purchaser: string | null;
   recipient: string | null;
   gift_message: string | null;
   issued_at: string;
 };
+
+export type GiftSalesEmployee = { id: string; display_name: string };
+
+export function isGiftTrainingReceipt(value: string | null | undefined) {
+  return value?.trim().toUpperCase() === giftTrainingReceipt;
+}
+
+export function giftCertificateSearchNumber(value: string) {
+  const match = /^(?:#|gc-)?\s*0*(\d{1,10})$/i.exec(value.trim());
+  return match && Number(match[1]) <= 2147483647 ? Number(match[1]) : null;
+}
+
+export function giftCertificateSaleDate(row: GiftCertificate) {
+  if (isGiftTrainingReceipt(row.podplay_receipt)) return certificateDate(row.issued_at);
+  return row.sale_date ? certificateDate(row.sale_date + "T20:00:00Z")
+    : row.sale_date === undefined ? certificateDate(row.issued_at) : "Date unavailable";
+}
 
 export function certificateNumber(value: number) {
   return String(value);

@@ -1,5 +1,5 @@
 import { PDFDocument } from "pdf-lib";
-import { certificateDate, certificateNumber, certificateValue, type GiftCertificate } from "./gift-certificates";
+import { giftCertificateSaleDate, certificateNumber, certificateValue, type GiftCertificate } from "./gift-certificates";
 
 const width = 540;
 const height = 376;
@@ -125,9 +125,9 @@ export async function buildGiftCertificatePdf(
   text("CERTIFICATE", 25, 325, "bold 9px Arial, sans-serif", gold);
   text(certificate.podplay_receipt === "TRAINING-0000" ? "TEST-0001" : certificateNumber(certificate.certificate_number), 25, 342, "11px Arial, sans-serif");
   text("PODPLAY RECEIPT", 156, 325, "bold 9px Arial, sans-serif", gold);
-  details([{ text: certificate.podplay_receipt }], 156, 331, 232, 34, 11);
+  details([{ text: certificate.podplay_receipt ?? "Pending verification" }], 156, 331, 232, 34, 11);
   text("ISSUED", 408, 325, "bold 9px Arial, sans-serif", gold);
-  text(certificateDate(certificate.issued_at), 408, 342, "11px Arial, sans-serif");
+  text(giftCertificateSaleDate(certificate), 408, 342, "11px Arial, sans-serif");
 
   if (certificate.podplay_receipt === "TRAINING-0000") {
     ctx.save();

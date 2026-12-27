@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, grayscale, type PDFFont } from "pdf-lib";
+import { PDFDocument, StandardFonts, grayscale, rgb, type PDFFont } from "pdf-lib";
 import type { SessionReport } from "./session-report";
 
 const pageSize: [number, number] = [612, 792];
@@ -14,7 +14,7 @@ const columnWidths: Record<number, number[]> = {
   8: [0.08, 0.39, 0.07, 0.09, 0.09, 0.09, 0.09, 0.10],
 };
 
-export async function buildSessionPdf(report: SessionReport): Promise<ArrayBuffer> {
+export async function buildSessionPdf(report: SessionReport, brandLogo?: ArrayBuffer): Promise<ArrayBuffer> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(report.filename);
   const normal = await pdf.embedFont(StandardFonts.Helvetica);
@@ -95,6 +95,17 @@ export async function buildSessionPdf(report: SessionReport): Promise<ArrayBuffe
     y -= size + 8;
   }
 
+  if (brandLogo) {
+    const logo = await pdf.embedPng(brandLogo);
+    const size = logo.scaleToFit(125, 40);
+    page.drawImage(logo, { x: margin, y: y - size.height, ...size });
+    y -= size.height + 12;
+    page.drawLine({
+      start: { x: margin, y }, end: { x: pageSize[0] - margin, y },
+      thickness: 1, color: rgb(0.67, 0.46, 0.11),
+    });
+    y -= 10;
+  }
   heading(report.title, 19);
   for (const { title, headers, rows, notes, worksheet } of report.sections) {
     const widths = headers?.map((_, index) => contentWidth *

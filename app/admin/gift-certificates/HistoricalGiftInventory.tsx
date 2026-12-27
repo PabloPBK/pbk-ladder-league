@@ -1,25 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { certificateValue, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
+import { certificateValue, giftCertificateSearchNumber, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 
 import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
 
 const pageSize = 15;
-export function HistoricalGiftInventory({ records: initialRecords, className, lookupTerm }: {
+export function HistoricalGiftInventory({ records: initialRecords, className, lookupTerm, balance, hiddenByFilters }: {
   records: HistoricalGiftCertificate[];
   className: string;
-  lookupTerm?: string;
+  lookupTerm: string;
+  balance: string;
+  hiddenByFilters: boolean;
 }) {
   const [records, setRecords] = useState(initialRecords);
   const [saved, setSaved] = useState<number | null>(null);
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(0);
-  const term = (lookupTerm ?? search).trim().toLowerCase().replace(/^(?:gc-\s*|#)/, "");
-  const matches = records.filter(row => String(row.certificate_number).includes(term)
-    || row.purchaser?.toLowerCase().includes(term));
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(matches.length / pageSize) - 1));
-  const start = currentPage * pageSize;
+  const [pagination, setPagination] = useState({ term: "", balance: "", page: 0 });
+  const term = lookupTerm.trim().toLowerCase();
+  const number = giftCertificateSearchNumber(term);
+  const matches = hiddenByFilters ? [] : records.filter(row =>
+    (!term || row.certificate_number === number || row.purchaser?.toLowerCase().includes(term))
+    && (!balance || row.verification_status === balance));
+  const page = pagination.term === term && pagination.balance === balance
+    ? Math.min(pagination.page, Math.max(0, Math.ceil(matches.length / pageSize) - 1)) : 0;
+  const start = page * pageSize;
   const visible = matches.slice(start, start + pageSize);
   const pending = records.filter(row => row.verification_status === "pending").length;
 
@@ -30,12 +34,6 @@ export function HistoricalGiftInventory({ records: initialRecords, className, lo
       {saved !== null && <p role="status" className="mt-2 text-sm text-green-200">Certificate #{saved} updated.</p>}
       {records.length > 0 && (
         <>
-          {lookupTerm === undefined && <label className="mt-4 grid max-w-lg gap-1.5 text-sm font-semibold">
-            Search by certificate number or purchaser
-            <input type="search" value={search}
-              onChange={event => { setSearch(event.target.value); setPage(0); }}
-              className="min-w-0 rounded-lg border border-[#50637c] bg-[#0f1726] px-3 py-2.5 text-white" />
-          </label>}
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
               <thead className="text-[#b4c5db]">
@@ -81,9 +79,9 @@ export function HistoricalGiftInventory({ records: initialRecords, className, lo
               {matches.length > pageSize && (
                 <div className="flex gap-2">
                   <button type="button" className="rounded-lg border border-[#50637c] px-3 py-2 disabled:opacity-50"
-                    disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button>
+                    disabled={page === 0} onClick={() => setPagination({ term, balance, page: page - 1 })}>Previous</button>
                   <button type="button" className="rounded-lg border border-[#50637c] px-3 py-2 disabled:opacity-50"
-                    disabled={start + pageSize >= matches.length} onClick={() => setPage(currentPage + 1)}>Next</button>
+                    disabled={start + pageSize >= matches.length} onClick={() => setPagination({ term, balance, page: page + 1 })}>Next</button>
                 </div>
               )}
             </div>

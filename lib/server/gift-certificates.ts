@@ -1,6 +1,6 @@
 import "server-only";
 
-import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type GiftCertificateSummary, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
+import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type GiftCertificateSummary, type GiftSalesEmployee, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
 import { canUseStaffRoute } from "@/lib/data/staff-access-context";
 import { staffRouteRule } from "@/lib/data/staff-route-access";
 import { readStaffAccessContext, requireStaffUser } from "@/lib/server/require-auth";
@@ -19,19 +19,37 @@ export async function requireGiftCertificateAccess() {
 export const giftVerificationColumns = "verification_status,verification_version,remaining_gift_cents";
 export const historicalCreditColumn = "remaining_club_credit_cents";
 
-export function giftCertificateRecords(filter?: {
-  column: "certificate_number" | "receipt_key" | "purchaser_key";
-  value: number | string;
-}) {
-  const query = supabaseAdmin.from("facility_gift_certificates")
-    .select("id,certificate_number,podplay_receipt,amount_cents,purchaser,recipient,gift_message,issued_at," + giftVerificationColumns)
-    .eq("facility_code", giftCertificateFacility);
-  if (filter) query.eq(filter.column, filter.value);
-  return query
-    .order("issued_at", { ascending: false })
-    .order("certificate_number", { ascending: false })
-    .limit(25)
-    .returns<GiftCertificate[]>();
+export const giftSalesColumns = "id,certificate_number,podplay_receipt,amount_cents,purchaser,recipient,gift_message,issued_at," +
+  "sold_by_employee_id,sold_by_name,entered_by_name,sale_date,sales_version," + giftVerificationColumns;
+
+export async function giftCertificateRecords() {
+  const records: GiftCertificate[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabaseAdmin.from("facility_gift_certificates")
+      .select(giftSalesColumns)
+      .eq("facility_code", giftCertificateFacility)
+      .order("certificate_number", { ascending: false })
+      .range(offset, offset + pageSize - 1)
+      .returns<GiftCertificate[]>();
+    if (error) throw error;
+    records.push(...(data ?? []));
+    if (!data || data.length < pageSize) return records;
+  }
+}
+
+export async function giftSalesStaff(userId: string) {
+  const [directory, profile] = await Promise.all([
+    supabaseAdmin.from("communication_employees").select("id,display_name,staff_user_id")
+      .eq("active", true).contains("facilities", [giftCertificateFacility]).order("display_name"),
+    supabaseAdmin.from("staff_module_profiles").select("role").eq("user_id", userId).maybeSingle(),
+  ]);
+  if (directory.error || profile.error) throw directory.error ?? profile.error;
+  const employees: GiftSalesEmployee[] = (directory.data ?? []).map(({ id, display_name }) => ({ id, display_name }));
+  const current = directory.data?.find(row => row.staff_user_id === userId);
+  const context = await readStaffAccessContext();
+  return { employees, defaultSeller: current?.id ?? "", currentName: current?.display_name,
+    canCorrect: !!context?.owner || ["full_admin", "shift_manager"].includes(profile.data?.role ?? "") };
 }
 
 export function historicalGiftCertificateRecords() {
