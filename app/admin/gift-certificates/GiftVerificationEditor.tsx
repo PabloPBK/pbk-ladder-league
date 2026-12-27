@@ -10,7 +10,7 @@ const button = "rounded-lg border border-[#50637c] px-3 py-2 font-semibold disab
 export function GiftVerificationSummary({ record }: { record: GiftLookupRecord }) {
   return <div className="space-y-1">
     <p className="font-semibold">{giftBalanceLabels[record.verification_status]}</p>
-    {record.needs_review && <p role="alert" className="text-yellow-200">Legacy value discrepancy — management review required; redemption blocked.</p>}
+    {record.needs_review && <p role="alert" className="text-yellow-200">{record.historical_register?"Historical register conflict — management review required; redemption blocked.":"Legacy value discrepancy — management review required; redemption blocked."}</p>}
     {record.redemption_state === "reserved" && <p className="text-yellow-200">Redemption in progress — do not apply another PodPlay credit.</p>}
   </div>;
 }
@@ -27,7 +27,7 @@ export function GiftVerificationEditor({ record, canCorrect, onSaved }: {
   const [mode, setMode] = useState<"verify" | "verify_redeemed" | "void" | "release" | "recover_complete">("verify");
   async function submit(event: FormEvent<HTMLFormElement>, operation: Parameters<typeof giftOperation>[3]) {
     event.preventDefault();
-    if (inFlight.current) return;
+    if (record.kind==="archive" || inFlight.current) return;
     inFlight.current = true;
     setBusy(true); setError("");
     try {

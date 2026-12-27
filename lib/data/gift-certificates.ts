@@ -11,6 +11,7 @@ export type GiftCertificateSummary = {
   active_count: number;
   redeemed_count: number;
   redeemed_value: number;
+  redeemed_unknown_count?: number;
   void_count: number;
   sales_value: number;
   review_count: number;
@@ -109,7 +110,7 @@ function parseCents(value: string) {
 }
 
 export type GiftLookupRecord = GiftCertificate & {
-  kind: "issued" | "historical";
+  kind: "issued" | "historical" | "archive";
   organization: string | null;
   notes: string | null;
   needs_review: boolean;
@@ -127,13 +128,19 @@ export type GiftLookupRecord = GiftCertificate & {
   historical_redemption_reference?: string | null;
   historical_redemption_notes?: string | null;
   historical_redemption_version?: number;
+  historical_register?: {
+    reference: string; source: string; source_entry: string | null; source_date: string | null;
+    source_notes: string | null; recorded_base_cents: number | null; recorded_credit_cents: number | null;
+    recorded_redeemed_cents: number | null; redeemed_value_cents: number | null; version: number;
+  };
 };
 
 export function giftMatches(row: GiftLookupRecord, query: string) {
   const term = query.trim().toLowerCase();
   if (!term) return false;
   return row.certificate_number === giftCertificateSearchNumber(term) ||
-    [row.purchaser, row.recipient, row.organization, row.podplay_receipt, row.historical_redemption_customer, row.transaction_reference, row.historical_redemption_reference].some(value => value?.toLowerCase().includes(term));
+    (!!row.historical_register && term.replace(/^(?:#|gc-)\s*/i, "") === row.historical_register.reference) ||
+    [row.purchaser, row.recipient, row.organization, row.podplay_receipt, row.historical_redemption_customer, row.historical_register?.source_entry, row.transaction_reference, row.historical_redemption_reference].some(value => value?.toLowerCase().includes(term));
 }
 
 export function summarizeGiftCertificates(rows: GiftLookupRecord[]): GiftCertificateSummary {
@@ -142,7 +149,65 @@ export function summarizeGiftCertificates(rows: GiftLookupRecord[]): GiftCertifi
   const redeemed = rows.filter(row => row.verification_status === "redeemed");
   const sum = (items: GiftLookupRecord[]) => items.reduce((total, item) => total + item.amount_cents, 0);
   return { active_count: active.length, outstanding_gift_cents: sum(active), outstanding_club_credit_cents: 0,
-    pending_count: pending.length, pending_value: sum(pending), redeemed_count: redeemed.length, redeemed_value: sum(redeemed),
+    pending_count: pending.length, pending_value: sum(pending), redeemed_count: redeemed.length, redeemed_value: redeemed.reduce((total,row)=>total+(giftRedeemedValue(row)??0),0),
+    redeemed_unknown_count: redeemed.filter(row=>giftRedeemedValue(row)===null).length,
     void_count: rows.filter(row => row.verification_status === "void").length,
     sales_value: sum(rows.filter(row => row.kind === "issued")), review_count: rows.filter(row => row.needs_review || row.redemption_state === "reserved").length };
+}
+
+export type GiftRegisterRecord = {
+  certificate_reference: string; purchaser: string|null; recorded_base_cents: number|null;
+  recorded_credit_cents: number|null; recorded_redeemed_cents: number|null; source_name: string;
+  source_entry: string|null; source_date: string|null; source_notes: string|null;
+  redeemed_value_cents: number|null; redemption_date: string|null; customer_name: string|null;
+  employee_name: string|null; podplay_account: string|null; transaction_reference: string|null;
+  notes: string|null; version: number; updated_at: string;
+};
+
+export function giftRedeemedValue(row: GiftLookupRecord): number|null {
+  if (row.redemption_state === "completed") return row.redemption_value;
+  if (row.historical_register) return row.historical_register.redeemed_value_cents;
+  return row.amount_cents > 0 ? row.amount_cents : null;
+}
+
+export function giftLookupCertificateValue(row: GiftLookupRecord): string {
+  if (row.kind === "archive" && row.historical_register?.recorded_base_cents == null) return "Not recorded separately";
+  return certificateValue(row.amount_cents);
+}
+
+// One certificate, one result: overlap with a previously imported inventory row keeps its
+// current sale details and ledger. Register-only entries can never be used as active certificates.
+export function mergeGiftRedemptionRegister(records: GiftLookupRecord[], register: GiftRegisterRecord[]): GiftLookupRecord[] {
+  const rows = new Map(records.map(row=>[row.id,row]));
+  const existing = new Map(records.filter(row=>row.kind==="historical").map(row=>[String(row.certificate_number),row]));
+  const issued = new Set(records.filter(row=>row.kind==="issued").map(row=>String(row.certificate_number)));
+  for(const source of register) {
+    const reference=source.certificate_reference;
+    const current=existing.get(reference);
+    const historical_register={reference,source:source.source_name,source_entry:source.source_entry,
+      source_date:source.source_date,source_notes:source.source_notes,recorded_base_cents:source.recorded_base_cents,
+      recorded_credit_cents:source.recorded_credit_cents,recorded_redeemed_cents:source.recorded_redeemed_cents,
+      redeemed_value_cents:source.redeemed_value_cents,version:source.version};
+    const base: GiftLookupRecord = current ?? {
+      id:"archive-"+reference, kind:"archive", certificate_number:Number(reference), amount_cents:source.recorded_base_cents??0,
+      purchaser:source.purchaser, recipient:null, organization:null, podplay_receipt:null, gift_message:null,
+      issued_at:source.updated_at, sale_date:null, notes:null, verification_status:"redeemed", verification_version:0,
+      remaining_gift_cents:null, needs_review:false, redemption_state:null, redemption_employee:null, redemption_date:null,
+      redemption_value:null, podplay_account:null, transaction_reference:null, redemption_notes:null,
+    };
+    const conflict=base.verification_status !== "redeemed" || issued.has(reference) ||
+      (base.redemption_state === "completed" && base.redemption_value !== source.redeemed_value_cents);
+    rows.set(base.id,{ ...base, historical_register, needs_review:base.needs_review||conflict,
+      historical_redemption_date:source.redemption_date,
+      historical_redemption_customer:source.customer_name,
+      historical_redemption_employee:source.employee_name,
+      historical_redemption_account:source.podplay_account,
+      historical_redemption_reference:source.transaction_reference,
+      historical_redemption_notes:source.notes,
+      historical_redemption_version:source.version,
+    });
+    // A colliding issued certificate must not be redeemed off the historical evidence.
+    for (const row of records) if(row.kind==="issued"&&String(row.certificate_number)===reference) rows.set(row.id,{...row,needs_review:true});
+  }
+  return [...rows.values()].sort((a,b)=>a.certificate_number-b.certificate_number||a.kind.localeCompare(b.kind));
 }

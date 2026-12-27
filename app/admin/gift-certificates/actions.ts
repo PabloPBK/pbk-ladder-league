@@ -115,7 +115,7 @@ export async function managementGiftRecords(mode: "sales" | "reconciliation" | "
   try {
     await requireGiftManagement();
     const records = await giftLookupRecords();
-    if (mode === "redemptions") return { records: records.filter(row => row.verification_status === "redeemed").reverse() };
+    if (mode === "redemptions") return { records: records.filter(row => row.verification_status === "redeemed" || row.historical_register).reverse() };
     if (mode === "sales") return { records: records.filter(row => row.kind === "issued") };
     if (mode === "reconciliation") return { records: records.filter(row => row.verification_status === "pending") };
     if (mode === "review") return { records: records.filter(row => row.needs_review || row.redemption_state === "reserved") };
@@ -202,5 +202,39 @@ export async function saveGiftRedemptionHistory(kind:"historical"|"issued",numbe
     if(error)throw error;
     if(data!=="saved")return {error:"Certificate is unavailable or changed. Search again. A new or in-progress redemption cannot be edited as a historical record."};
     revalidatePath(giftCertificatePath);return {status:"saved"};
+  }catch(error){return giftCertificateError(error);}
+}
+
+export async function saveGiftRegisterDetails(reference:string,version:number,form:FormData):Promise<{status:string}|ActionError>{
+  try {
+    const user=await requireGiftManagement();
+    if(typeof reference!=="string"||!/^[1-9][0-9]{0,9}(\.[0-9]{1,3})?$/.test(reference)||!Number.isSafeInteger(version)||version<0)
+      return {error:"Invalid historical certificate. Search again."};
+    const field=(key:string)=>String(form.get(key)??"").trim();
+    const amount=field("redeemedValue"),date=field("redemptionDate"),customer=field("customer"),employee=field("employee"),
+      account=field("account"),transaction=field("reference"),notes=field("notes");
+    const matched=/^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(amount);
+    const cents=matched?Number(matched[1])*100+Number((matched[2]??"").padEnd(2,"0")):null;
+    if((amount&&(!cents||cents<=0))||(date&&!/^\d{4}-\d{2}-\d{2}$/.test(date))||
+      customer.length>120||employee.length>120||account.length>200||transaction.length>200||notes.length>2000)
+      return {error:"Check the historical redemption details and value."};
+    const {data,error}=await supabaseAdmin.rpc("save_gift_register_details",{p_facility:giftCertificateFacility,
+      p_reference:reference,p_actor:user.id,p_version:version,p_value:cents,p_date:date||null,p_customer:customer||null,
+      p_employee:employee||null,p_account:account||null,p_transaction:transaction||null,p_notes:notes||null,
+      p_confirm_prior:form.get("confirmPrior")==="on"});
+    if(error)throw error;
+    if(data!=="saved")return {error:"The record changed, conflicts with an existing certificate, or needs management review. Search again."};
+    revalidatePath(giftCertificatePath);return {status:"saved"};
+  }catch(error){return giftCertificateError(error);}
+}
+
+export async function giftRegisterAudit(reference:string):Promise<{records:Record<string,unknown>[]}|ActionError>{
+  try {
+    await requireGiftManagement();
+    if(typeof reference!=="string"||!/^[1-9][0-9]{0,9}(\.[0-9]{1,3})?$/.test(reference)) return {error:"Invalid certificate."};
+    const {data,error}=await supabaseAdmin.from("facility_gift_register_audit").select("*")
+      .eq("facility_code",giftCertificateFacility).eq("certificate_reference",reference).order("created_at",{ascending:false});
+    if(error)throw error;
+    return {records:data??[]};
   }catch(error){return giftCertificateError(error);}
 }

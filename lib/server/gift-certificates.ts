@@ -1,6 +1,6 @@
 import "server-only";
 
-import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type GiftCertificateSummary, type GiftSalesEmployee, type HistoricalGiftCertificate, type GiftLookupRecord, summarizeGiftCertificates } from "@/lib/data/gift-certificates";
+import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type GiftCertificateSummary, type GiftSalesEmployee, type HistoricalGiftCertificate, type GiftLookupRecord, type GiftRegisterRecord, mergeGiftRedemptionRegister, summarizeGiftCertificates } from "@/lib/data/gift-certificates";
 import { canUseStaffRoute } from "@/lib/data/staff-access-context";
 import { staffRouteRule } from "@/lib/data/staff-route-access";
 import { readStaffAccessContext, requireStaffUser } from "@/lib/server/require-auth";
@@ -68,8 +68,17 @@ export async function giftLookupRecords(): Promise<GiftLookupRecord[]> {
       .eq("facility_code", giftCertificateFacility).order("certificate_number").order("kind").range(offset, offset + 499);
     if (error) throw error;
     result.push(...(data ?? []).map(row => ({ ...row, remaining_gift_cents: null } as GiftLookupRecord)));
-    if (!data || data.length < 500) return result;
+    if (!data || data.length < 500) break;
   }
+  const register: GiftRegisterRecord[] = [];
+  for(let offset=0;;offset+=500){
+    const {data,error}=await supabaseAdmin.from("facility_gift_redeemed_register").select("*")
+      .eq("facility_code",giftCertificateFacility).order("certificate_reference").range(offset,offset+499).returns<GiftRegisterRecord[]>();
+    if(error)throw error;
+    register.push(...(data??[]));
+    if(!data||data.length<500)break;
+  }
+  return mergeGiftRedemptionRegister(result,register);
 }
 
 export async function readGiftCertificateSummary(): Promise<GiftCertificateSummary> {
