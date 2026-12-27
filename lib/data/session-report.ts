@@ -11,7 +11,7 @@ export type BackupPlayer = {
 export type SessionSnapshot = HistoryEventDetail & { roster: BackupPlayer[] };
 type RoundAssignment = { court: number; players: string[] };
 type Cell = string | number | null;
-type Section = { title: string; headers?: string[]; rows?: Cell[][]; notes?: string[]; worksheet?: boolean };
+type Section = { title: string; headers?: string[]; columnWidths?: number[]; rows?: Cell[][]; notes?: string[]; worksheet?: boolean };
 
 export const standingsHeaders = ["Rank", "Player", "GP", "Wins", "Losses", "PF", "PA", "+/−"];
 const courtHeaders = ["Court", "Team 1", "Score", "Team 2", "Score", "Players awaiting pairing"];

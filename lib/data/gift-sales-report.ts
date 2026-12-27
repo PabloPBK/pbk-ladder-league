@@ -65,7 +65,8 @@ export function giftSalesReport(
       },
       {
         title: "Sales details",
-        headers: ["Certificate", "Purchaser", "Original value", "PodPlay receipt", "Sold by", "Entered by", "Sale date", "Balance status"],
+        columnWidths: [0.10, 0.155, 0.105, 0.145, 0.12, 0.11, 0.115, 0.15],
+        headers: ["Cert. no.", "Purchaser", "Original value", "PodPlay receipt", "Sold by", "Entered by", "Sale date", "Balance status"],
         rows: sales.map(row => [row.certificate_number, row.purchaser ?? "Unknown", certificateValue(row.amount_cents),
           row.podplay_receipt ?? "Pending receipt verification", row.sold_by_name ?? "Unknown", row.entered_by_name ?? "Unknown",
           giftCertificateSaleDate(row), giftBalanceLabels[row.verification_status]]),

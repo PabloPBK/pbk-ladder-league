@@ -107,10 +107,10 @@ export async function buildSessionPdf(report: SessionReport, brandLogo?: ArrayBu
     y -= 10;
   }
   heading(report.title, 19);
-  for (const { title, headers, rows, notes, worksheet } of report.sections) {
+  for (const { title, headers, rows, notes, worksheet, columnWidths: sectionWidths } of report.sections) {
     const widths = headers?.map((_, index) => contentWidth *
-      (headers[0] === "Player" ? [0.36, 0.14, 0.16, 0.19, 0.15][index] :
-        columnWidths[headers.length]?.[index] ?? 1 / headers.length)) ?? [];
+      (sectionWidths?.[index] ?? (headers[0] === "Player" ? [0.36, 0.14, 0.16, 0.19, 0.15][index] :
+        columnWidths[headers.length]?.[index] ?? 1 / headers.length))) ?? [];
     const rowLines = (cells: (string | number | null)[], font: PDFFont) =>
       cells.map((cell, index) => wrap(String(cell ?? ""), widths[index] - 8, font));
     const heightOf = (lines: string[][]) => Math.max(worksheet ? 24 : 0,
