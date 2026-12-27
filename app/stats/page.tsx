@@ -1,14 +1,13 @@
 import { AppLayout } from "@/components/layout/AppLayout";
 
 type PlayerProfilePageProps = {
-  params: {
-    id: string;
-  };
+  searchParams: Promise<{ id?: string | string[] }>;
 };
 
-export default function PlayerProfilePage({
-  params,
+export default async function PlayerProfilePage({
+  searchParams,
 }: PlayerProfilePageProps) {
+  const { id } = await searchParams;
   return (
     <AppLayout
       title="Player Profile"
@@ -21,7 +20,7 @@ export default function PlayerProfilePage({
           </h2>
 
           <p className="mt-2 text-zinc-400">
-            Player ID: {params.id}
+            Player ID: {typeof id === "string" ? id : "Not selected"}
           </p>
         </div>
 

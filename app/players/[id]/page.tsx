@@ -1,19 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 
 import { AppLayout } from "@/components/layout/AppLayout";
 import { getPlayer, type PlayerProfile } from "@/lib/data/players";
 
 type Props = {
-  params: {
-    id: string;
-  };
+  params: Promise<{ id: string }>;
 };
 
 export default function PlayerProfilePage({
   params,
 }: Props) {
+  const { id } = use(params);
   const [player, setPlayer] =
     useState<PlayerProfile | null>(null);
 
@@ -24,7 +23,7 @@ export default function PlayerProfilePage({
     async function loadPlayer() {
       try {
         const data = await getPlayer(
-          params.id,
+          id,
         );
 
         setPlayer(data);
@@ -34,7 +33,7 @@ export default function PlayerProfilePage({
     }
 
     void loadPlayer();
-  }, [params.id]);
+  }, [id]);
 
   if (loading) {
     return (

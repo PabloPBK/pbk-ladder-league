@@ -6,7 +6,7 @@ import { canShowOperationsShortcut } from "../lib/data/operations-navigation";
 import { canUseStaffRoute } from "../lib/data/staff-access-context";
 import { staffModules, type StaffPermissionMap } from "../lib/data/staff-module-access";
 import { staffRouteRule } from "../lib/data/staff-route-access";
-import { giftCertificateInput, giftCertificatePath, certificateNumber, certificateDate, giftVerificationInput } from "../lib/data/gift-certificates";
+import { giftCertificateInput, giftCertificatePath, certificateNumber, certificateDate } from "../lib/data/gift-certificates";
 
 test("gift certificates require a receipt and preserve exact cents", () => {
   const form = new FormData();
@@ -112,28 +112,6 @@ test("historical inventory keeps imported values pending and has server-only rea
   await assert.rejects(db.exec("update public.facility_gift_certificate_inventory set verification_status='open'"), /permission denied/);
   await db.exec("reset role; set role authenticated");
   await assert.rejects(db.query("select * from public.facility_gift_certificate_inventory"), /permission denied/);
-});
-
-test("reconciliation uses exact cents and only outstanding certificates can carry a balance", () => {
-  const form = new FormData();
-  form.set("status", "open");
-  assert.ok(giftVerificationInput(form, true).error);
-  form.set("giftBalance", "0");
-  assert.ok(giftVerificationInput(form, true).error);
-  form.set("creditBalance", "12.09");
-  assert.deepEqual(giftVerificationInput(form, true), { status: "open", giftCents: 0, creditCents: 1209 });
-  assert.ok(giftVerificationInput(form, false).error);
-  form.set("giftBalance", "24.91");
-  assert.deepEqual(giftVerificationInput(form, false), { status: "open", giftCents: 2491, creditCents: 0 });
-  for (const status of ["redeemed", "void"]) {
-    form.set("status", status);
-    assert.deepEqual(giftVerificationInput(form, true), { status, giftCents: 0, creditCents: 0 });
-  }
-  form.set("status", "open");
-  for (const balance of ["-1", "1.234", "1e3"]) {
-    form.set("giftBalance", balance);
-    assert.ok(giftVerificationInput(form, true).error);
-  }
 });
 
 test("database reconciliation protects recorded figures and rejects a stale version", async t => {

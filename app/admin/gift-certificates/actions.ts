@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { giftCertificateFacility, giftCertificatePath, giftTrainingReceipt, isGiftTrainingReceipt, giftCertificateInput, giftVerificationInput, type GiftCertificate, type GiftVerification } from "@/lib/data/gift-certificates";
-import { giftSalesColumns, giftSalesStaff, giftVerificationColumns, historicalCreditColumn, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
+import { giftCertificateFacility, giftCertificatePath, giftTrainingReceipt, isGiftTrainingReceipt, giftCertificateInput, giftMatches, giftCertificateSearchNumber, type GiftCertificate, type GiftLookupRecord } from "@/lib/data/gift-certificates";
+import { giftSalesColumns, giftSalesStaff, giftLookupRecords, requireGiftManagement, requireGiftCertificateAccess } from "@/lib/server/gift-certificates";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 
 type ActionError = { error: string };
@@ -35,7 +35,9 @@ export async function issueGiftCertificate(form: FormData, requestId: string, al
     const seller = form.get("soldBy");
     if (typeof seller !== "string" || !uuid.test(seller)) return { error: "Choose the employee who sold this certificate." };
     const staff = await giftSalesStaff(user.id);
-    const { data, error } = await supabaseAdmin.rpc("issue_facility_gift_sale", {
+    const organization=String(form.get("organization")??"").trim();
+    if(organization.length>80 || /[\p{Cc}\p{Cf}]/u.test(organization)) return {error:"Enter a valid organization name."};
+    const { data, error } = await supabaseAdmin.rpc("issue_facility_gift_sale_with_organization", {
       p_id: requestId,
       p_facility: giftCertificateFacility,
       p_receipt: input.receipt,
@@ -47,6 +49,7 @@ export async function issueGiftCertificate(form: FormData, requestId: string, al
       p_message: input.message,
       p_seller: seller,
       p_entered_name: staff.currentName ?? user.email ?? "Staff account",
+      p_organization: organization || null,
     });
     if (error) throw error;
     if (data?.status === "invalid_seller") return { error: "Choose an active Lynnwood employee." };
@@ -99,41 +102,81 @@ export async function saveGiftSaleCorrection(number: number, version: number, fo
   }
 }
 
-export async function saveGiftVerification(
-  kind: "historical" | "issued", certificateNumber: number, version: number, form: FormData,
-): Promise<{ verification: GiftVerification } | ActionError> {
-  try {
-    const user = await requireGiftCertificateAccess();
-    if ((kind !== "historical" && kind !== "issued")
-      || !Number.isInteger(certificateNumber) || certificateNumber < 1 || certificateNumber > 2147483647
-      || !Number.isInteger(version) || version < 0 || version >= 2147483647) {
-      return { error: "Reload the inventory and try again." };
-    }
-    const historical = kind === "historical";
-    const input = giftVerificationInput(form, historical);
-    if (input.error) return { error: input.error };
 
-    const { data, error } = await supabaseAdmin
-      .from(historical ? "facility_gift_certificate_inventory" : "facility_gift_certificates")
-      .update({
-        verification_status: input.status,
-        verification_version: version + 1,
-        remaining_gift_cents: input.giftCents,
-        ...(historical ? { remaining_club_credit_cents: input.creditCents } : {}),
-        verified_at: new Date().toISOString(),
-        verified_by: user.id,
-      })
-      .eq("facility_code", giftCertificateFacility)
-      .eq("certificate_number", certificateNumber)
-      .eq("verification_version", version)
-      .select(historical ? giftVerificationColumns + "," + historicalCreditColumn : giftVerificationColumns)
-      .maybeSingle()
-      .overrideTypes<GiftVerification | null, { merge: false }>();
+export async function searchGiftCertificates(query: string): Promise<{ records: GiftLookupRecord[] } | ActionError> {
+  try {
+    await requireGiftCertificateAccess();
+    if (typeof query !== "string" || !query.trim() || query.length > 80 || (query.trim().length < 3 && giftCertificateSearchNumber(query) === null)) return { error: "Enter a certificate number or search term." };
+    return { records: (await giftLookupRecords()).filter(row => giftMatches(row, query)).slice(0, 100) };
+  } catch (error) { return giftCertificateError(error); }
+}
+
+export async function managementGiftRecords(mode: "sales" | "reconciliation" | "inventory" | "review"): Promise<{ records: GiftLookupRecord[] } | ActionError> {
+  try {
+    await requireGiftManagement();
+    const records = await giftLookupRecords();
+    if (mode === "sales") return { records: records.filter(row => row.kind === "issued") };
+    if (mode === "reconciliation") return { records: records.filter(row => row.verification_status === "pending") };
+    if (mode === "review") return { records: records.filter(row => row.needs_review || row.redemption_state === "reserved") };
+    if (mode === "inventory") return { records };
+    return { error: "Invalid view." };
+  } catch (error) { return giftCertificateError(error); }
+}
+
+export async function giftOperation(kind: "historical" | "issued", number: number, version: number,
+  operation: "reserve" | "complete" | "release" | "recover_complete" | "verify" | "verify_redeemed" | "void",
+  form: FormData, token: string | null = null): Promise<{ status: string; token?: string; amount_cents?: number } | ActionError> {
+  try {
+    if (!["historical","issued"].includes(kind) || !Number.isSafeInteger(number) || number < 1 || number > 2147483647 ||
+      !Number.isSafeInteger(version) || version < 0 || !["reserve","complete","release","recover_complete","verify","verify_redeemed","void"].includes(operation))
+      return { error: "Invalid certificate request." };
+    const user = operation === "reserve" || operation === "complete" ? await requireGiftCertificateAccess() : await requireGiftManagement();
+    const staff = await giftSalesStaff(user.id);
+    const account = String(form.get("account") ?? "").trim();
+    const reference = String(form.get("reference") ?? "").trim();
+    const notes = String(form.get("notes") ?? "").trim();
+    if (account.length > 200 || reference.length > 200 || notes.length > 2000 || (token && !uuid.test(token))) return { error: "Check the entered details." };
+    if (form.get("confirm") !== "on") return { error: "Confirmation is required." };
+    const { data, error } = await supabaseAdmin.rpc("gift_certificate_full_operation", {
+      p_facility:giftCertificateFacility,p_kind:kind,p_number:number,p_actor:user.id,p_actor_name:staff.currentName ?? user.email ?? "Staff account",
+      p_operation:operation,p_token:token,p_account:account,p_identity:form.get("identity")==="on",p_confirm:true,
+      p_reference:reference,p_notes:notes,p_version:version,
+    });
     if (error) throw error;
-    if (!data) return { error: "The record may have changed. Reload the inventory before saving again." };
+    if (!["reserved","completed","released","saved"].includes(data?.status)) return { error: "Certificate unavailable or changed. Search again; contact management if a transfer may have occurred." };
     revalidatePath(giftCertificatePath);
-    return { verification: data };
-  } catch (error) {
-    return giftCertificateError(error);
-  }
+    return data;
+  } catch (error) { return giftCertificateError(error); }
+}
+
+export async function correctHistoricalGiftDetails(number:number,version:number,form:FormData): Promise<{ status:string } | ActionError> {
+  try {
+    const user=await requireGiftManagement();
+    if (!Number.isSafeInteger(number)||number<1||number>2147483647||!Number.isSafeInteger(version)||version<0) return {error:"Invalid certificate."};
+    const field=(key:string)=>String(form.get(key)??"").trim();
+    const evidence=field("evidence"), date=field("saleDate"), receipt=field("receipt");
+    const values=["purchaser","recipient","organization","seller","entrant"].map(field);
+    if (!evidence||evidence.length>2000||receipt.length>80||isGiftTrainingReceipt(receipt)
+      || (date&&!/^\d{4}-\d{2}-\d{2}$/.test(date))||values.some(v=>v.length>80||/[\p{Cc}\p{Cf}]/u.test(v))) return {error:"Check the correction and evidence."};
+    const {data,error}=await supabaseAdmin.rpc("correct_historical_gift_details",{
+      p_facility:giftCertificateFacility,p_number:number,p_version:version,p_actor:user.id,p_receipt:receipt||null,p_date:date||null,
+      p_purchaser:values[0]||null,p_recipient:values[1]||null,p_organization:values[2]||null,p_seller:values[3]||null,p_entrant:values[4]||null,p_evidence:evidence
+    });
+    if(error)throw error;
+    if(data!=="saved")return {error:"Record changed or locked; search again."};
+    revalidatePath(giftCertificatePath); return {status:"saved"};
+  } catch(error){return giftCertificateError(error);}
+}
+
+export async function giftManagementAudit(kind:"issued"|"historical",number:number):Promise<{ sales:Record<string,unknown>[]; redemptions:Record<string,unknown>[] } | ActionError>{
+  try{
+    await requireGiftManagement();
+    if(!["issued","historical"].includes(kind)||!Number.isSafeInteger(number)||number<1||number>2147483647) return {error:"Invalid certificate."};
+    const [sales,redemptions]=await Promise.all([
+      supabaseAdmin.from("facility_gift_certificate_sales_audit").select("action,actor_user_id,previous,updated,created_at").eq("facility_code",giftCertificateFacility).eq("certificate_number",number).order("created_at",{ascending:false}),
+      supabaseAdmin.from("facility_gift_redemptions").select("*").eq("facility_code",giftCertificateFacility).eq("kind",kind).eq("certificate_number",number).order("reserved_at",{ascending:false})
+    ]);
+    if(sales.error||redemptions.error)throw sales.error??redemptions.error;
+    return {sales:sales.data??[],redemptions:redemptions.data??[]};
+  }catch(error){return giftCertificateError(error);}
 }

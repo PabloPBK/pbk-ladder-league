@@ -7,6 +7,13 @@ export type GiftCertificateSummary = {
   pending_count: number;
   outstanding_gift_cents: number;
   outstanding_club_credit_cents: number;
+  pending_value: number;
+  active_count: number;
+  redeemed_count: number;
+  redeemed_value: number;
+  void_count: number;
+  sales_value: number;
+  review_count: number;
 };
 
 export type GiftVerificationStatus = "pending" | "open" | "redeemed" | "void";
@@ -101,19 +108,34 @@ function parseCents(value: string) {
   return match ? Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) : null;
 }
 
-export function giftVerificationInput(form: FormData, historical: boolean) {
-  const status = form.get("status");
-  if (status !== "open" && status !== "redeemed" && status !== "void") {
-    return { error: "Choose Outstanding, Redeemed, or Void." } as const;
-  }
-  if (status !== "open") return { status, giftCents: 0, creditCents: 0 } as const;
-  const amount = String(form.get("giftBalance") ?? "").trim();
-  const credit = String(form.get("creditBalance") ?? "").trim();
-  const giftCents = parseCents(amount);
-  const creditCents = historical && credit ? parseCents(credit) : 0;
-  if (giftCents === null || creditCents === null) {
-    return { error: "Enter nonnegative balances in dollars with up to two decimal places." } as const;
-  }
-  if (giftCents + creditCents === 0) return { error: "An outstanding certificate needs a remaining balance above $0." } as const;
-  return { status, giftCents, creditCents } as const;
+export type GiftLookupRecord = GiftCertificate & {
+  kind: "issued" | "historical";
+  organization: string | null;
+  notes: string | null;
+  needs_review: boolean;
+  redemption_state: "reserved" | "completed" | null;
+  redemption_employee: string | null;
+  redemption_date: string | null;
+  redemption_value: number | null;
+  podplay_account: string | null;
+  transaction_reference: string | null;
+  redemption_notes: string | null;
+};
+
+export function giftMatches(row: GiftLookupRecord, query: string) {
+  const term = query.trim().toLowerCase();
+  if (!term) return false;
+  return row.certificate_number === giftCertificateSearchNumber(term) ||
+    [row.purchaser, row.recipient, row.organization, row.podplay_receipt].some(value => value?.toLowerCase().includes(term));
+}
+
+export function summarizeGiftCertificates(rows: GiftLookupRecord[]): GiftCertificateSummary {
+  const active = rows.filter(row => row.verification_status === "open" && !row.needs_review);
+  const pending = rows.filter(row => row.verification_status === "pending");
+  const redeemed = rows.filter(row => row.verification_status === "redeemed");
+  const sum = (items: GiftLookupRecord[]) => items.reduce((total, item) => total + item.amount_cents, 0);
+  return { active_count: active.length, outstanding_gift_cents: sum(active), outstanding_club_credit_cents: 0,
+    pending_count: pending.length, pending_value: sum(pending), redeemed_count: redeemed.length, redeemed_value: sum(redeemed),
+    void_count: rows.filter(row => row.verification_status === "void").length,
+    sales_value: sum(rows.filter(row => row.kind === "issued")), review_count: rows.filter(row => row.needs_review || row.redemption_state === "reserved").length };
 }

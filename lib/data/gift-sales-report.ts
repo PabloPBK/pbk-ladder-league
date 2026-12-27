@@ -3,10 +3,10 @@ import { certificateDate, certificateValue, giftCertificateSaleDate, giftCertifi
 import type { SessionReport } from "./session-report";
 
 export const giftBalanceLabels: Record<GiftVerificationStatus, string> = {
-  pending: "Pending reconciliation",
-  open: "Outstanding",
+  pending: "Pending Verification",
+  open: "Active",
   redeemed: "Redeemed",
-  void: "Void",
+  void: "Voided",
 };
 
 export type GiftSalesFilters = {
@@ -25,7 +25,8 @@ export function filterGiftSales(records: GiftCertificate[], filters: GiftSalesFi
     if (isGiftTrainingReceipt(row.podplay_receipt)) return false;
     if (term && row.certificate_number !== number
       && !row.podplay_receipt?.toLowerCase().includes(term)
-      && !row.purchaser?.toLowerCase().includes(term)) return false;
+      && !row.purchaser?.toLowerCase().includes(term)
+      && !row.recipient?.toLowerCase().includes(term)) return false;
     if (filters.employee && row.sold_by_name !== filters.employee && row.entered_by_name !== filters.employee) return false;
     if (filters.receipt && (row.podplay_receipt ? "recorded" : "pending") !== filters.receipt) return false;
     if (filters.balance && row.verification_status !== filters.balance) return false;

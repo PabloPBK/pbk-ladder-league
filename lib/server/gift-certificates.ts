@@ -1,6 +1,6 @@
 import "server-only";
 
-import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type GiftCertificateSummary, type GiftSalesEmployee, type HistoricalGiftCertificate } from "@/lib/data/gift-certificates";
+import { giftCertificateFacility, giftCertificatePath, type GiftCertificate, type GiftCertificateSummary, type GiftSalesEmployee, type HistoricalGiftCertificate, type GiftLookupRecord, summarizeGiftCertificates } from "@/lib/data/gift-certificates";
 import { canUseStaffRoute } from "@/lib/data/staff-access-context";
 import { staffRouteRule } from "@/lib/data/staff-route-access";
 import { readStaffAccessContext, requireStaffUser } from "@/lib/server/require-auth";
@@ -61,8 +61,23 @@ export function historicalGiftCertificateRecords() {
     .returns<HistoricalGiftCertificate[]>();
 }
 
+export async function giftLookupRecords(): Promise<GiftLookupRecord[]> {
+  const result: GiftLookupRecord[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await supabaseAdmin.from("facility_gift_lookup").select("*")
+      .eq("facility_code", giftCertificateFacility).order("certificate_number").order("kind").range(offset, offset + 499);
+    if (error) throw error;
+    result.push(...(data ?? []).map(row => ({ ...row, remaining_gift_cents: null } as GiftLookupRecord)));
+    if (!data || data.length < 500) return result;
+  }
+}
+
 export async function readGiftCertificateSummary(): Promise<GiftCertificateSummary> {
-  const { data, error } = await supabaseAdmin.rpc("facility_gift_certificate_summary", { p_facility: giftCertificateFacility });
-  if (error) throw error;
-  return data as GiftCertificateSummary;
+  return summarizeGiftCertificates(await giftLookupRecords());
+}
+
+export async function requireGiftManagement() {
+  const user = await requireGiftCertificateAccess();
+  if (!(await giftSalesStaff(user.id)).canCorrect) throw new Error("STAFF_ACCESS_DENIED");
+  return user;
 }
