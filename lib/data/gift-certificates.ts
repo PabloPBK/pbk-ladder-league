@@ -120,13 +120,20 @@ export type GiftLookupRecord = GiftCertificate & {
   podplay_account: string | null;
   transaction_reference: string | null;
   redemption_notes: string | null;
+  historical_redemption_date?: string | null;
+  historical_redemption_customer?: string | null;
+  historical_redemption_employee?: string | null;
+  historical_redemption_account?: string | null;
+  historical_redemption_reference?: string | null;
+  historical_redemption_notes?: string | null;
+  historical_redemption_version?: number;
 };
 
 export function giftMatches(row: GiftLookupRecord, query: string) {
   const term = query.trim().toLowerCase();
   if (!term) return false;
   return row.certificate_number === giftCertificateSearchNumber(term) ||
-    [row.purchaser, row.recipient, row.organization, row.podplay_receipt].some(value => value?.toLowerCase().includes(term));
+    [row.purchaser, row.recipient, row.organization, row.podplay_receipt, row.historical_redemption_customer, row.transaction_reference, row.historical_redemption_reference].some(value => value?.toLowerCase().includes(term));
 }
 
 export function summarizeGiftCertificates(rows: GiftLookupRecord[]): GiftCertificateSummary {

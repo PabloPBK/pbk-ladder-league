@@ -111,10 +111,11 @@ export async function searchGiftCertificates(query: string): Promise<{ records: 
   } catch (error) { return giftCertificateError(error); }
 }
 
-export async function managementGiftRecords(mode: "sales" | "reconciliation" | "inventory" | "review"): Promise<{ records: GiftLookupRecord[] } | ActionError> {
+export async function managementGiftRecords(mode: "sales" | "reconciliation" | "inventory" | "review" | "redemptions"): Promise<{ records: GiftLookupRecord[] } | ActionError> {
   try {
     await requireGiftManagement();
     const records = await giftLookupRecords();
+    if (mode === "redemptions") return { records: records.filter(row => row.verification_status === "redeemed").reverse() };
     if (mode === "sales") return { records: records.filter(row => row.kind === "issued") };
     if (mode === "reconciliation") return { records: records.filter(row => row.verification_status === "pending") };
     if (mode === "review") return { records: records.filter(row => row.needs_review || row.redemption_state === "reserved") };
@@ -178,5 +179,28 @@ export async function giftManagementAudit(kind:"issued"|"historical",number:numb
     ]);
     if(sales.error||redemptions.error)throw sales.error??redemptions.error;
     return {sales:sales.data??[],redemptions:redemptions.data??[]};
+  }catch(error){return giftCertificateError(error);}
+}
+
+export async function saveGiftRedemptionHistory(kind:"historical"|"issued",number:number,verificationVersion:number,historyVersion:number,form:FormData):Promise<{status:string}|ActionError> {
+  try {
+    const user=await requireGiftManagement();
+    if (!["historical","issued"].includes(kind) || !Number.isSafeInteger(number) || number<1 || number>2147483647 ||
+      !Number.isSafeInteger(verificationVersion) || verificationVersion<0 || !Number.isSafeInteger(historyVersion) || historyVersion<0)
+      return {error:"Invalid certificate. Search again."};
+    const field=(key:string)=>String(form.get(key)??"").trim();
+    const date=field("redemptionDate"),customer=field("customer"),employee=field("employee"),account=field("account"),
+      reference=field("reference"),notes=field("notes");
+    if ((date&&!/^\d{4}-\d{2}-\d{2}$/.test(date)) || customer.length>120 || employee.length>120 ||
+      account.length>200 || reference.length>200 || notes.length>2000 ||
+      [customer,employee,account,reference].some(v=>/[\p{Cc}\p{Cf}]/u.test(v))) return {error:"Check the optional redemption details."};
+    const {data,error}=await supabaseAdmin.rpc("save_gift_redemption_history",{
+      p_facility:giftCertificateFacility,p_kind:kind,p_number:number,p_actor:user.id,p_verification_version:verificationVersion,
+      p_history_version:historyVersion,p_confirm_prior:form.get("confirmPrior")==="on",p_date:date||null,
+      p_customer:customer||null,p_employee:employee||null,p_account:account||null,p_reference:reference||null,p_notes:notes||null
+    });
+    if(error)throw error;
+    if(data!=="saved")return {error:"Certificate is unavailable or changed. Search again. A new or in-progress redemption cannot be edited as a historical record."};
+    revalidatePath(giftCertificatePath);return {status:"saved"};
   }catch(error){return giftCertificateError(error);}
 }

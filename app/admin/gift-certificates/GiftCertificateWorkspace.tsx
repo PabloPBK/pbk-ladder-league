@@ -6,6 +6,7 @@ import { certificateNumber, certificateValue, giftCertificateSaleDate, giftMessa
 import { issueGiftCertificate, saveGiftSaleCorrection, searchGiftCertificates, managementGiftRecords, correctHistoricalGiftDetails, giftManagementAudit } from "./actions";
 import { GiftCertificate as PrintableCertificate } from "./GiftCertificate";
 import { GiftVerificationEditor, GiftVerificationSummary } from "./GiftVerificationEditor";
+import { GiftRedemptionDetails, GiftRedemptionHistoryEditor } from "./GiftRedemptionHistory";
 import { filterGiftSales, giftSalesReport, type GiftSalesFilters } from "@/lib/data/gift-sales-report";
 import styles from "./gift-certificate.module.css";
 
@@ -34,7 +35,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
   const [filters, setFilters] = useState<GiftSalesFilters>({ query: "", employee: "", from: "", to: "", balance: "", receipt: "" });
   const [inventoryPage, setInventoryPage] = useState(0);
   const [savingCorrection, setSavingCorrection] = useState(false);
-  const [view, setView] = useState<"search"|"sales"|"reconciliation"|"inventory"|"review"|"">("");
+  const [view, setView] = useState<"search"|"sales"|"reconciliation"|"inventory"|"review"|"redemptions"|"">("");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [audit, setAudit] = useState<{ id:string; text:string } | null>(null);
@@ -146,7 +147,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
     }
   }
 
-  async function loadView(next: "search"|"sales"|"reconciliation"|"inventory"|"review", term = query) {
+  async function loadView(next: "search"|"sales"|"reconciliation"|"inventory"|"review"|"redemptions", term = query) {
     setLoading(true); setLookupError(""); setAudit(null); setView(next); setInventoryPage(0); setRecords([]);
     try {
       const result = next === "search" ? await searchGiftCertificates(term) : await managementGiftRecords(next);
@@ -191,7 +192,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
             <div><dt>Active certificates</dt><dd className="text-xl font-bold">{summary.active_count}</dd></div>
             <div><dt>Outstanding certificate value</dt><dd className="text-xl font-bold">{certificateValue(summary.outstanding_gift_cents)}</dd></div>
             <div><dt><button className="text-left underline" onClick={()=>void loadView("reconciliation")}>Pending verification</button></dt><dd className="text-xl font-bold">{summary.pending_count} · {certificateValue(summary.pending_value)}</dd></div>
-            <div><dt>Redeemed certificates</dt><dd className="text-xl font-bold">{summary.redeemed_count}</dd></div>
+            <div><dt><button className="text-left underline" type="button" onClick={()=>void loadView("redemptions")}>Redeemed certificates</button></dt><dd className="text-xl font-bold">{summary.redeemed_count}</dd></div>
             <div><dt>Total redeemed value</dt><dd className="text-xl font-bold">{certificateValue(summary.redeemed_value)}</dd></div>
             <div><dt>Voided certificates</dt><dd className="text-xl font-bold">{summary.void_count}</dd></div>
             <div><dt>PBKNW certificate sales</dt><dd className="text-xl font-bold">{certificateValue(summary.sales_value)}</dd></div>
@@ -201,6 +202,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
             <button className={secondary} onClick={()=>void loadView("sales")}>Sales Reports</button>
             <button className={secondary} onClick={()=>void loadView("reconciliation")}>Reconciliation</button>
             <button className={secondary} onClick={()=>void loadView("inventory")}>Historical Inventory</button>
+            <button className={secondary} onClick={()=>void loadView("redemptions")}>Redemption History</button>
           </div>
         </section>}
         <div className={panel}>
@@ -279,7 +281,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
         <section className={panel} aria-labelledby="gift-certificate-lookup">
           <h2 id="gift-certificate-lookup" className="text-lg font-bold">Search Gift Certificate</h2>
           <form onSubmit={search} className="mt-4 flex flex-wrap gap-2">
-            <input className={field + " flex-1"} aria-label="Certificate number, purchaser, recipient, organization or PodPlay receipt" placeholder="Certificate #, name, organization or receipt" name="query" type="search" maxLength={80} required value={query} onChange={e=>setQuery(e.target.value)} />
+            <input className={field + " flex-1"} aria-label="Certificate number, purchaser, recipient, organization or PodPlay receipt" placeholder="Certificate #, name, organization or receipt/reference" name="query" type="search" maxLength={80} required value={query} onChange={e=>setQuery(e.target.value)} />
             <button className={button} disabled={loading}>Search</button>
           </form>
           {lookupError && <p role="alert" className="mt-3 text-red-200">{lookupError}</p>}
@@ -287,7 +289,7 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
           {loading && <p role="status">Loading certificates…</p>}
           {view && !loading && <div className="mt-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold">{view === "search" ? "Search results" : view === "sales" ? "Sales reports" : view === "inventory" ? "Full inventory" : view === "review" ? "Management review" : "Pending verification"} · {matches.length}</h3>
+              <h3 className="font-bold">{view === "search" ? "Search results" : view === "sales" ? "Sales reports" : view === "inventory" ? "Full inventory" : view === "review" ? "Management review" : view === "redemptions" ? "Redemption History" : "Pending verification"} · {matches.length}</h3>
               {view==="sales" && canCorrect && <button type="button" className={secondary} disabled={!matches.length || printing} onClick={()=>void printSales(matches)}>Print Sales Report</button>}
               <button className={secondary} onClick={()=>{setView("");setRecords([])}}>Close results</button>
             </div>
@@ -303,9 +305,9 @@ export function GiftCertificateWorkspace({ summary, employees, defaultSeller, ca
                   {Object.entries({"Purchaser":row.purchaser,"Recipient":row.recipient,"Organization":row.organization,"Sold by":row.sold_by_name,"Entered by":row.entered_by_name,"PodPlay receipt":row.podplay_receipt,"Sale date":giftCertificateSaleDate(row),"Notes":row.notes??row.gift_message}).map(([name,value])=><div key={name}><dt className="text-[#b4c5db]">{name}</dt><dd>{value??"Not recorded"}</dd></div>)}
                 </dl>
                 <GiftVerificationSummary record={row}/>
-                {row.verification_status==="redeemed" && row.redemption_state!=="completed" && <p className="text-[#b4c5db]">Historical redemption details not recorded.</p>}
-                {row.redemption_state==="completed" && <dl className="grid gap-2 text-sm sm:grid-cols-2">
-                  {Object.entries({"Redeemed by":row.redemption_employee,"Redemption date":row.redemption_date?new Date(row.redemption_date).toLocaleString():null,"Redeemed value":row.redemption_value==null?null:certificateValue(row.redemption_value),"PodPlay account":row.podplay_account,"Transaction reference":row.transaction_reference,"Redemption notes":row.redemption_notes}).map(([name,value])=><div key={name}><dt className="text-[#b4c5db]">{name}</dt><dd>{value??"Not recorded"}</dd></div>)}</dl>}
+                <GiftRedemptionDetails record={row}/>
+                {canCorrect && <GiftRedemptionHistoryEditor key={row.id+row.verification_version+(row.historical_redemption_version??0)}
+                  record={row} onSaved={()=>{setVerified(row.certificate_number);void loadView(view||"search")}}/>}
                 <GiftVerificationEditor key={row.id+row.verification_version+row.redemption_state} record={row} canCorrect={canCorrect} onSaved={()=>void loadView(view || "search")}/>
                 <div className="flex flex-wrap gap-2">
                   {(row.kind==="issued" || (row.verification_status==="open" && !row.needs_review && !row.redemption_state)) && <button className={secondary} onClick={()=>openPreview(row)}>Preview / Reprint</button>}
