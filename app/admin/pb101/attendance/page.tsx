@@ -3,6 +3,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import AttendanceForm from "./AttendanceForm";
+import { pb101Today } from "@/lib/data/pb101-attendance";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +36,7 @@ export default async function PB101AttendancePage() {
   await requireStaffUser();
 
   // Compare trial dates using the club's Pacific time.
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
+  const today = pb101Today();
 
   // Fetch guests in batches so we do not silently lose
   // historical guests when the database grows.
@@ -144,8 +140,8 @@ export default async function PB101AttendancePage() {
 
   return (
     <AppLayout
-      title="PB101+ Attendance"
-      description="Record active trial attendance and review historical guest activity."
+      title="PB101+ Guest Activities"
+      description="Log multiple activities for a guest, record group attendance, and review activity history."
     >
       <div className="mx-auto max-w-6xl">
         <AttendanceForm

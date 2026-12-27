@@ -18,9 +18,9 @@ const sections = [
     icon: "user",
   },
   {
-    title: "Daily Attendance",
+    title: "Guest Activities & Attendance",
     description:
-      "Record which beginner programs guests attend during their seven-day trial.",
+      "Select a guest and record multiple activities and dates together, or take bulk attendance.",
     href: "/admin/pb101/attendance",
     icon: "calendar",
   },

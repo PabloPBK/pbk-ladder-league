@@ -4,29 +4,20 @@
 import { revalidatePath } from "next/cache";
 import { requireStaffUser } from "@/lib/server/require-auth";
 import { supabaseAdmin } from "@/lib/supabase-admin";
-
-const PROGRAMS = [
-  "beginner_pathway_open_play",
-  "guided_pb101_open_play",
-  "pb101_skills_drills",
-  "other",
-] as const;
-
-type Program = (typeof PROGRAMS)[number];
+import {
+  isPB101Date as validDate,
+  isPB101Program as validProgram,
+  pb101ActivityKey,
+  pb101Today,
+  preparePB101Activities,
+  type PB101ActivityInput,
+  type PB101Program as Program,
+} from "@/lib/data/pb101-attendance";
 
 type AttendanceRequest = {
   date: string;
   program: Program;
   guestIds: string[];
-};
-
-type IndividualActivityRequest = {
-  guestId: string;
-  date: string;
-  program: Program;
-  activityName?: string;
-  chargeAmount?: number;
-  paymentNotes?: string;
 };
 
 type ActionResult = {
@@ -35,27 +26,10 @@ type ActionResult = {
   message: string;
 };
 
-function validDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-
-  const parsed = new Date(`${value}T00:00:00Z`);
-
-  return (
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === value
-  );
-}
-
 function validUUID(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     value
   );
-}
-
-function validProgram(value: string): value is Program {
-  return PROGRAMS.some((program) => program === value);
 }
 
 async function verifyGuests(
@@ -216,157 +190,77 @@ const { data, error } = await supabaseAdmin
   };
 }
 
-// -----------------------------------------------------
-// INDIVIDUAL ACTIVITY
-// Supports complimentary and paid activities.
-// -----------------------------------------------------
-
-export async function savePB101IndividualActivity(
-  request: IndividualActivityRequest
-): Promise<ActionResult> {
+// Save all activities for one guest in a single atomic insert.
+// No existing attendance or payment data is overwritten.
+export async function savePB101GuestActivities(request: {
+  guestId: string;
+  activities: PB101ActivityInput[];
+}): Promise<ActionResult> {
   const user = await requireStaffUser({ modules: ["pb101"], level: "operate" });
+  const fail = (message: string): ActionResult => ({ success: false, saved: 0, message });
 
-  if (!validUUID(request.guestId)) {
-    return {
-      success: false,
-      saved: 0,
-      message: "Select a valid guest.",
-    };
+  if (!request || !validUUID(request.guestId)) return fail("Select a valid guest.");
+
+  const { data: guest, error: guestError } = await supabaseAdmin
+    .from("pb101_guests")
+    .select("id, trial_start_date, trial_end_date, status, membership_decision")
+    .eq("id", request.guestId)
+    .maybeSingle();
+
+  if (guestError || !guest) return fail("Unable to find the selected guest.");
+
+  const today = pb101Today();
+  // Maintain the existing active-guest entry policy; historical lookup is read-only.
+  if (guest.trial_start_date > today || guest.trial_end_date <= today ||
+      ["converted", "declined", "paused"].includes(guest.status) ||
+      ["converted", "declined"].includes(guest.membership_decision ?? "")) {
+    return fail("Only active trial guests can have new attendance recorded.");
   }
 
-  if (!validDate(request.date)) {
-    return {
-      success: false,
-      saved: 0,
-      message: "Select a valid activity date.",
-    };
-  }
+  const prepared = preparePB101Activities(request.activities, guest, today);
+  if (!prepared.ok) return fail(prepared.message);
 
-  if (!validProgram(request.program)) {
-    return {
-      success: false,
-      saved: 0,
-      message: "Select a valid activity.",
-    };
-  }
-
-  if (!(await verifyGuests([request.guestId], request.date))) {
-    return {
-      success: false,
-      saved: 0,
-      message:
-        "The activity date must be within the guest's seven-day trial.",
-    };
-  }
-
-  const isIncluded = request.program !== "other";
-
-  const activityName = isIncluded
-    ? null
-    : request.activityName?.trim();
-
-  if (!isIncluded && !activityName) {
-    return {
-      success: false,
-      saved: 0,
-      message: "Enter the name of the other activity.",
-    };
-  }
-
-  const chargeAmount = isIncluded
-    ? 0
-    : request.chargeAmount;
-
-  if (
-    !isIncluded &&
-    (typeof chargeAmount !== "number" ||
-      !Number.isFinite(chargeAmount) ||
-      chargeAmount < 0 ||
-      chargeAmount > 10000)
-  ) {
-    return {
-      success: false,
-      saved: 0,
-      message: "Enter a valid charge amount.",
-    };
-  }
-
-  // Look for an existing record so we don't
-  // accidentally overwrite attendance or billing.
-  let existingQuery = supabaseAdmin
+  const dates = [...new Set(prepared.records.map((record) => record.attendance_date))];
+  const { data: existing, error: lookupError } = await supabaseAdmin
     .from("pb101_attendance")
-    .select("id")
+    .select("attendance_date, program, activity_name")
     .eq("guest_id", request.guestId)
-    .eq("attendance_date", request.date)
-    .eq("program", request.program);
-
-  if (request.program === "other") {
-    existingQuery = existingQuery.ilike(
-      "activity_name",
-      activityName!
-    );
-  }
-
-  const { data: existing, error: lookupError } =
-    await existingQuery.limit(1);
+    .in("attendance_date", dates);
 
   if (lookupError) {
     console.error("PB101 attendance lookup error:", lookupError);
-
-    return {
-      success: false,
-      saved: 0,
-      message: "Unable to check existing attendance.",
-    };
+    return fail("Unable to check existing attendance. No activities were saved.");
   }
 
-  if (existing && existing.length > 0) {
-    return {
-      success: false,
-      saved: 0,
-      message:
-        "This activity is already recorded for this guest on this date.",
-    };
+  const existingKeys = new Set((existing ?? []).map((record) =>
+    pb101ActivityKey(record.attendance_date, record.program, record.activity_name)
+  ));
+  const duplicateIndex = prepared.records.findIndex((record) =>
+    existingKeys.has(pb101ActivityKey(record.attendance_date, record.program, record.activity_name))
+  );
+  if (duplicateIndex !== -1) {
+    return fail(`Activity ${duplicateIndex + 1} is already recorded for this guest on that date. Remove it from the list and try again. No activities were saved.`);
   }
 
+  // PostgreSQL's existing unique indexes also prevent simultaneous duplicate submissions.
   const { error } = await supabaseAdmin
     .from("pb101_attendance")
-    .insert({
+    .insert(prepared.records.map((record) => ({
+      ...record,
       guest_id: request.guestId,
-      attendance_date: request.date,
-      program: request.program,
-      activity_name: activityName,
-      attendance_status: "attended",
-      is_included: isIncluded,
-      charge_amount: chargeAmount,
-      payment_status: isIncluded
-        ? "not_required"
-        : "unpaid",
-      payment_notes: request.paymentNotes?.trim() || null,
       recorded_by: user.id,
-    });
+    })));
 
   if (error) {
-    console.error("PB101 individual activity error:", error);
-
-    return {
-      success: false,
-      saved: 0,
-      message:
-        error.code === "23505"
-          ? "This activity is already recorded for this guest on this date."
-          : "Unable to save the activity.",
-    };
+    console.error("PB101 guest activities error:", error);
+    return fail(error.code === "23505"
+      ? "An activity was already recorded for this guest. Refresh the guest history before trying again. No activities were saved."
+      : "Unable to save the activities. No activities were saved.");
   }
 
   revalidatePath("/admin/pb101/attendance");
   revalidatePath("/admin/pb101/reports");
 
-  return {
-    success: true,
-    saved: 1,
-    message: isIncluded
-      ? "Complimentary activity recorded successfully."
-      : "Activity recorded and flagged for payment.",
-  };
+  const saved = prepared.records.length;
+  return { success: true, saved, message: `Saved ${saved} guest activit${saved === 1 ? "y" : "ies"}.` };
 }

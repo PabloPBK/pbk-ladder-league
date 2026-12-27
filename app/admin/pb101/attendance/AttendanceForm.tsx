@@ -5,9 +5,17 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   savePB101Attendance,
-  savePB101IndividualActivity,
+  savePB101GuestActivities,
 } from "./actions";
 import { updatePB101Payment } from "./payment-actions";
+import {
+  MAX_PB101_ACTIVITIES,
+  PB101_PROGRAMS as PROGRAMS,
+  pb101ActivityKey,
+  pb101Today as localToday,
+  preparePB101Activities,
+  type PB101Program as Program,
+} from "@/lib/data/pb101-attendance";
 
 type Guest = {
   id: string;
@@ -38,52 +46,29 @@ type Props = {
   attendanceHistory: AttendanceRecord[];
 };
 
-const PROGRAMS = [
-  {
-    value: "beginner_pathway_open_play",
-    label: "Beginner / Pathway Open Play",
-  },
-  {
-    value: "guided_pb101_open_play",
-    label: "Guided PB101+ Open Play",
-  },
-  {
-    value: "pb101_skills_drills",
-    label: "PB101+ Skills & Drills",
-  },
-  {
-    value: "other",
-    label: "Other Activity (Charge Required)",
-  },
-] as const;
+type ActivityDraft = {
+  id: string;
+  date: string;
+  program: Program | "";
+  activityName: string;
+  chargeAmount: string;
+  paymentNotes: string;
+};
 
-type Program = (typeof PROGRAMS)[number]["value"];
+function newDraft(date: string): ActivityDraft {
+  return {
+    id: crypto.randomUUID(),
+    date,
+    program: "",
+    activityName: "",
+    chargeAmount: "",
+    paymentNotes: "",
+  };
+}
+
 type PaymentStatus = "unpaid" | "paid" | "waived";
 type EntryMode = "individual" | "bulk";
 type GuestView = "active" | "historical";
-
-function localToday() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-
-  const year = parts.find(
-    (part) => part.type === "year"
-  )?.value;
-
-  const month = parts.find(
-    (part) => part.type === "month"
-  )?.value;
-
-  const day = parts.find(
-    (part) => part.type === "day"
-  )?.value;
-
-  return `${year}-${month}-${day}`;
-}
 
 function lastTrialDate(trialEnd: string) {
   const date = new Date(`${trialEnd}T00:00:00Z`);
@@ -133,14 +118,7 @@ export default function AttendanceForm({
 
   const [guestId, setGuestId] = useState("");
 
-  const [activityName, setActivityName] =
-    useState("");
-
-  const [chargeAmount, setChargeAmount] =
-    useState("");
-
-  const [paymentNotes, setPaymentNotes] =
-    useState("");
+  const [draftRows, setDraftRows] = useState<ActivityDraft[]>([]);
 
   const [search, setSearch] = useState("");
 
@@ -321,7 +299,17 @@ export default function AttendanceForm({
     setSuccess(false);
   }
 
+  function canDiscardDraft() {
+    return !saving && (
+      !draftRows.some((row) => row.program || row.activityName || row.chargeAmount || row.paymentNotes) &&
+      draftRows.length <= 1 ||
+      window.confirm("Discard the unsaved guest activities?")
+    );
+  }
+
   function changeGuestView(view: GuestView) {
+    if (view === guestView || !canDiscardDraft()) return;
+    setDraftRows([]);
     setGuestView(view);
     setGuestId("");
     setEditingPaymentId(null);
@@ -331,6 +319,8 @@ export default function AttendanceForm({
   }
 
   function selectGuest(id: string) {
+    if (id === guestId || !canDiscardDraft()) return;
+    setDraftRows([]);
     setGuestId(id);
     setEditingPaymentId(null);
     clearMessage();
@@ -355,13 +345,10 @@ export default function AttendanceForm({
       guest.trialEnd
     );
 
-    setDate(
-      today < guest.trialStart
-        ? guest.trialStart
-        : today > lastDate
-          ? lastDate
-          : today
-    );
+    const defaultDate = today < guest.trialStart
+      ? guest.trialStart
+      : today > lastDate ? lastDate : today;
+    setDraftRows([newDraft(defaultDate)]);
   }
 
   function toggleGuest(id: string) {
@@ -398,100 +385,64 @@ export default function AttendanceForm({
     }
   }
 
+  function updateDraft(id: string, updates: Partial<Omit<ActivityDraft, "id">>) {
+    setDraftRows((current) => current.map((row) => row.id === id ? { ...row, ...updates } : row));
+    clearMessage();
+  }
+
+  function addDraft() {
+    if (!selectedGuest || draftRows.length >= MAX_PB101_ACTIVITIES) return;
+    setDraftRows((current) => [...current, newDraft(current.at(-1)?.date || localToday())]);
+    clearMessage();
+  }
+
+  function removeDraft(id: string) {
+    setDraftRows((current) => current.filter((row) => row.id !== id));
+    clearMessage();
+  }
+
   async function saveIndividual() {
     clearMessage();
+    if (saving || historicalMode || !selectedGuest) return;
 
-    if (historicalMode) {
-      setMessage(
-        "Historical guest lookup is for reviewing records only."
-      );
+    const activities = draftRows.map((row) => ({
+      date: row.date,
+      program: row.program,
+      activityName: row.activityName,
+      chargeAmount: row.chargeAmount.trim() === "" ? undefined : Number(row.chargeAmount),
+      paymentNotes: row.paymentNotes,
+    }));
+    const prepared = preparePB101Activities(activities, {
+      trial_start_date: selectedGuest.trialStart,
+      trial_end_date: selectedGuest.trialEnd,
+    });
+    if (!prepared.ok) {
+      setMessage(prepared.message);
       return;
     }
-
-    if (!selectedGuest) {
-      setMessage("Select a guest.");
-      return;
-    }
-
-    if (
-      !date ||
-      date > localToday() ||
-      date < selectedGuest.trialStart ||
-      date >= selectedGuest.trialEnd
-    ) {
-      setMessage(
-        "Select a date within the guest's seven-day trial."
-      );
-      return;
-    }
-
-    if (
-      program === "other" &&
-      !activityName.trim()
-    ) {
-      setMessage(
-        "Enter the activity name."
-      );
-      return;
-    }
-
-    if (
-      program === "other" &&
-      (
-        chargeAmount.trim() === "" ||
-        !Number.isFinite(
-          Number(chargeAmount)
-        ) ||
-        Number(chargeAmount) < 0 ||
-        Number(chargeAmount) > 10000
-      )
-    ) {
-      setMessage(
-        "Enter a valid charge amount between $0 and $10,000."
-      );
+    const recorded = new Set(guestHistory.map((record) =>
+      pb101ActivityKey(record.date, record.program, record.activityName)
+    ));
+    const duplicate = prepared.records.findIndex((record) =>
+      recorded.has(pb101ActivityKey(record.attendance_date, record.program, record.activity_name))
+    );
+    if (duplicate !== -1) {
+      setMessage(`Activity ${duplicate + 1} was already recorded for this guest on that date. Remove it before saving.`);
       return;
     }
 
     setSaving(true);
-
     try {
-      const result =
-        await savePB101IndividualActivity({
-          guestId,
-          date,
-          program,
-
-          activityName:
-            program === "other"
-              ? activityName
-              : undefined,
-
-          chargeAmount:
-            program === "other"
-              ? Number(chargeAmount)
-              : undefined,
-
-          paymentNotes:
-            program === "other"
-              ? paymentNotes || undefined
-              : undefined,
-        });
-
+      const result = await savePB101GuestActivities({ guestId, activities });
       setSuccess(result.success);
       setMessage(result.message);
-
       if (result.success) {
-        setActivityName("");
-        setChargeAmount("");
-        setPaymentNotes("");
-
+        setDraftRows([newDraft(localToday())]);
         router.refresh();
       }
     } catch {
       setSuccess(false);
-      setMessage(
-        "Unable to save activity."
-      );
+      setMessage("Unable to save activities. Check the guest history before retrying.");
     } finally {
       setSaving(false);
     }
@@ -636,7 +587,10 @@ export default function AttendanceForm({
           <button
             key={item}
             type="button"
+            disabled={saving}
             onClick={() => {
+              if (item === mode || !canDiscardDraft()) return;
+              setDraftRows([]);
               setMode(item);
 
               if (
@@ -660,7 +614,7 @@ export default function AttendanceForm({
             }`}
           >
             {item === "individual"
-              ? "Individual Entry"
+              ? "Guest Activities"
               : "Bulk Attendance"}
           </button>
         ))}
@@ -676,7 +630,7 @@ export default function AttendanceForm({
               ? "Record Bulk Attendance"
               : historicalMode
                 ? "Historical Guest Lookup"
-                : "Record Individual Guest Activity"}
+                : "Record Guest Activities"}
           </h2>
 
           <p className="mt-2 text-sm text-zinc-400">
@@ -684,7 +638,7 @@ export default function AttendanceForm({
               ? "Record complimentary activities for multiple eligible guests."
               : historicalMode
                 ? "Search former guests and review their activity and payment history."
-                : "Record activities for guests currently participating in PB101+."}
+                : "Select a guest, add all completed activities and dates, then save them together."}
           </p>
         </div>
 
@@ -696,6 +650,7 @@ export default function AttendanceForm({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() =>
                   changeGuestView("active")
                 }
@@ -710,6 +665,7 @@ export default function AttendanceForm({
 
               <button
                 type="button"
+                disabled={saving}
                 onClick={() =>
                   changeGuestView("historical")
                 }
@@ -758,6 +714,7 @@ export default function AttendanceForm({
 
               <select
                 value={guestId}
+                disabled={saving}
                 onChange={(event) =>
                   selectGuest(event.target.value)
                 }
@@ -844,7 +801,110 @@ export default function AttendanceForm({
 
         {/* Activity entry controls */}
 
-        {!historicalMode && (
+        {mode === "individual" && !historicalMode && selectedGuest && (
+          <fieldset disabled={saving} className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-bold text-white">Activities to record</h3>
+              <span className="text-sm text-zinc-400">{draftRows.length} pending</span>
+            </div>
+
+            {draftRows.map((row, index) => (
+              <div key={row.id} className="space-y-3 rounded-xl border border-zinc-700 bg-zinc-950/50 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-semibold text-zinc-300">Activity {index + 1}</span>
+                  <button
+                    type="button"
+                    disabled={draftRows.length === 1}
+                    onClick={() => removeDraft(row.id)}
+                    className="text-sm font-semibold text-zinc-400 hover:text-red-300 disabled:opacity-30"
+                    aria-label={`Remove activity ${index + 1}`}
+                  >
+                    Remove
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(10rem,0.55fr)]">
+                  <label className="space-y-1 text-sm font-semibold">
+                    <span className="block">Activity</span>
+                    <select
+                      value={row.program}
+                      onChange={(event) => updateDraft(row.id, {
+                        program: event.target.value as Program | "",
+                        activityName: "", chargeAmount: "", paymentNotes: "",
+                      })}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-white"
+                    >
+                      <option value="">Choose an activity</option>
+                      {PROGRAMS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    </select>
+                  </label>
+                  <label className="space-y-1 text-sm font-semibold">
+                    <span className="block">Activity Date</span>
+                    <input
+                      type="date"
+                      value={row.date}
+                      min={selectedGuest.trialStart}
+                      max={localToday() < lastTrialDate(selectedGuest.trialEnd) ? localToday() : lastTrialDate(selectedGuest.trialEnd)}
+                      onChange={(event) => updateDraft(row.id, { date: event.target.value })}
+                      className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-white"
+                    />
+                  </label>
+                </div>
+                {row.program === "other" && (
+                  <div className="grid gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 sm:grid-cols-2">
+                    <label className="space-y-1 text-sm font-semibold">
+                      <span className="block">Activity Name</span>
+                      <input
+                        value={row.activityName}
+                        onChange={(event) => updateDraft(row.id, { activityName: event.target.value })}
+                        placeholder="e.g. Intermediate Open Play"
+                        className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-white"
+                      />
+                    </label>
+                    <label className="space-y-1 text-sm font-semibold">
+                      <span className="block">Charge Amount ($)</span>
+                      <input
+                        type="number" min="0" max="10000" step="0.01"
+                        value={row.chargeAmount}
+                        onChange={(event) => updateDraft(row.id, { chargeAmount: event.target.value })}
+                        placeholder="Regular activity price"
+                        className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-white"
+                      />
+                    </label>
+                    <label className="space-y-1 text-sm font-semibold sm:col-span-2">
+                      <span className="block">Payment Notes (Optional)</span>
+                      <textarea
+                        rows={2}
+                        value={row.paymentNotes}
+                        onChange={(event) => updateDraft(row.id, { paymentNotes: event.target.value })}
+                        className="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-3 text-white"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+            ))}
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={addDraft}
+                disabled={draftRows.length >= MAX_PB101_ACTIVITIES}
+                className="rounded-xl border border-zinc-600 px-5 py-3 font-bold text-white hover:bg-zinc-800 disabled:opacity-50"
+              >
+                + Add Another Activity
+              </button>
+              <button
+                type="button"
+                onClick={saveIndividual}
+                disabled={saving || draftRows.length === 0 || draftRows.some((row) => !row.program || !row.date)}
+                className="flex-1 rounded-xl bg-yellow-400 px-6 py-3 font-black text-black disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {saving ? "Saving..." : `Save ${draftRows.length} Activit${draftRows.length === 1 ? "y" : "ies"}`}
+              </button>
+            </div>
+          </fieldset>
+        )}
+
+        {mode === "bulk" && (
           <>
             <div className="grid gap-4 md:grid-cols-2">
 
@@ -882,9 +942,7 @@ export default function AttendanceForm({
                   className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-white"
                 >
                   {PROGRAMS.filter(
-                    (item) =>
-                      mode === "individual" ||
-                      item.value !== "other"
+                    (item) => item.value !== "other"
                   ).map((item) => (
                     <option
                       key={item.value}
@@ -897,79 +955,9 @@ export default function AttendanceForm({
               </div>
             </div>
 
-            {/* Outside-program activity */}
-
-            {mode === "individual" &&
-              program === "other" && (
-                <div className="space-y-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4">
-
-                  <p className="font-bold text-amber-300">
-                    Outside PB101+ Program —
-                    Charge Required
-                  </p>
-
-                  <div className="space-y-2">
-                    <label className="block text-sm font-semibold">
-                      Activity Name
-                    </label>
-
-                    <input
-                      value={activityName}
-                      onChange={(event) =>
-                        setActivityName(
-                          event.target.value
-                        )
-                      }
-                      placeholder="e.g. Intermediate Open Play"
-                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-white"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="block text-sm font-semibold">
-                      Charge Amount ($)
-                    </label>
-
-                    <input
-                      type="number"
-                      min="0"
-                      max="10000"
-                      step="0.01"
-                      value={chargeAmount}
-                      onChange={(event) =>
-                        setChargeAmount(
-                          event.target.value
-                        )
-                      }
-                      placeholder="Regular activity price"
-                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-white"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <label className="block text-sm font-semibold">
-                      Payment Notes (Optional)
-                    </label>
-
-                    <textarea
-                      value={paymentNotes}
-                      onChange={(event) =>
-                        setPaymentNotes(
-                          event.target.value
-                        )
-                      }
-                      rows={3}
-                      placeholder="Payment details or staff notes"
-                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 p-3 text-white"
-                    />
-                  </div>
-                </div>
-              )}
-
             {/* Bulk attendance */}
 
-            {mode === "bulk" && (
-              <div className="space-y-4">
+            <div className="space-y-4">
 
                 <input
                   type="search"
@@ -1039,28 +1027,15 @@ export default function AttendanceForm({
                   {selectedIds.length} guest(s)
                   selected
                 </p>
-              </div>
-            )}
+            </div>
 
             <button
               type="button"
-              disabled={
-                saving ||
-                (mode === "individual" &&
-                  !selectedGuest)
-              }
-              onClick={
-                mode === "individual"
-                  ? saveIndividual
-                  : saveBulk
-              }
+              disabled={saving}
+              onClick={saveBulk}
               className="w-full rounded-xl bg-yellow-400 px-6 py-4 font-black text-black disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {saving
-                ? "Saving..."
-                : mode === "individual"
-                  ? "Save Guest Activity"
-                  : "Save Bulk Attendance"}
+              {saving ? "Saving..." : "Save Bulk Attendance"}
             </button>
           </>
         )}
