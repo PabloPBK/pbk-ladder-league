@@ -208,12 +208,8 @@ export default function Training() {
                 const fields = new FormData(form);
                 const file = fields.get("file") as File;
                 void run(async () => {
-                  if (
-                    file.type !== "video/mp4" ||
-                    !file.size ||
-                    file.size > 524288000
-                  )
-                    throw Error("Select an MP4 up to 500 MB.");
+                  if (file.type !== "video/mp4" || !file.size)
+                    throw Error("Select a non-empty MP4 video.");
                   const { Upload } = await import("tus-js-client");
                   const { id, token } = await request({ action: "upload" });
                   const host = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(
@@ -243,10 +239,13 @@ export default function Training() {
                             Math.floor((n * 100) / total) +
                             "% · Keep this tab open",
                         ),
-                      onError: () =>
+                      onError: (error) =>
                         reject(
                           Error(
-                            "Upload failed. Check the connection and project file limit.",
+                            "originalResponse" in error &&
+                              error.originalResponse?.getStatus() === 413
+                              ? "This video exceeds the Supabase project file size limit. Check Storage settings."
+                              : "Upload failed. Check your connection and try again.",
                           ),
                         ),
                       onSuccess: () => resolve(),
@@ -274,7 +273,7 @@ export default function Training() {
                 maxLength={160}
               />
               <label className="block">
-                MP4 · up to 500 MB, subject to project limits
+                MP4 · Supabase project upload limit applies
                 <input
                   className={field}
                   name="file"

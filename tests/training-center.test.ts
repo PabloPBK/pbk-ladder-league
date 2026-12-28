@@ -13,6 +13,20 @@ create schema storage;create table storage.buckets(id text primary key,name text
         "utf8",
       ),
     );
+    await db.exec(
+      await readFile(
+        "supabase/migrations/20261228000200_training_upload_limit.sql",
+        "utf8",
+      ),
+    );
+    assert.equal(
+      (
+        await db.query<{ file_size_limit: number | null }>(
+          "select file_size_limit from storage.buckets where id='staff-training'",
+        )
+      ).rows[0].file_size_limit,
+      null,
+    );
     assert.deepEqual(
       (await db.query("select public, allowed_mime_types from storage.buckets"))
         .rows,
