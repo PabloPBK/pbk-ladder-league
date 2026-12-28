@@ -27,6 +27,13 @@ const departments: Department[] = [
     href: "/leagues",
   },
   {
+    title: "Training Center",
+    description: "Watch assigned videos and track completion.",
+    icon: "clipboard",
+    href: "/admin/training",
+    color: "border-emerald-500/40",
+  },
+  {
     title: "Staff Communications",
     description: "Staff messages and acknowledgments.",
     icon: "mail",
@@ -99,7 +106,7 @@ export default function Home() {
   const poulsboOnly = session?.facilityAccessEnabled && !session.context?.owner &&
     session.context?.facilities?.includes("poulsbo") && !session.context.facilities.includes("lynnwood");
   const visibleDepartments = departments.filter(({ href }) =>
-    href === "/admin/staff-communications" ? inbox?.available : canShowOperationsShortcut(session, href)
+    href === "/admin/training" ? session?.activeStaffSession : href === "/admin/staff-communications" ? inbox?.available : canShowOperationsShortcut(session, href)
   ).map(department => poulsboOnly && department.href === eventWorkspace.href ? {
     ...department, title: "Poulsbo Tournaments", href: "/admin/events/tournaments",
     description: "Find and manage tournaments at Pickleball Kingdom Poulsbo.",

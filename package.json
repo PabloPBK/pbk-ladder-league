@@ -19,7 +19,8 @@
     "qrcode-generator": "2.0.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "read-excel-file": "6.0.3"
+    "read-excel-file": "6.0.3",
+    "tus-js-client": "^4.3.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.17",

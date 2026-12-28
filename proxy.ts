@@ -44,6 +44,7 @@ function isAnalyticsRequest(pathname: string) {
 
 export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
+  const training = pathname === "/admin/training" || pathname === "/api/training";
   const personalCommunications = pathname === communicationsPath || (pathname === staffUnreadPath && request.method === "GET");
   if (isAnalyticsRequest(pathname)) return NextResponse.next();
 
@@ -139,7 +140,7 @@ export async function proxy(request: NextRequest) {
       const context = data as StaffAccessContext | null;
       if (error || !context) return deny(403);
       if (context.suspended || (hub && !context.staff)) return deny(403);
-      if (personalCommunications && !context.staff) return deny(403);
+      if ((personalCommunications || training) && !context.staff) return deny(403);
       if (loginLocation) {
         if (!context.staff || (enforceFacilities && !context.owner && !context.facilities?.includes(loginLocation))) {
           return deny(403);
@@ -158,17 +159,17 @@ export async function proxy(request: NextRequest) {
       const isLanding = hub || pathname === "/login" || pathname === "/staff-access-check";
       const ratingOnly = enablePoulsboRating && isPoulsboRatingStaff(context);
       const ratingPath = isClubRatingWorkspace(pathname);
-      if (ratingOnly && !personalCommunications && (hub || pathname === "/login" || (protectedRoute && !ratingPath && !apiRoute))) {
+      if (ratingOnly && !personalCommunications && !training && (hub || pathname === "/login" || (protectedRoute && !ratingPath && !apiRoute))) {
         const canOpenRating = canUseStaffRoute(context, { modules: ["club_rating"], level: "view" });
         const next = NextResponse.redirect(new URL(canOpenRating ? clubRatingWorkspacePath : "/staff-access-unavailable", request.url));
         response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
         return next;
       }
-      if (ratingOnly && !personalCommunications && !ratingPath && pathname !== "/login") return deny(403);
+      if (ratingOnly && !personalCommunications && !training && !ratingPath && pathname !== "/login") return deny(403);
       const isAdministration = pathname === "/admin/programs/administration" || pathname === "/admin/staff-management";
       if (!isLanding && !canUseStaffRoute(context, staffRouteRule(pathname, request.method)) &&
-          !(context.staff && (probe || utility || isAdministration || personalCommunications))) return deny(403);
-      if (enforceFacilities && !isLanding && !probe && !isAdministration && !personalCommunications &&
+          !(context.staff && (probe || utility || isAdministration || personalCommunications || training))) return deny(403);
+      if (enforceFacilities && !isLanding && !probe && !isAdministration && !personalCommunications && !training &&
           pathname !== "/api/staff-management/session" && pathname !== "/api/staff-management/access" &&
           !(ratingOnly && ratingPath) && !canUseFacilityWorkspace(context, pathname)) return deny(403);
     }
@@ -200,7 +201,7 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  if (isFrontDesk(user) && !personalCommunications && !probe && !(enforceModules && utility)) {
+  if (isFrontDesk(user) && !personalCommunications && !training && !probe && !(enforceModules && utility)) {
     if (pathname.startsWith("/api/") && !isFrontDeskApi(pathname, request.method)) {
       return NextResponse.json({ error: "This tool is outside your league workspace." }, { status: 403 });
     }
