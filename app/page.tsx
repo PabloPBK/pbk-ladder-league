@@ -90,6 +90,7 @@ const dailyTasks = [
   { title: "Edit today’s schedule", href: "/admin/facility-schedule", icon: "calendar" },
   { title: "Register a PB101+ guest", href: "/admin/pb101/guests", icon: "user" },
   { title: "Post a public announcement", href: "/admin/facility-schedule/announcements", icon: "clipboard" },
+  { title: "Open-play no-shows", href: "/admin/open-play-no-shows", icon: "clipboard" },
 ];
 
 export default function Home() {
