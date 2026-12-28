@@ -210,6 +210,8 @@ export default function Training() {
                 void run(async () => {
                   if (file.type !== "video/mp4" || !file.size)
                     throw Error("Select a non-empty MP4 video.");
+                  if (file.size > 10_000_000_000)
+                    throw Error("Select an MP4 video of 10 GB or less.");
                   const { Upload } = await import("tus-js-client");
                   const { id, token } = await request({ action: "upload" });
                   const host = process.env.NEXT_PUBLIC_SUPABASE_URL!.replace(
@@ -273,7 +275,7 @@ export default function Training() {
                 maxLength={160}
               />
               <label className="block">
-                MP4 · Supabase project upload limit applies
+                MP4 · Up to 10 GB per video
                 <input
                   className={field}
                   name="file"

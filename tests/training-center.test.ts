@@ -27,6 +27,13 @@ create schema storage;create table storage.buckets(id text primary key,name text
       ).rows[0].file_size_limit,
       null,
     );
+    await db.exec(
+      await readFile("supabase/migrations/20261228000300_training_10gb.sql", "utf8"),
+    );
+    const limit = await db.query<{ bytes: string }>(
+      "select file_size_limit::text as bytes from storage.buckets where id='staff-training'",
+    );
+    assert.equal(limit.rows[0].bytes, "10000000000");
     assert.deepEqual(
       (await db.query("select public, allowed_mime_types from storage.buckets"))
         .rows,
