@@ -78,6 +78,8 @@ export default function PBVisionScoresPage() {
   const [editingVideo, setEditingVideo] = useState<string | null>(null);
   const [editScores, setEditScores] = useState<Score[]>([]);
   const [reason, setReason] = useState("");
+  const [deletingVideo, setDeletingVideo] = useState<RecordedVideo | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [correcting, setCorrecting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -106,6 +108,7 @@ export default function PBVisionScoresPage() {
       }), [sessionId]);
 
   function beginEdit(video: RecordedVideo) {
+    setDeletingVideo(null);
     setEditingVideo(video.videoId);
     setEditScores(video.scores.map((score) => ({
       playerId: score.playerId,
@@ -158,6 +161,35 @@ export default function PBVisionScoresPage() {
       await loadVideos();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to correct video.");
+    } finally {
+      setCorrecting(false);
+    }
+  }
+
+  async function deleteGame() {
+    if (!deletingVideo || correcting || saving) return;
+    if (deleteReason.trim().length < 10 || deleteReason.trim().length > 500) {
+      setError("Enter a deletion reason of 10 to 500 characters.");
+      return;
+    }
+    setCorrecting(true);
+    setError("");
+    setSuccess("");
+    try {
+      const response = await fetch("/api/club-rating/videos/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, videoId: deletingVideo.videoId, reason: deleteReason.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to remove the game.");
+      setSuccess(`Game ${deletingVideo.gameNumber} removed from this session.`);
+      setDeletingVideo(null);
+      setDeleteReason("");
+      setVideosLoading(true);
+      await loadVideos();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to remove the game.");
     } finally {
       setCorrecting(false);
     }
@@ -536,7 +568,7 @@ export default function PBVisionScoresPage() {
         <div className="border-b border-gray-700 px-6 py-5">
           <h2 className="text-xl font-semibold">Recorded Videos</h2>
           <p className="mt-1 text-sm text-gray-400">
-            Review recorded games and correct individual ratings.
+            Review recorded games and correct individual ratings. Games can also be removed before a session is completed.
           </p>
         </div>
         <div className="space-y-4 p-6">
@@ -551,15 +583,42 @@ export default function PBVisionScoresPage() {
                   <h3 className="font-semibold">Game {video.gameNumber}</h3>
                   <p className="break-all text-xs text-gray-500">{video.videoId}</p>
                 </div>
+                <div className="flex flex-wrap gap-2">
                 {session && ["scheduled", "in_progress", "completed"].includes(session.status) &&
-                  editingVideo !== video.videoId && (
+                  editingVideo !== video.videoId && deletingVideo?.videoId !== video.videoId && (
                     <button type="button" onClick={() => beginEdit(video)}
                       disabled={correcting || saving}
                       className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold hover:bg-blue-500 disabled:opacity-50">
                       Edit Scores
                     </button>
                   )}
+                {session && ["scheduled", "in_progress"].includes(session.status) && deletingVideo?.videoId !== video.videoId && (
+                  <button type="button" disabled={correcting || saving}
+                    onClick={() => { setEditingVideo(null); setDeletingVideo(video); setDeleteReason(""); setError(""); setSuccess(""); }}
+                    className="rounded-lg border border-red-600 px-4 py-2 text-sm font-semibold text-red-300 hover:bg-red-950 disabled:opacity-50">
+                    Delete Game
+                  </button>
+                )}
+                </div>
               </div>
+              {deletingVideo?.videoId === video.videoId && (
+                <div className="mb-4 space-y-3 rounded-lg border border-red-700 bg-red-950/30 p-4">
+                  <p className="font-semibold">Remove Game {video.gameNumber}?</p>
+                  <p className="text-sm text-gray-300">All {video.scores.length} recorded player score(s) for this game will be removed from the session. An audit copy is retained.</p>
+                  <label className={labelClass} htmlFor="delete-game-reason">Reason (10–500 characters)</label>
+                  <textarea id="delete-game-reason" className={inputClass} value={deleteReason} maxLength={500} rows={2}
+                    disabled={correcting} onChange={(event) => setDeleteReason(event.target.value)} placeholder="For example, duplicate or wrong game" />
+                  <div className="flex flex-wrap gap-3">
+                    <button type="button" disabled={correcting || saving || deleteReason.trim().length < 10}
+                      onClick={deleteGame} className="rounded-lg bg-red-700 px-4 py-2 font-semibold hover:bg-red-600 disabled:opacity-50">
+                      {correcting ? "Removing..." : "Confirm Delete"}
+                    </button>
+                    <button type="button" disabled={correcting} onClick={() => { setDeletingVideo(null); setDeleteReason(""); setError(""); }}
+                      className="rounded-lg border border-gray-600 px-4 py-2 hover:bg-gray-800">Cancel</button>
+                  </div>
+                  {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
+                </div>
+              )}
               {editingVideo === video.videoId ? (
                 <div className="space-y-4">
                   {editScores.map((score, index) => (
