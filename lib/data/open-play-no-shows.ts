@@ -57,6 +57,14 @@ export function readNoShowRoster(text: string) {
   return [...players.values()];
 }
 
+export type NoShowChargeCorrection = {
+  previous_cents: number | null;
+  corrected_cents: number;
+  corrected_at: string;
+  staff_name: string;
+  reason: string;
+};
+
 export type NoShowQueueEntry = {
   id: string;
   session_date: string;
@@ -71,6 +79,7 @@ export type NoShowQueueEntry = {
   resolved_at: string | null;
   skip_reason: string | null;
   charge_cents: number | null;
+  charge_corrections?: NoShowChargeCorrection[];
   reversal_cents: number | null;
   reversal_reason: string | null;
   reversal_staff_name: string | null;

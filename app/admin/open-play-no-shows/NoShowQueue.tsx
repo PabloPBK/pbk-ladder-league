@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { noShowMoney, parseNoShowAmount } from "@/lib/data/open-play-no-show-billing";
 import type { NoShowPlayerGroup, NoShowQueueEntry, NoShowStatus } from "@/lib/data/open-play-no-shows";
 
-type Action = "claim" | "release" | "charged" | "exception" | "refund" | "note";
+type Action = "claim" | "release" | "charged" | "exception" | "refund" | "note" | "correct_charge";
 
 const sessionDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" });
 const sessionTime = new Intl.DateTimeFormat("en-US", { timeStyle: "short", timeZone: "UTC" });
@@ -17,11 +17,12 @@ const defaultChargeAmount = "15.00";
 const actionButton = "rounded-lg border border-zinc-600 px-3 py-2 text-sm font-semibold hover:bg-zinc-800 disabled:opacity-50";
 const textField = "mt-1 block w-full rounded-lg border border-zinc-600 bg-zinc-950 px-3 py-2 text-white";
 
-export function NoShowQueue({ entries, groups, status, userId }: {
+export function NoShowQueue({ entries, groups, status, userId, canManage }: {
   entries: NoShowQueueEntry[];
   groups: NoShowPlayerGroup[];
   status: NoShowStatus;
   userId: string;
+  canManage: boolean;
 }) {
   const [staffName, setStaffName] = useState("");
   const outcome = status === "reversed" ? "reversal" : "charge";
@@ -50,7 +51,7 @@ export function NoShowQueue({ entries, groups, status, userId }: {
                 </summary>
                 <ul className="divide-y divide-zinc-800 border-t border-zinc-800 px-4">
                   {entries.map((entry) => (
-                    <QueueEntry key={entry.id} entry={entry} userId={userId} staffName={staffName} setStaffName={setStaffName} grouped />
+                    <QueueEntry key={entry.id} entry={entry} userId={userId} canManage={canManage} staffName={staffName} setStaffName={setStaffName} grouped />
                   ))}
                 </ul>
               </details>
@@ -60,17 +61,18 @@ export function NoShowQueue({ entries, groups, status, userId }: {
       </ul>
     ) : (
       <ul className="divide-y divide-zinc-800">
-        {entries.map((entry) => <QueueEntry key={entry.id} entry={entry} userId={userId} staffName={staffName} setStaffName={setStaffName} />)}
+        {entries.map((entry) => <QueueEntry key={entry.id} entry={entry} userId={userId} canManage={canManage} staffName={staffName} setStaffName={setStaffName} />)}
       </ul>
     )}
   </>;
 }
 
-function QueueEntry({ entry, userId, staffName, setStaffName, grouped = false }: {
+function QueueEntry({ entry, userId, staffName, setStaffName, canManage, grouped = false }: {
   entry: NoShowQueueEntry;
   userId: string;
   staffName: string;
   setStaffName: (name: string) => void;
+  canManage: boolean;
   grouped?: boolean;
 }) {
   const router = useRouter();
@@ -81,6 +83,7 @@ function QueueEntry({ entry, userId, staffName, setStaffName, grouped = false }:
   const [chargeAmount, setChargeAmount] = useState(defaultChargeAmount);
   const [refundAmount, setRefundAmount] = useState("");
   const [reason, setReason] = useState("");
+  const [correction, setCorrection] = useState<{ amount: string; reason: string; version: number; status: string } | null>(null);
   const [noteDraft, setNoteDraft] = useState<{ text: string; version: string | null } | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -90,6 +93,10 @@ function QueueEntry({ entry, userId, staffName, setStaffName, grouped = false }:
   const hasRefund = (entry.reversal_cents ?? 0) > 0;
   const chargeCents = parseNoShowAmount(chargeAmount);
   const refundCents = parseNoShowAmount(refundAmount);
+  const corrections = entry.charge_corrections ?? [];
+  const correctedCents = correction ? parseNoShowAmount(correction.amount) : null;
+  const validCorrection = correctedCents !== null && correctedCents !== entry.charge_cents &&
+    correctedCents >= (entry.reversal_cents ?? 0) && !!correction?.reason.trim();
   const reviewerName = staffName.trim();
   const canSave = !busy && !!reviewerName;
 
@@ -102,6 +109,8 @@ function QueueEntry({ entry, userId, staffName, setStaffName, grouped = false }:
     if (action === "charged") {
       if (chargeCents === null || !window.confirm(`Record a ${noShowMoney(chargeCents)} charge already made for ${entry.player_name} in your billing system?`)) return;
     }
+    if (action === "correct_charge" && (!correction || !validCorrection ||
+      !window.confirm(`Update the recorded charge to ${noShowMoney(correctedCents!)}? This does not charge or refund the player in PodPlay.`))) return;
     if (action === "refund" && !window.confirm(`Record that ${entry.player_name} was already refunded in your billing system?`)) return;
     if (action === "release" && !window.confirm("Release this review so someone else can take it? Only release it if no charge was made.")) return;
     setBusy(true);
@@ -112,15 +121,19 @@ function QueueEntry({ entry, userId, staffName, setStaffName, grouped = false }:
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action, staffName: reviewerName, claimedAt: entry.claimed_at, reason,
-          amount: action === "charged" ? chargeAmount : action === "refund" ? refundAmount : undefined,
+          action, staffName: reviewerName, claimedAt: entry.claimed_at, reason: action === "correct_charge" ? correction?.reason : reason,
+          amount: action === "charged" ? chargeAmount : action === "refund" ? refundAmount : action === "correct_charge" ? correction?.amount : undefined,
+          correctionVersion: correction?.version, expectedStatus: correction?.status,
           notes: noteDraft?.text, notesUpdatedAt: noteDraft?.version,
         }),
       });
       const data = await response.json();
       if (response.status === 409) router.refresh();
       if (!response.ok) throw new Error(data.error || "Unable to update the review.");
-      if (action === "note") {
+      if (action === "correct_charge") {
+        setCorrection(null);
+        setMessage("Charge amount corrected.");
+      } else if (action === "note") {
         setNoteDraft(null);
         setMessage("Notes saved.");
       } else {
@@ -239,6 +252,50 @@ function QueueEntry({ entry, userId, staffName, setStaffName, grouped = false }:
               </form>
             </details>
           </>
+        )}
+        {(isCharged || hasRefund) && corrections.length > 0 && (
+          <details className="rounded-lg border border-zinc-700 p-3 text-sm">
+            <summary className="cursor-pointer font-semibold">Charge correction history ({corrections.length})</summary>
+            <ul className="mt-2 space-y-2">
+              {[...corrections].reverse().map((change, index) => (
+                <li key={index} className="break-words text-zinc-300">
+                  <p>{change.previous_cents === null ? "Unrecorded" : noShowMoney(change.previous_cents)} to {noShowMoney(change.corrected_cents)}</p>
+                  <p className="text-xs text-zinc-400">{change.staff_name} · {reviewedAt.format(new Date(change.corrected_at))} PT</p>
+                  <p className="whitespace-pre-wrap">{change.reason}</p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {canManage && (isCharged || hasRefund) && (
+          correction ? (
+            <form className="space-y-2 rounded-lg border border-zinc-700 p-3" onSubmit={(event) => {
+              event.preventDefault(); void update("correct_charge");
+            }}>
+              <p className="text-sm text-zinc-300">Record the actual amount charged in PodPlay. This will not process a new payment or refund.</p>
+              <label className="block text-sm">Corrected charge (USD)
+                <input inputMode="decimal" className={textField} maxLength={8} value={correction.amount}
+                  required onChange={(event) => setCorrection({ ...correction, amount: event.target.value })} />
+              </label>
+              <label className="block text-sm">Reason for correction
+                <textarea className={textField} value={correction.reason} rows={2} required maxLength={500}
+                  onChange={(event) => setCorrection({ ...correction, reason: event.target.value })} />
+              </label>
+              {correctedCents !== null && correctedCents < (entry.reversal_cents ?? 0) &&
+                <p className="text-sm text-amber-300">The corrected charge cannot be less than the recorded refund.</p>}
+              {entry.charge_cents !== null && correctedCents !== null && correctedCents !== entry.charge_cents &&
+                <p className="text-sm text-zinc-300">Previous: {noShowMoney(entry.charge_cents)} · Corrected: {noShowMoney(correctedCents)}</p>}
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" className={actionButton} disabled={!canSave || !validCorrection}>Save correction</button>
+                <button type="button" className={actionButton} disabled={busy} onClick={() => setCorrection(null)}>Cancel</button>
+              </div>
+            </form>
+          ) : (
+            <button type="button" className={actionButton} disabled={busy} onClick={() => setCorrection({
+              amount: entry.charge_cents === null ? "" : (entry.charge_cents / 100).toFixed(2),
+              reason: "", version: corrections.length, status: entry.status,
+            })}>Edit charged amount</button>
+          )
         )}
         {isCharged && (
           <details className="rounded-lg border border-zinc-700 p-3">

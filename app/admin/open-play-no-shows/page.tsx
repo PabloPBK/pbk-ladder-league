@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { recentOpenPlayDates } from "@/lib/data/open-play-no-show-schedule";
 import { dailyReviewFilter, dailyReviewRange, type DailyReviewSummary } from "@/lib/data/open-play-daily-review";
-import { permitsStaffOperation } from "@/lib/data/staff-module-access";
+import { canUseStaffRoute } from "@/lib/data/staff-access-context";
 import { readStaffAccessContext } from "@/lib/server/require-auth";
 import { noShowToday } from "@/lib/data/open-play-no-show-billing";
 import { noShowFacilityId, noShowFacilityName, noShowStatuses, type NoShowPlayerGroup, type NoShowQueueEntry, type NoShowStatus } from "@/lib/data/open-play-no-shows";
@@ -49,7 +49,7 @@ export default async function OpenPlayNoShows({ searchParams }: {
   const [{ entries, groups, hasNextPage }, summary, access] = await Promise.all([
     loadQueue(status, offset, nameSearch), loadReviewSummary(range.start, range.end), readStaffAccessContext(),
   ]);
-  const canManage = !access?.managed || permitsStaffOperation(access.permissions?.open_play, "manage");
+  const canManage = !access?.managed || canUseStaffRoute(access, { modules: ["open_play"], level: "manage", program: "no_show_tools" });
 
   return (
     <AppLayout title="Open-play no-shows" backLink={{ href: "/admin/programs/facility", label: "Facility Operations" }} description={noShowFacilityName + " · Review PodPlay no-shows and record charge outcomes."}>
@@ -93,7 +93,7 @@ export default async function OpenPlayNoShows({ searchParams }: {
             </Form>
           )}
           {(entries.length > 0 || groups.length > 0) ? (
-            <NoShowQueue entries={entries} groups={groups} status={status} userId={user.id} />
+            <NoShowQueue entries={entries} groups={groups} status={status} userId={user.id} canManage={canManage} />
           ) : (
             <p className="py-4 text-sm text-zinc-400">{nameSearch ? "No players match that name on this tab." : "No entries on this page."}</p>
           )}

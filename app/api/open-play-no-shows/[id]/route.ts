@@ -29,6 +29,36 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const staffName = typeof body?.staffName === "string" ? body.staffName.trim() : "";
   const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
   const amount = typeof body?.amount === "string" ? parseNoShowAmount(body.amount) : null;
+  if (action === "correct_charge") {
+    try {
+      user = await requireFacilityAdmin("open_play", "manage");
+    } catch (error) {
+      return facilityAdminApiDenial(error);
+    }
+    if (!staffName || staffName.length > 100 || !reason || reason.length > 500) {
+      return invalid("Enter your staff name and a reason for the correction.");
+    }
+    if (amount === null) return invalid("Enter the actual amount greater than zero, up to $10,000.");
+    if (!Number.isSafeInteger(body.correctionVersion) || body.correctionVersion < 0 ||
+      !["charged", "reversed"].includes(body.expectedStatus)) {
+      return invalid("Reload the queue before correcting the charge.");
+    }
+    const { data, error } = await supabaseAdmin.rpc("correct_open_play_no_show_charge", {
+      target_facility: noShowFacilityId, target_id: id, actor_id: user.id,
+      actor_name: staffName, correction_reason: reason, new_cents: amount,
+      expected_version: body.correctionVersion, expected_status: body.expectedStatus,
+    });
+    if (error) {
+      console.error("Unable to correct the open-play charge:", error.code);
+      return NextResponse.json({ error: "Unable to save the correction. Try again." }, { status: 500 });
+    }
+    if (data === "below_refund") return invalid("The corrected charge cannot be less than the recorded refund.");
+    if (data === "unchanged") return invalid("Enter a different amount.");
+    if (data !== "saved") return NextResponse.json({
+      error: "Someone else changed this entry, or it is not a recorded charge. Reload before trying again.",
+    }, { status: 409 });
+    return NextResponse.json({ success: true });
+  }
   const table = supabaseAdmin.from("open_play_no_shows");
   const now = new Date().toISOString();
   let update;
