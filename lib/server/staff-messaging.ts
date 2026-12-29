@@ -33,7 +33,7 @@ export async function readStaffAudience(actor: string) {
 
 export async function listManagedMessages(kind: "drafts" | "sent" | "archived" | "acknowledgments", page: number, author: string | null) {
   let query = supabaseAdmin.from("communication_messages")
-    .select("id,subject,priority,response_options,requires_acknowledgment,updated_at,sent_at,archived_at")
+    .select("id,revision,subject,priority,response_options,requires_acknowledgment,updated_at,sent_at,archived_at")
     .eq("status", kind === "drafts" ? "draft" : "sent");
   query = kind === "archived" ? query.not("archived_at", "is", null) : query.is("archived_at", null);
   if (kind === "acknowledgments") query = query.eq("requires_acknowledgment", true);

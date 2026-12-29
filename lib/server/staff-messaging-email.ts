@@ -22,6 +22,12 @@ export async function processStaffEmail() {
 
   const claimed = (verify(await supabaseAdmin.rpc("claim_staff_communication_emails", { batch_size: 7 })) ?? []) as ClaimedEmail[];
   for (const delivery of claimed) {
+    // A sender can withdraw a message after this batch was claimed. Recheck its
+    // lease immediately before submitting, so cancelled jobs are not delivered.
+    const current = verify(await supabaseAdmin.from("communication_email_deliveries")
+      .select("id").eq("id", delivery.id).eq("lease_id", delivery.lease_id)
+      .eq("submission_status", "processing").maybeSingle());
+    if (!current) continue;
     let changes;
     if (!delivery.can_send) {
       changes = delivery.attempts > 1

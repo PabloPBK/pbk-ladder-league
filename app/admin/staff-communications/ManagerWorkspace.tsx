@@ -9,7 +9,7 @@ import { MessagingForm } from "./MessagingForm";
 import { RecipientSelector } from "./RecipientSelector";
 import { ResponseOptions } from "./ResponseOptions";
 import { MessageBoardOptions } from "./StationSettings";
-import { deleteMessageDraft, editSentMessage, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
+import { deleteMessageDraft, deleteSentMessage, editSentMessage, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
 
 export async function ManagedMessageList({ kind, page, author }: {
@@ -21,15 +21,19 @@ export async function ManagedMessageList({ kind, page, author }: {
   return <section className={panelClass} aria-label={title}>
     <h2 className="text-xl font-bold">{title}</h2>
     {messages.length ? <ul className="divide-y divide-pbk-line">
-      {messages.map(message => <li key={message.id}>
+      {messages.map(message => <li key={message.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
         <Link prefetch={false} href={staffMessageUrl(kind === "drafts" ? { tab, edit: message.id, page }
           : kind === "archived" ? { tab, report: message.id, page } : { tab, message: message.id, page })}
-          className="flex flex-wrap items-center gap-2 py-3 hover:text-pbk-gold">
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-1 hover:text-pbk-gold">
           <span className="min-w-0 flex-1 break-words font-semibold">{message.subject}</span>
           {message.response_options?.length === 3 && <span className="text-xs font-semibold text-pbk-gold">Responses</span>}
           <PriorityLabel priority={message.priority} />
           <span className="text-xs text-pbk-muted">{formatTime(message.sent_at ?? message.updated_at)}</span>
         </Link>
+        {(kind === "sent" || kind === "archived" || kind === "acknowledgments") && <div className="flex flex-wrap items-start gap-2">
+          <SentEditLink message={message} compact />
+          <SentDeleteForm message={message} compact />
+        </div>}
       </li>)}
     </ul> : <div className="space-y-3">
       <p className="text-sm text-pbk-muted">No messages here yet.</p>
@@ -40,15 +44,29 @@ export async function ManagedMessageList({ kind, page, author }: {
   </section>;
 }
 
-function SentEditLink({ message }: { message: StaffMessage }) {
-  return !message.archived_at && <Link className={secondaryClass} prefetch={false}
-    href={staffMessageUrl({ tab: "sent", message: message.id, edit: message.id })}>Edit Message</Link>;
+function SentEditLink({ message, compact = false }: { message: Pick<StaffMessage, "id" | "archived_at">; compact?: boolean }) {
+  return !message.archived_at && <Link className={compact ? "inline-flex rounded-lg border border-pbk-line px-3 py-2 text-xs font-semibold hover:bg-pbk-sidebar" : secondaryClass} prefetch={false}
+    href={staffMessageUrl({ tab: "sent", message: message.id, edit: message.id })}>{compact ? "Edit" : "Edit Message"}</Link>;
+}
+
+function SentDeleteForm({ message, compact = false }: {
+  message: Pick<StaffMessage, "id" | "revision" | "subject" | "archived_at">; compact?: boolean;
+}) {
+  return <MessagingForm action={deleteSentMessage}
+    confirm={`Delete “${message.subject}” for everyone? This removes the message from staff inboxes and the Employee Board, stops queued notifications, and cannot be undone here. Emails already sent or being delivered cannot be recalled.`}>
+    <input type="hidden" name="target" value={message.id} />
+    <input type="hidden" name="revision" value={message.revision} />
+    {message.archived_at && <input type="hidden" name="return_to" value="archive" />}
+    <button type="submit" className={`inline-flex rounded-lg border border-red-800 text-red-300 font-semibold hover:bg-red-950 disabled:opacity-50 ${compact ? "px-3 py-2 text-xs" : "px-4 py-2 text-sm"}`}>
+      {compact ? "Delete" : "Delete Message"}
+    </button>
+  </MessagingForm>;
 }
 
 export function SentMessageEditor({ message, recipients }: { message: StaffMessage; recipients: StaffMessageRecipient[] }) {
   return <section className={panelClass} aria-label="Edit Sent Message">
     <h2 className="text-xl font-bold">Edit Sent Message</h2>
-    <p className="text-sm text-pbk-muted">Updates apply to the existing message. Recipients, existing acknowledgments, and email history are kept.</p>
+    <p className="text-sm text-pbk-muted">Updates apply to the existing message in staff inboxes and the Employee Board. Recipients, responses, acknowledgments, and email history are kept. Previously sent emails will not change.</p>
     <MessagingForm key={message.revision} action={editSentMessage}>
       <input type="hidden" name="target" value={message.id} />
       <input type="hidden" name="revision" value={message.revision} />
@@ -91,7 +109,10 @@ export function SentMessage({ message, recipients = [] }: { message: StaffMessag
     {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
     <ResponseResults message={message} recipients={recipients} />
-    <SentEditLink message={message} />
+    <div className="flex flex-wrap items-start gap-3">
+      <SentEditLink message={message} />
+      <SentDeleteForm message={message} />
+    </div>
   </article>;
 }
 
@@ -293,6 +314,7 @@ export function SentReport({ message, recipients, emailAvailable }: {
     </dl>
     <div className="flex flex-wrap items-start gap-3">
       <SentEditLink message={message} />
+      <SentDeleteForm message={message} />
       {!message.archived_at && required.length > acknowledged && <MessagingForm action={remindMessageRecipients}>
         <input type="hidden" name="target" value={message.id} />
         {emailAvailable && message.notify_by_email && <label className="flex items-center gap-2 text-sm">
