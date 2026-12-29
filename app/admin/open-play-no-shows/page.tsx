@@ -28,12 +28,13 @@ export default async function OpenPlayNoShows({ searchParams }: {
 
   const query = await searchParams;
   const status = query.status === "skipped" ? "reversed" : noShowStatuses.find((choice) => choice === query.status) ?? "pending";
-  const pageNumber = Number(query.page);
-  const page = Number.isSafeInteger(pageNumber) && pageNumber > 0 && pageNumber < 100_000 ? pageNumber : 1;
-  const offset = (page - 1) * pageSize;
   const nameSearch = status !== "pending" && typeof query.q === "string"
     ? query.q.replaceAll("\0", "").trim().slice(0, maxNameLength)
     : "";
+  const needsChargeSearch = status === "charged" && !nameSearch;
+  const pageNumber = Number(query.page);
+  const page = !needsChargeSearch && Number.isSafeInteger(pageNumber) && pageNumber > 0 && pageNumber < 100_000 ? pageNumber : 1;
+  const offset = (page - 1) * pageSize;
   const today = noShowToday();
   const range = dailyReviewRange(today, query.reviewEnd);
   const filter = dailyReviewFilter(query.reviewFilter);
@@ -84,7 +85,7 @@ export default async function OpenPlayNoShows({ searchParams }: {
               {Object.entries(historyQuery).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
               <label className="min-w-0 flex-1 text-sm font-semibold sm:max-w-xs">
                 Search by player name
-                <input type="search" name="q" defaultValue={nameSearch} maxLength={maxNameLength} autoComplete="off"
+                <input type="search" name="q" defaultValue={nameSearch} maxLength={maxNameLength} autoComplete="off" required={status === "charged"}
                   placeholder="Enter a first or last name"
                   className="mt-1 block w-full rounded-lg border border-zinc-600 bg-zinc-950 px-3 py-2 text-white" />
               </label>
@@ -95,7 +96,7 @@ export default async function OpenPlayNoShows({ searchParams }: {
           {(entries.length > 0 || groups.length > 0) ? (
             <NoShowQueue entries={entries} groups={groups} status={status} userId={user.id} canManage={canManage} />
           ) : (
-            <p className="py-4 text-sm text-zinc-400">{nameSearch ? "No players match that name on this tab." : "No entries on this page."}</p>
+            <p className="py-4 text-sm text-zinc-400">{needsChargeSearch ? "Search by player name to view charged records." : nameSearch ? "No players match that name on this tab." : "No entries on this page."}</p>
           )}
           {(page > 1 || hasNextPage) && (
             <nav aria-label="Queue pages" className="mt-4 flex gap-5 text-sm font-semibold text-blue-300">
@@ -128,6 +129,10 @@ async function loadReviewSummary(start: string, end: string) {
 }
 
 async function loadQueue(status: NoShowStatus, offset: number, nameSearch: string) {
+  // Do not load charged player records until a name has been entered.
+  if (status === "charged" && !nameSearch) {
+    return { entries: [], groups: [], hasNextPage: false };
+  }
   if (status !== "pending") {
     const { data, error } = await supabaseAdmin.rpc("open_play_no_show_player_groups", {
       report_facility: noShowFacilityId, queue_status: status, group_offset: offset, group_limit: pageSize + 1, name_query: nameSearch,
