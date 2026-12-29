@@ -135,6 +135,22 @@ export async function editSentMessage(_previous: MessageActionResult, form: Form
   redirect(staffMessageUrl({ tab: "sent", message: target }));
 }
 
+export async function deleteSentMessage(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  const actor = await authorizedSender();
+  if (!actor) return senderRequired;
+  const target = form.get("target");
+  const revision = form.get("revision");
+  if (!isEmployeeId(target) || !isEmployeeId(revision)) return { error: "This message is unavailable." };
+  const { error } = await supabaseAdmin.rpc("delete_staff_sent_message", {
+    actor: actor.id, target, expected_revision: revision,
+  });
+  if (error?.code === "40001") return { error: "This message changed. Reload it before deleting." };
+  if (error?.code === "42501") return { error: "This message is unavailable or you do not have permission to delete it." };
+  if (error) return { error: "Unable to delete this message. Try again." };
+  revalidatePath(communicationsPath);
+  redirect(staffMessageUrl({ tab: form.get("return_to") === "archive" ? "archive" : "sent" }));
+}
+
 export async function updateMessageReceipt(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
   let actor;
   try { actor = await requireStaffUser(); }

@@ -635,6 +635,66 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     assert.deepEqual((await db.query("select response_choice from communication_message_recipients where message_id=$1 order by response_choice",[target])).rows,[{response_choice:1},{response_choice:2}]);
   });
 
+  await t.test("sent-message deletion withdraws it everywhere, cancels email work and preserves private receipts", async () => {
+    await db.exec(await readFile(new URL("../supabase/migrations/20261229215626_delete_staff_sent_messages.sql", import.meta.url), "utf8"));
+    const target = "00000000-0000-4000-8000-000000000049";
+    const delegated = "00000000-0000-4000-8000-000000000050";
+    const boardOnly = "00000000-0000-4000-8000-000000000051";
+    await db.query("update staff_module_profiles set overrides=jsonb_build_object('communications','manage') where user_id=$1",[reader]);
+    await db.query("update communication_employees set email_notifications=true where id in ($1,$2)",[employee,secondEmployee]);
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,
+      audience_all,acknowledgment_mode,response_options,post_to_lynnwood_board,notify_by_email)
+      values ($1,$2,$3,'Withdrawn RSVP','Choose one','important',true,'all',array['Yes','No','Maybe'],true,true)`,[target,revision,owner]);
+    const recipients = (await audience(owner,target)).map(row=>row.id);
+    await send(owner,target,recipients);
+    await db.query("select public.respond_staff_communication($1,$2,1)",[reader,target]);
+    const before = (await db.query("select * from communication_message_recipients where message_id=$1 order by employee_id",[target])).rows;
+    await db.query("update communication_email_deliveries set submission_status='processing',attempts=1,lease_id=gen_random_uuid(),leased_until=now()+interval '2 minutes' where message_id=$1 and employee_id=$2",[target,employee]);
+    const withdraw = (actor:string,id:string,expected=revision) => db.query("select public.delete_staff_sent_message($1,$2,$3)",[actor,id,expected]);
+    await assert.rejects(withdraw(reader,target),/deletion is unavailable/);
+    await assert.rejects(withdraw(coworker,target),/sending permission required|deletion is unavailable/);
+    await assert.rejects(withdraw(owner,target,delegated),/changed/);
+    await db.exec("set role authenticated");
+    await assert.rejects(withdraw(owner,target),/permission denied/);
+    await db.exec("reset role");
+    assert.ok((await inbox(reader,target)).length);
+    assert.ok((await db.query("select id from public.staff_message_station_broadcasts($1) where id=$2",[shared,target])).rows.length);
+    assert.ok((await db.query("select message_id from staff_communications_private.station_announcements where message_id=$1 and retired_at is null",[target])).rows.length);
+    await withdraw(owner,target);
+    assert.deepEqual((await db.query("select status,deleted_by,deleted_at is not null as deleted from communication_messages where id=$1",[target])).rows,[{status:"deleted",deleted_by:owner,deleted:true}]);
+    assert.deepEqual(await inbox(reader,target),[]);
+    assert.deepEqual(await inbox(reader,target,true),[]);
+    assert.deepEqual((await db.query("select * from public.staff_communication_inbox_with_responses($1,false,$2,0)",[reader,target])).rows,[]);
+    assert.deepEqual((await db.query("select * from public.staff_message_station_broadcasts($1) where id=$2",[shared,target])).rows,[]);
+    assert.deepEqual((await db.query("select * from staff_communications_private.station_pending where message_id=$1",[target])).rows,[]);
+    assert.deepEqual((await db.query("select id from staff_communications_private.station_announcements where message_id=$1 and retired_at is null",[target])).rows,[]);
+    assert.deepEqual(await receipt(reader,target,"open"),[{changed:false}]);
+    assert.deepEqual((await db.query("select public.respond_staff_communication($1,$2,2) as saved",[reader,target])).rows,[{saved:false}]);
+    await assert.rejects(db.query("select public.remind_staff_communication($1,$2,true)",[owner,target]),/cannot be reminded/);
+    await assert.rejects(db.query("select public.edit_staff_sent_message($1,$2,$3,'Revived','Body',null,'normal')",[owner,target,revision]),/editing is unavailable/);
+    assert.deepEqual((await db.query("select * from communication_message_recipients where message_id=$1 order by employee_id",[target])).rows,before);
+    const deliveries = (await db.query<{submission_status:string;lease_id:string|null}>("select submission_status,lease_id from communication_email_deliveries where message_id=$1 order by employee_id",[target])).rows;
+    assert.ok(deliveries.some(row=>row.submission_status==="unconfirmed"));
+    assert.ok(deliveries.some(row=>row.submission_status==="skipped"));
+    assert.ok(deliveries.every(row=>row.lease_id===null && ["unconfirmed","skipped"].includes(row.submission_status)));
+    assert.deepEqual((await db.query("select id from public.claim_staff_communication_emails(12) where message_id=$1",[target])).rows,[]);
+    // A delegated sender can delete their own message, including archived messages.
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,audience_employees)
+      values ($1,$2,$3,'Sender test','Content','normal',array[$4]::uuid[])`,[delegated,revision,reader,secondEmployee]);
+    await assert.rejects(withdraw(reader,delegated),/deletion is unavailable/);
+    await send(reader,delegated,[secondEmployee]);
+    await db.query("update communication_messages set archived_at=now() where id=$1",[delegated]);
+    await withdraw(reader,delegated);
+    assert.deepEqual(await inbox(coworker,delegated),[]);
+    // Board-only messages can also be withdrawn, without affecting independent announcements.
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,post_to_lynnwood_board)
+      values ($1,$2,$3,'Board only withdrawal','Content','normal',true)`,[boardOnly,revision,owner]);
+    await send(owner,boardOnly,[],false);
+    await withdraw(owner,boardOnly);
+    assert.deepEqual((await db.query("select id from staff_communications_private.station_announcements where message_id=$1 and retired_at is null",[boardOnly])).rows,[]);
+    assert.ok((await db.query("select id from staff_communications_private.station_announcements where message_id is null and retired_at is null")).rows.length);
+  });
+
 });
 
 test("draft validation deduplicates selections and rejects unsafe links", () => {
