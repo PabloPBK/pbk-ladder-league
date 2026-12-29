@@ -50,11 +50,15 @@ export default async function RevenueDetailsPage({ searchParams }: {
 
   const { leagues, seasons } = await getListingSeasonOptions();
   return (
-    <AppLayout title="Revenue Details" description="Review league revenue, download reports, and estimate payouts.">
-      <div className="mx-auto mb-5 max-w-5xl">
+    <AppLayout title="Revenue Details" description="Review league and tournament revenue, download reports, and estimate payouts.">
+      <div className="mx-auto mb-5 flex max-w-5xl flex-wrap gap-3">
         <Link href="/admin/revenue/seasons" prefetch={false}
           className="inline-flex min-h-10 items-center rounded-lg bg-pbk-gold px-4 text-sm font-bold text-pbk-ink hover:bg-pbk-gold-hover">
           Past Season Reports
+        </Link>
+        <Link href="/admin/revenue/tournaments" prefetch={false}
+          className="inline-flex min-h-10 items-center rounded-lg bg-pbk-gold px-4 text-sm font-bold text-pbk-ink hover:bg-pbk-gold-hover">
+          Tournament Financial Reports
         </Link>
       </div>
       <RevenueDetails leagues={leagues} seasons={seasons} />
