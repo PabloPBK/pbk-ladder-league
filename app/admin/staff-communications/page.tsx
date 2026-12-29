@@ -96,7 +96,7 @@ async function StaffMessagingContent({ actor, tab, params, page, canManage, canS
   return <>
     <ManagedMessageList kind={tab} page={page} author={author} />
     {message && canManage && <SentReport message={message} recipients={await readMessageReport(message.id)} emailAvailable={emailAvailable} />}
-    {message && !canManage && <SentMessage message={message} />}
+    {message && !canManage && <SentMessage message={message} recipients={message.response_options.length ? await readMessageReport(message.id) : []} />}
     {!message && params.message && <Unavailable>This sent message is unavailable.</Unavailable>}
   </>;
 }

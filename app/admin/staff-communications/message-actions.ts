@@ -97,6 +97,9 @@ export async function sendMessageDraft(_previous: MessageActionResult, form: For
   if (error?.code === "22023" && error.message === "No message destination selected.") {
     return { error: "Add a recipient or select the Employee Board." };
   }
+  if (error?.message === "Response messages require at least one recipient.") {
+    return { error: "A message with response choices needs at least one employee recipient." };
+  }
   if (error?.message === "Choose acknowledgment employees from the message recipients.") {
     return { error: "Choose at least one acknowledgment employee from the message recipients." };
   }
@@ -145,6 +148,21 @@ export async function updateMessageReceipt(_previous: MessageActionResult, form:
   if (operation === "archive") redirect(staffMessageUrl());
   if (operation === "restore") redirect(staffMessageUrl({ message: target }));
   return operation === "acknowledge" ? { message: "Message acknowledged." } : {};
+}
+
+export async function respondToMessage(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {
+  let actor;
+  try { actor = await requireStaffUser(); }
+  catch { return { error: "Staff sign-in is required." }; }
+  const target = form.get("target");
+  const choice = form.get("choice");
+  if (!isEmployeeId(target) || typeof choice !== "string" || !["1", "2", "3"].includes(choice)) {
+    return { error: "Select one of the available responses." };
+  }
+  const { data, error } = await supabaseAdmin.rpc("respond_staff_communication", { actor: actor.id, target, choice: Number(choice) });
+  if (error || !data) return { error: "Unable to save your response. The message may be closed or unavailable." };
+  revalidatePath(communicationsPath);
+  return { message: "Response saved." };
 }
 
 export async function remindMessageRecipients(_previous: MessageActionResult, form: FormData): Promise<MessageActionResult> {

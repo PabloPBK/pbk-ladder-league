@@ -571,6 +571,70 @@ test("staff communications scopes messages, freezes the preview, and safely trac
     assert.deepEqual(await receipt(coworker,target,"acknowledge"),[{changed:true}]);
   });
 
+  await t.test("three-choice messages record one response per recipient and stay pending on a PIN station", async () => {
+    await db.exec(await readFile(new URL("../supabase/migrations/20261229214939_staff_message_response_options.sql", import.meta.url), "utf8"));
+    await db.exec("alter role service_role bypassrls; set role service_role");
+    await db.query(`insert into communication_messages(author_id,subject,body,priority,response_options)
+      values ($1,'Service draft','Test','normal',array['A','B','C'])`,[owner]);
+    await db.exec("reset role");
+    const target = "00000000-0000-4000-8000-000000000047";
+    const boardOnly = "00000000-0000-4000-8000-000000000048";
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,
+      audience_employees,acknowledgment_mode,response_options) values
+      ($1,$2,$3,'New Year RSVP','Choose one','normal',array[$4,$5]::uuid[],'all',array['Yes','No','Maybe'])`,
+      [target,revision,owner,employee,secondEmployee]);
+    await assert.rejects(db.query("update communication_messages set response_options=array['Yes','YES','No'] where id=$1", [target]), /check constraint/);
+    await assert.rejects(db.query("update communication_messages set response_options=array['Yes',null,'No'] where id=$1", [target]), /check constraint/);
+    await db.query(`insert into communication_messages(id,revision,author_id,subject,body,priority,post_to_lynnwood_board,response_options)
+      values ($1,$2,$3,'Board only','No recipient','normal',true,array['A','B','C'])`,[boardOnly,revision,owner]);
+    await assert.rejects(send(owner,boardOnly,[]), /Response messages require at least one recipient/);
+    assert.deepEqual(await send(owner,target,[employee,secondEmployee]),[{count:2}]);
+    await assert.rejects(db.query("update communication_messages set response_options=array['Yes','No','Never'] where id=$1",[target]), /cannot change after sending/);
+
+    type Reply = { response_options: string[]; response_choice:number | null; responded_at: Date | null; response_closed:boolean; acknowledged_at:Date|null };
+    const personal = async (actor:string) => (await db.query<Reply>(
+      "select response_options,response_choice,responded_at,response_closed,acknowledged_at from public.staff_communication_inbox_with_responses($1,false,$2,0)",[actor,target])).rows[0];
+    const respond = (actor:string, choice:number) => db.query<{ saved:boolean }>("select public.respond_staff_communication($1,$2,$3) as saved",[actor,target,choice]).then(result=>result.rows[0].saved);
+    assert.equal(await personal(owner), undefined);
+    assert.deepEqual((await personal(reader)).response_options,["Yes","No","Maybe"]);
+    assert.equal((await personal(reader)).response_choice,null);
+    assert.equal(await respond(owner,1),false);
+    assert.equal(await respond(reader,4),false);
+    assert.deepEqual(await receipt(reader,target,"open"),[{changed:true}]);
+    assert.deepEqual(await receipt(reader,target,"acknowledge"),[{changed:true}]);
+    // Personal and station responses use the same recipient record.
+    await db.query("select public.staff_message_station_pin($1,'123456')", [reader]);
+    const token = (await db.query<{ token:string }>("select public.staff_message_station_unlock($1,$2,'123456') as token",[shared,reader])).rows[0].token;
+    assert.match(token,/^[a-f0-9]{64}$/);
+    const station = async (actor:string, choice:number|null) => (await db.query<{ result:{ locked?: boolean; error?:string; message?:Reply; messages?:{message_id:string;response_pending?:boolean}[] } }>(
+      "select public.staff_message_station_message_with_response($1,$2,$3,false,$4) as result",[actor,token,target,choice])).rows[0].result;
+    assert.deepEqual(await station(secondStation,1),{locked:true});
+    const before = await station(shared,null);
+    assert.equal(before.message?.response_choice,null);
+    assert.ok(before.messages?.some(item=>item.message_id===target && item.response_pending));
+    const after = await station(shared,3);
+    assert.equal(after.message?.response_choice,3);
+    assert.ok(after.message?.acknowledged_at);
+    assert.ok(!after.messages?.some(item=>item.message_id===target));
+    assert.equal((await personal(reader)).response_choice,3);
+    assert.equal(await respond(reader,1),true);
+    assert.equal((await personal(reader)).response_choice,1);
+    assert.equal((await personal(coworker)).response_choice,null);
+    assert.equal(await respond(coworker,2),true);
+    assert.equal((await personal(coworker)).response_choice,2);
+    assert.ok((await personal(coworker)).acknowledged_at);
+    const first = (await personal(coworker)).responded_at;
+    assert.equal(await respond(coworker,2),true);
+    assert.deepEqual((await personal(coworker)).responded_at,first);
+    await db.query("update communication_messages set archived_at=now() where id=$1",[target]);
+    assert.equal(await respond(reader,2),false);
+    assert.equal((await personal(reader)).response_closed,true);
+    await db.exec("set role authenticated");
+    await assert.rejects(respond(reader,2), /permission denied/);
+    await db.exec("reset role");
+    assert.deepEqual((await db.query("select response_choice from communication_message_recipients where message_id=$1 order by response_choice",[target])).rows,[{response_choice:1},{response_choice:2}]);
+  });
+
 });
 
 test("draft validation deduplicates selections and rejects unsafe links", () => {
@@ -671,4 +735,19 @@ test("Resend submits separately with a stable key and reports delivery only from
   assert.equal(await status("bounced"), "bounced");
   await assert.rejects(submitStaffEmail("fixture", input, async () => Response.json({}, { status: 429 })),
     (error: unknown) => error instanceof ResendSubmissionError && error.outcome === "retry");
+});
+
+test("optional response labels are trimmed and require exactly three distinct choices", () => {
+  const form = new FormData();
+  form.set("subject","RSVP"); form.set("body","Please respond"); form.set("priority","normal");
+  assert.deepEqual(readDraft(form).response_options,[]);
+  form.set("enable_responses","on");
+  form.set("response_option_1"," Yes "); form.set("response_option_2","No"); form.set("response_option_3","Maybe");
+  assert.deepEqual(readDraft(form).response_options,["Yes","No","Maybe"]);
+  form.set("response_option_3","yes");
+  assert.throws(()=>readDraft(form),/three different response choices/);
+  form.set("response_option_3","");
+  assert.throws(()=>readDraft(form),/three different response choices/);
+  form.delete("enable_responses");
+  assert.deepEqual(readDraft(form).response_options,[]);
 });

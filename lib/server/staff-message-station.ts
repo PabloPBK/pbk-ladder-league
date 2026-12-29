@@ -37,9 +37,9 @@ export async function readStationPending(actor: string, token: string) {
   })) as StationPendingMessage[];
 }
 
-export async function readStationMessage(actor: string, token: string, id: string, acknowledge: boolean) {
-  return verify(await supabaseAdmin.rpc("staff_message_station_message", {
-    actor, session_token: token, message: id, acknowledge,
+export async function readStationMessage(actor: string, token: string, id: string, acknowledge: boolean, choice?: number) {
+  return verify(await supabaseAdmin.rpc("staff_message_station_message_with_response", {
+    actor, session_token: token, message: id, acknowledge, choice: choice ?? null,
   })) as { locked?: boolean; error?: string; message?: StaffInboxMessage; messages?: StationPendingMessage[] };
 }
 

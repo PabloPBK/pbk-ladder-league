@@ -6,6 +6,7 @@ import { useActionState, useEffect, useState } from "react";
 import { boardDisplayDurations, boardUrgencyLevels, type BoardDisplayDays, type ManagedStationAnnouncement } from "@/lib/data/staff-message-station";
 import { staffMessageUrl, type AudienceEmployee } from "@/lib/data/staff-messaging";
 import { RecipientSelector } from "./RecipientSelector";
+import { ResponseOptions } from "./ResponseOptions";
 import { saveMessageDraft } from "./message-actions";
 import { PriorityLabel } from "./InboxWorkspace";
 import { MessagingForm } from "./MessagingForm";
@@ -129,6 +130,7 @@ export function EmployeeBoard({ announcements, audience, emailAvailable }: {
         {sendToEmployees && audience && <>
           <input type="hidden" name="source" value="employee_board" />
           <RecipientSelector audience={audience} acknowledgment={{}} requireByDefault />
+          <ResponseOptions />
           <p className="text-sm text-pbk-muted">
             Selected employees who have email notifications enabled get an email. Employees with a staff login can acknowledge from their inbox or use their PIN at either Lynnwood front desk.
           </p>

@@ -29,7 +29,7 @@ export async function submitStaffEmail(apiKey: string, email: {
       text: [
         reminder ? "A staff message is still waiting for your acknowledgment." : "You have a new PBK Northwest staff message.",
         link,
-        email.requires_acknowledgment ? "Open the message and select Acknowledge after reading it." : "Sign in with your staff account to read the message.",
+        email.requires_acknowledgment ? "Open the message and choose a response or acknowledge it after reading." : "Sign in with your staff account to read the message and respond if prompted.",
       ].join("\n\n"),
     }),
     cache: "no-store", signal: AbortSignal.timeout(8000),
