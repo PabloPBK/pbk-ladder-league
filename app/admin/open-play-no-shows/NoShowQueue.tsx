@@ -95,9 +95,13 @@ function QueueEntry({ entry, userId, staffName, setStaffName, canManage, grouped
   const refundCents = parseNoShowAmount(refundAmount);
   const corrections = entry.charge_corrections ?? [];
   const correctedCents = correction ? parseNoShowAmount(correction.amount) : null;
-  const validCorrection = correctedCents !== null && correctedCents !== entry.charge_cents &&
-    correctedCents >= (entry.reversal_cents ?? 0) && !!correction?.reason.trim();
   const reviewerName = staffName.trim();
+  const correctionProblem = !reviewerName ? "Enter your staff name."
+    : correctedCents === null ? "Enter a valid charge amount greater than zero (for example, 10.00)."
+    : correctedCents === entry.charge_cents ? "Enter an amount different from the current charge."
+    : correctedCents < (entry.reversal_cents ?? 0) ? "The corrected charge cannot be less than the recorded refund."
+    : !correction?.reason.trim() ? "Enter a reason for the correction."
+    : null;
   const canSave = !busy && !!reviewerName;
 
   useEffect(() => {
@@ -105,12 +109,17 @@ function QueueEntry({ entry, userId, staffName, setStaffName, canManage, grouped
   }, [showNamePrompt]);
 
   async function update(action: Action) {
-    if (busy || (!reviewerName && action !== "release")) return;
+    if (busy) return;
+    if (action === "correct_charge" && correctionProblem) {
+      setError(correctionProblem);
+      return;
+    }
+    if (!reviewerName && action !== "release") return;
     if (action === "charged") {
       if (chargeCents === null || !window.confirm(`Record a ${noShowMoney(chargeCents)} charge already made for ${entry.player_name} in your billing system?`)) return;
     }
-    if (action === "correct_charge" && (!correction || !validCorrection ||
-      !window.confirm(`Update the recorded charge to ${noShowMoney(correctedCents!)}? This does not charge or refund the player in PodPlay.`))) return;
+    if (action === "correct_charge" && (!correction || correctedCents === null ||
+      !window.confirm(`Update the recorded charge to ${noShowMoney(correctedCents)}? This does not charge or refund the player in PodPlay.`))) return;
     if (action === "refund" && !window.confirm(`Record that ${entry.player_name} was already refunded in your billing system?`)) return;
     if (action === "release" && !window.confirm("Release this review so someone else can take it? Only release it if no charge was made.")) return;
     setBusy(true);
@@ -273,6 +282,10 @@ function QueueEntry({ entry, userId, staffName, setStaffName, canManage, grouped
               event.preventDefault(); void update("correct_charge");
             }}>
               <p className="text-sm text-zinc-300">Record the actual amount charged in PodPlay. This will not process a new payment or refund.</p>
+              <label className="block text-sm">Your staff name
+                <input value={staffName} onChange={(event) => setStaffName(event.target.value)} className={textField}
+                  placeholder="First and last name" maxLength={100} autoComplete="name" required />
+              </label>
               <label className="block text-sm">Corrected charge (USD)
                 <input inputMode="decimal" className={textField} maxLength={8} value={correction.amount}
                   required onChange={(event) => setCorrection({ ...correction, amount: event.target.value })} />
@@ -281,12 +294,11 @@ function QueueEntry({ entry, userId, staffName, setStaffName, canManage, grouped
                 <textarea className={textField} value={correction.reason} rows={2} required maxLength={500}
                   onChange={(event) => setCorrection({ ...correction, reason: event.target.value })} />
               </label>
-              {correctedCents !== null && correctedCents < (entry.reversal_cents ?? 0) &&
-                <p className="text-sm text-amber-300">The corrected charge cannot be less than the recorded refund.</p>}
+              {correctionProblem && <p className="text-sm text-amber-300">{correctionProblem}</p>}
               {entry.charge_cents !== null && correctedCents !== null && correctedCents !== entry.charge_cents &&
                 <p className="text-sm text-zinc-300">Previous: {noShowMoney(entry.charge_cents)} · Corrected: {noShowMoney(correctedCents)}</p>}
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className={actionButton} disabled={!canSave || !validCorrection}>Save correction</button>
+                <button type="submit" className={actionButton} disabled={busy}>{busy ? "Saving…" : "Save correction"}</button>
                 <button type="button" className={actionButton} disabled={busy} onClick={() => setCorrection(null)}>Cancel</button>
               </div>
             </form>
