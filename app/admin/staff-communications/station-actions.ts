@@ -40,10 +40,10 @@ export async function beginStationInbox(employee: string, pin: string) {
   }
 }
 
-export async function openStationMessage(token: string, id: string, acknowledge = false) {
-  if (typeof token !== "string" || !isEmployeeId(id)) return { error: "Message unavailable." };
+export async function openStationMessage(token: string, id: string, acknowledge = false, choice?: number) {
+  if (typeof token !== "string" || !isEmployeeId(id) || (choice !== undefined && ![1, 2, 3].includes(choice))) return { error: "Message unavailable." };
   try {
-    return await readStationMessage((await requireStaffUser()).id, token, id, acknowledge === true);
+    return await readStationMessage((await requireStaffUser()).id, token, id, acknowledge === true, choice);
   } catch {
     return { error: "Unable to open this message. Try again." };
   }

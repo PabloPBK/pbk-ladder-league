@@ -109,13 +109,13 @@ export function MessageStation({ station, broadcasts }: { station: StationHome; 
     }
   }
 
-  async function showMessage(id: string, acknowledge = false) {
+  async function showMessage(id: string, acknowledge = false, choice?: number) {
     if (!inbox || busy) return;
     const current = ++request.current;
     setBusy(true);
     setError("");
     try {
-      const result = await openStationMessage(inbox.token, id, acknowledge);
+      const result = await openStationMessage(inbox.token, id, acknowledge, choice);
       if (current !== request.current) return;
       if (result.locked) {
         done();
@@ -206,7 +206,7 @@ export function MessageStation({ station, broadcasts }: { station: StationHome; 
             <button type="button" className="w-full break-words py-3 text-left hover:text-pbk-gold disabled:opacity-50"
               disabled={busy} onClick={() => void showMessage(message.message_id)}>
               <span className="block font-semibold">{message.subject}</span>
-              <span className="text-sm text-pbk-muted">{message.requires_acknowledgment && !message.acknowledged_at ? "Acknowledgment required" : "Unread"}</span>
+              <span className="text-sm text-pbk-muted">{message.response_pending ? "Response needed" : message.requires_acknowledgment && !message.acknowledged_at ? "Acknowledgment required" : "Unread"}</span>
             </button>
           </li>)}
         </ul>}
@@ -218,6 +218,15 @@ export function MessageStation({ station, broadcasts }: { station: StationHome; 
           <p className="text-sm text-pbk-muted">{detail.sender_name} · {formatTime(detail.sent_at)}</p>
           <p className="whitespace-pre-wrap break-words leading-relaxed">{detail.body}</p>
           {detail.url && <p className="break-all text-sm text-pbk-muted">{detail.url}</p>}
+          {detail.response_options.length === 3 && <div className="space-y-2 rounded-lg border border-pbk-line p-3">
+            <p className="font-semibold">Your response</p>
+            {detail.response_closed ? <p className="text-sm text-pbk-muted">Responses closed.{detail.response_choice != null ? " Your response: " + detail.response_options[detail.response_choice - 1] : ""}</p>
+              : <div className="flex flex-wrap gap-2">{detail.response_options.map((option, index) => <button type="button" key={index}
+                aria-pressed={detail.response_choice === index + 1} disabled={busy}
+                className={detail.response_choice === index + 1 ? submitClass : secondaryClass}
+                onClick={() => void showMessage(detail.message_id, false, index + 1)}>{option}{detail.response_choice === index + 1 ? " ✓" : ""}</button>)}</div>}
+            {!detail.response_closed && detail.response_choice != null && <p role="status" className="text-sm text-emerald-300">Response saved: {detail.response_options[detail.response_choice - 1]}</p>}
+          </div>}
           <div className="flex flex-wrap items-center gap-2">
             {detail.requires_acknowledgment && (detail.acknowledged_at
               ? <p role="status" className="text-sm text-emerald-300">Acknowledged</p>

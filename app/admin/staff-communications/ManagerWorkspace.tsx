@@ -7,6 +7,7 @@ import { AcknowledgmentSelector } from "./AcknowledgmentSelector";
 import { MessageBody, MessagePagination, PriorityLabel } from "./InboxWorkspace";
 import { MessagingForm } from "./MessagingForm";
 import { RecipientSelector } from "./RecipientSelector";
+import { ResponseOptions } from "./ResponseOptions";
 import { MessageBoardOptions } from "./StationSettings";
 import { deleteMessageDraft, editSentMessage, remindMessageRecipients, saveMessageDraft, sendMessageDraft, updateProviderStatuses, updateSentArchive } from "./message-actions";
 import { formatTime, inputClass, panelClass, secondaryClass, submitClass } from "./messaging-styles";
@@ -25,6 +26,7 @@ export async function ManagedMessageList({ kind, page, author }: {
           : kind === "archived" ? { tab, report: message.id, page } : { tab, message: message.id, page })}
           className="flex flex-wrap items-center gap-2 py-3 hover:text-pbk-gold">
           <span className="min-w-0 flex-1 break-words font-semibold">{message.subject}</span>
+          {message.response_options?.length === 3 && <span className="text-xs font-semibold text-pbk-gold">Responses</span>}
           <PriorityLabel priority={message.priority} />
           <span className="text-xs text-pbk-muted">{formatTime(message.sent_at ?? message.updated_at)}</span>
         </Link>
@@ -65,6 +67,7 @@ export function SentMessageEditor({ message, recipients }: { message: StaffMessa
           {boardUrgencyLevels.map(level => <option key={level.id} value={level.id}>{level.label}</option>)}
         </select>
       </label>
+      {message.response_options.length === 3 && <p className="text-sm text-pbk-muted">Response options: {message.response_options.join(" / ")}. Choices are locked after sending to preserve responses.</p>}
       {recipients.length > 0 && <AcknowledgmentSelector
         recipients={recipients.map(person => ({id:person.employee_id,name:person.employee_name}))}
         options={{initialMode: acknowledgmentMode(message), employeeIds: message.acknowledgment_employees}} />}
@@ -76,7 +79,7 @@ export function SentMessageEditor({ message, recipients }: { message: StaffMessa
   </section>;
 }
 
-export function SentMessage({ message }: { message: StaffMessage }) {
+export function SentMessage({ message, recipients = [] }: { message: StaffMessage; recipients?: StaffMessageRecipient[] }) {
   return <article className={panelClass} aria-labelledby="sent-message-summary">
     <div className="flex flex-wrap items-center gap-2">
       <h2 id="sent-message-summary" className="min-w-0 break-words text-xl font-bold">{message.subject}</h2>
@@ -87,6 +90,7 @@ export function SentMessage({ message }: { message: StaffMessage }) {
     </p>
     {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
+    <ResponseResults message={message} recipients={recipients} />
     <SentEditLink message={message} />
   </article>;
 }
@@ -116,6 +120,7 @@ export function DraftEditor({ draft, audience, emailAvailable }: {
       <label className="grid gap-1 text-sm font-semibold">Link (optional)
         <input name="url" type="url" defaultValue={draft?.url ?? ""} maxLength={2048} className={inputClass} />
       </label>
+      <ResponseOptions options={draft?.response_options} />
       <div className="flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-2">
           <input name="notify_by_email" type="checkbox" defaultChecked={emailAvailable && draft?.notify_by_email}
@@ -159,11 +164,17 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
     (acknowledgmentPeople.length === 0 || draft.acknowledgment_employees.some(id => !acknowledgmentIds.has(id)));
   const boardOnly = draft.post_to_lynnwood_board && !hasRecipients;
   const emailRequested = hasRecipients && draft.notify_by_email;
-  const canSend = (hasRecipients || boardOnly) && !invalidAcknowledgment && (!emailRequested || emailAvailable);
+  const responseRequired = draft.response_options.length === 3;
+  const canSend = (hasRecipients || boardOnly) && (!responseRequired || hasRecipients) && !invalidAcknowledgment && (!emailRequested || emailAvailable);
   return <section className={panelClass} aria-label="Message Preview">
     <h2 className="text-xl font-bold">Message Preview</h2>
     <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
     <MessageBody body={draft.body} url={draft.url} />
+    {responseRequired && <div className="rounded-lg border border-pbk-line p-3">
+      <p className="mb-2 font-semibold">Recipients choose one response</p>
+      <div className="flex flex-wrap gap-2">{draft.response_options.map(option => <span key={option} className={secondaryClass}>{option}</span>)}</div>
+      {!hasRecipients && <p className="mt-2 text-sm text-red-300">Add at least one employee recipient to collect responses.</p>}
+    </div>}
     {hasRecipients && <p className="text-sm text-pbk-muted">
       {acknowledgmentPeople.length ? `Acknowledgment required for ${acknowledgmentPeople.length}` : "No acknowledgment required"} · {draft.notify_by_email ? `${emails} opted in to email` : "No email notification"}
     </p>}
@@ -222,6 +233,31 @@ function DeliveryDetail({ delivery }: { delivery: StaffEmailDelivery }) {
   </li>;
 }
 
+function ResponseResults({ message, recipients }: { message: StaffMessage; recipients: StaffMessageRecipient[] }) {
+  if (message.response_options.length !== 3) return null;
+  const pending = recipients.filter(recipient => recipient.response_choice == null);
+  const groups = message.response_options.map((label, index) => ({
+    label, people: recipients.filter(recipient => recipient.response_choice === index + 1),
+  }));
+  return <section className="space-y-3 rounded-lg border border-pbk-line p-4" aria-label="Message responses">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-bold">Responses ({recipients.length - pending.length}/{recipients.length})</h3>
+      <span className="text-xs text-pbk-muted">{message.archived_at ? "Responses closed" : "Accepting responses"}</span>
+    </div>
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {[...groups, { label: "No response", people: pending }].map((group, index) =>
+        <div key={index} className="min-w-0 rounded-lg border border-pbk-line bg-pbk-sidebar p-3">
+          <p className="break-words text-sm font-semibold">{group.label}</p>
+          <p className="text-2xl font-bold tabular-nums">{group.people.length}</p>
+          {group.people.length > 0 && <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-xs text-pbk-muted">
+            {group.people.map(person => <li key={person.employee_id} className="break-words">{person.employee_name}</li>)}
+          </ul>}
+        </div>
+      )}
+    </div>
+  </section>;
+}
+
 export function SentReport({ message, recipients, emailAvailable }: {
   message: StaffMessage; recipients: StaffMessageRecipient[]; emailAvailable: boolean;
 }) {
@@ -246,6 +282,7 @@ export function SentReport({ message, recipients, emailAvailable }: {
     </p>
     {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
+    <ResponseResults message={message} recipients={recipients} />
     <dl className="grid gap-3 rounded-lg border border-pbk-line p-3 text-sm sm:grid-cols-3">
       <div><dt className="text-pbk-muted">Recipients</dt><dd className="font-semibold">{recipients.length}</dd></div>
       <div><dt className="text-pbk-muted">Read / unread</dt><dd className="font-semibold">{read} / {recipients.length - read}</dd></div>

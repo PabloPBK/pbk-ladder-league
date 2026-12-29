@@ -27,7 +27,22 @@ export function acknowledgmentRecipients<T extends { id: string }>(
   return recipients.filter(person => mode === "all" || (mode === "selected" && selected.has(person.id)));
 }
 
+export const defaultResponseOptions = ["Yes", "No", "Maybe"] as const;
+export function readResponseOptions(form: FormData): string[] {
+  if (form.get("enable_responses") !== "on") return [];
+  const options = [1, 2, 3].map(index => {
+    const value = form.get("response_option_" + index);
+    return typeof value === "string" ? value.trim() : "";
+  });
+  if (options.some(option => !option || option.length > 60 || [...option].some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) ||
+      new Set(options.map(option => option.toLowerCase())).size !== 3) {
+    throw new Error("Enter three different response choices, each up to 60 characters.");
+  }
+  return options;
+}
+
 export type DraftFields = AudienceSelection & AcknowledgmentSelection & {
+  response_options: string[];
   subject: string;
   body: string;
   url: string | null;
@@ -62,6 +77,10 @@ export type StaffInboxMessage = {
   reminded_at: string | null;
   archived_at: string | null;
   unread: boolean;
+  response_options: string[];
+  response_choice: number | null;
+  responded_at: string | null;
+  response_closed: boolean;
 };
 
 export type AudienceEmployee = {
@@ -152,6 +171,8 @@ export type StaffMessageRecipient = {
   acknowledged_at: string | null;
   archived_at: string | null;
   reminded_at: string | null;
+  response_choice: number | null;
+  responded_at: string | null;
   email: StaffEmailDelivery[];
 };
 
@@ -209,6 +230,7 @@ export function readDraft(form: FormData): DraftFields {
   return {
     ...selection,
     subject, body, url, priority: priority as MessagePriority,
+    response_options: readResponseOptions(form),
     acknowledgment_mode: ackMode,
     acknowledgment_employees: ackEmployees,
     requires_acknowledgment: ackMode ? ackMode !== "none" : selection.audience_all || form.get("requires_acknowledgment") === "on",

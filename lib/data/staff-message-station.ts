@@ -63,4 +63,4 @@ export type StationHome = {
 };
 
 export type StationPendingMessage = Pick<StaffInboxMessage,
-  "message_id" | "subject" | "unread" | "sent_at" | "requires_acknowledgment" | "acknowledged_at">;
+  "message_id" | "subject" | "unread" | "sent_at" | "requires_acknowledgment" | "acknowledged_at"> & { response_pending?: boolean };
