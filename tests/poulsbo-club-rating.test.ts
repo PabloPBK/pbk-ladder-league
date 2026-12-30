@@ -29,6 +29,9 @@ test("Poulsbo qualification and renewal cannot alter a matching Lynnwood player"
     create table public.club_rating_players(id uuid primary key, email text, club_rating numeric, period_deadline date);
   `);
   await db.exec(await readFile(new URL("../supabase/migrations/20261208234820_poulsbo_club_rating.sql", import.meta.url), "utf8"));
+  await db.exec(await readFile(new URL("../supabase/migrations/20261210191918_add_missed_club_rating_game.sql", import.meta.url), "utf8"));
+  const migration = await readFile(new URL("../supabase/migrations/20261230194000_club_rating_session_emails.sql", import.meta.url), "utf8");
+  await db.exec(migration.replace("array['public','pbk_poulsbo_rating']", "array['pbk_poulsbo_rating']"));
   const player = randomUUID();
   const email = "two-clubs@example.invalid";
   await db.query("insert into public.club_rating_players values ($1,$2,5.100,'2027-06-01')", [player,email]);
@@ -38,7 +41,7 @@ test("Poulsbo qualification and renewal cannot alter a matching Lynnwood player"
   for (const id of teammates.slice(1)) {
     await db.query("insert into pbk_poulsbo_rating.club_rating_players(id,pbk_player_id,full_name) values ($1::uuid,$1::uuid::text,'Fixture')", [id]);
   }
-  for (const [date, score] of [["2027-01-03",4],["2027-01-10",4],["2027-01-31",3]] as const) {
+  for (const [date, score] of [["2027-01-03",4],["2027-01-10",4],["2027-01-31",3],["2027-01-31",3]] as const) {
     const session = randomUUID();
     await db.query("insert into pbk_poulsbo_rating.club_rating_sessions(id,session_date) values ($1,$2)",[session,date]);
     for (const id of teammates) {
@@ -52,6 +55,12 @@ test("Poulsbo qualification and renewal cannot alter a matching Lynnwood player"
       }
     }
     await db.query("select pbk_poulsbo_rating.complete_club_rating_session($1)",[session]);
+  }
+  const messages = await db.query<{message_body:string}>(`select message_body from pbk_poulsbo_rating.club_rating_notifications where club_rating_player_id=$1 and notification_type='renewal_extended'`,[player]);
+  assert.equal(messages.rows.length,2);
+  for(const row of messages.rows) {
+    assert.match(row.message_body,/January 31, 2027/);
+    assert.match(row.message_body,/always book another Club Rating session/);
   }
   const p = await db.query(`select club_rating::float8 as rating, qualification_date::text as qualified, period_deadline::text as deadline
     from pbk_poulsbo_rating.club_rating_players where id=$1`,[player]);

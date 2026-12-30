@@ -34,7 +34,7 @@ export async function stageRatingEmails(club: StaffFacility, source: "notificati
     .select("id").eq("delivery_status", "pending").gte("created_at", cutoff);
   if (source === "announcement") query = query.eq("campaign_key", "historical_launch_2026_11");
   if (renewals) query = query.eq("automatic_renewal_delivery", true);
-  const items = verify(await query.order("created_at").order("id").limit(source === "announcement" ? 10 : 5)) ?? [];
+  const items = verify(await query.order("created_at").order("id").limit(source === "announcement" ? 10 : 12)) ?? [];
   let staged = 0;
   for (const { id } of items) {
     if (verify(await supabaseAdmin.rpc("stage_club_rating_resend", {
@@ -107,7 +107,7 @@ async function sendClaimed(key: string, attempt: Attempt) {
   return outcome;
 }
 
-export async function processRatingDeliveries(options: { cutoff: string | null; club?: StaffFacility; id?: string; limit?: number }) {
+export async function processRatingDeliveries(options: { cutoff: string | null; club?: StaffFacility; id?: string; limit?: number; stopAt?: number }) {
   const key = process.env.RESEND_API_KEY;
   if (!key || staffSandboxEnabled()) return { checked: 0, sent: 0, failed: 0, skipped: 0 };
   let pending = supabaseAdmin.from(ledger).select("id").eq("status", "pending");
@@ -117,6 +117,7 @@ export async function processRatingDeliveries(options: { cutoff: string | null; 
   const items = verify(await pending.order("created_at").order("id").limit(options.limit ?? 7)) ?? [];
   const result = { checked: items.length, sent: 0, failed: 0, skipped: 0 };
   for (const { id } of items) {
+    if (options.stopAt && Date.now() >= options.stopAt) break;
     const attempt = verify(await supabaseAdmin.from(ledger)
       .update({ status: "sending", claimed_at: new Date().toISOString() }).eq("id", id).eq("status", "pending")
       .select("id,club,source,source_id,player_id,recipient_email,subject,message_body,staff_notice,notification_type").maybeSingle());
@@ -159,6 +160,7 @@ export async function processClubRatingEmailQueue(scope: "all" | "renewals" = "a
   if (!process.env.RESEND_API_KEY || staffSandboxEnabled()) {
     return { enabled: false, checked: 0, sent: 0, failed: 0, skipped: 0, statusChecks: 0 };
   }
+  const started = Date.now();
   const cutoff = await ratingEmailCutover();
   if (cutoff) {
     const renewals = scope === "renewals" || process.env.CLUB_RATING_AUTOMATION_ENABLED !== "true";
@@ -175,6 +177,6 @@ export async function processClubRatingEmailQueue(scope: "all" | "renewals" = "a
       p_id: id, p_status: "unconfirmed", p_provider_id: null, p_reason: "The previous submission could not be confirmed.",
     }));
   }
-  const result = await processRatingDeliveries({ cutoff });
+  const result = await processRatingDeliveries({ cutoff, limit: 40, stopAt: started + 55_000 });
   return { enabled: cutoff !== null, ...result, statusChecks: await refreshRatingStatuses() };
 }
