@@ -595,8 +595,8 @@ async function deletePlayer(player: RosterPlayer) {
       const nameIndex = column("fullname", "playername", "name");
       const emailIndex = column("email", "emailaddress");
       const phoneIndex = column("phone", "phonenumber");
-      const doublesIndex = column("duprdoubles", "doublesdupr");
-      const singlesIndex = column("duprsingles", "singlesdupr");
+      const doublesIndex = column("duprdoubles", "doublesdupr", "duprdoublesrating", "doublesduprrating");
+      const singlesIndex = column("duprsingles", "singlesdupr", "duprsinglesrating", "singlesduprrating");
       const clubIndex = column("clubrating", "clubdupr");
       const statusIndex = column(
         "invitationstatus",
@@ -645,21 +645,19 @@ async function deletePlayer(player: RosterPlayer) {
         const originalSingles = readRating(cell(row, singlesIndex));
         const club = readRating(cell(row, clubIndex));
 
-        // If PodPlay supplies a separate Club Rating column,
-        // its Doubles column can be reviewed as a DUPR candidate.
-        // Otherwise preserve it without treating it as verified.
+        // Prefill the explicitly named DUPR columns even without a Club Rating
+        // column. The proposed source is only saved after staff confirmation.
         next.push({
           rowId: i,
           full_name,
           email,
           phone: cell(row, phoneIndex),
           club_rating: ratingText(club),
-          dupr_doubles:
-            clubIndex >= 0 ? ratingText(originalDoubles) : "",
+          dupr_doubles: ratingText(originalDoubles),
           dupr_singles: ratingText(originalSingles),
           imported_doubles_rating: originalDoubles,
           imported_singles_rating: originalSingles,
-          doubles_rating_status: "needs_review",
+          doubles_rating_status: originalDoubles == null ? "needs_review" : "confirmed_dupr",
           duplicate,
           selected: !duplicate,
         });
@@ -705,7 +703,10 @@ async function deletePlayer(player: RosterPlayer) {
         dupr_singles: readRating(row.dupr_singles),
         imported_doubles_rating: row.imported_doubles_rating,
         imported_singles_rating: row.imported_singles_rating,
-        doubles_rating_status: row.doubles_rating_status,
+        doubles_rating_status:
+          readRating(row.dupr_doubles) == null && row.doubles_rating_status === "confirmed_dupr"
+            ? "needs_review"
+            : row.doubles_rating_status,
       }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid import rating");
@@ -1157,9 +1158,9 @@ async function deletePlayer(player: RosterPlayer) {
                   </p>
 
                   <p className="mt-2 text-sm text-amber-300">
-                    The original PodPlay Doubles value is preserved.
-                    Enter verified DUPR separately if you know it.
-                    Players may have both Club and DUPR ratings.
+                    DUPR ratings are prefilled from the CSV. Review or correct them,
+                    including the proposed doubles rating source, before confirming the import.
+                    Club Rating is separate; the original CSV values are preserved.
                   </p>
 
                   <div className="mt-4 space-y-3">
@@ -1195,14 +1196,15 @@ async function deletePlayer(player: RosterPlayer) {
                           <>
                             <p className="mt-2 text-xs text-zinc-400">
                               Original PodPlay Doubles:{" "}
-                              {ratingLabel(row.imported_doubles_rating)}
+                              {ratingLabel(row.imported_doubles_rating)} · Singles:{" "}
+                              {ratingLabel(row.imported_singles_rating)}
                             </p>
 
                             <div className="mt-3 grid gap-3 md:grid-cols-4">
                               {(
                                 [
                                   ["club_rating", "Club Rating"],
-                                  ["dupr_doubles", "Verified DUPR Doubles"],
+                                  ["dupr_doubles", "DUPR Doubles"],
                                   ["dupr_singles", "DUPR Singles"],
                                 ] as const
                               ).map(([field, label]) => (
@@ -1226,7 +1228,7 @@ async function deletePlayer(player: RosterPlayer) {
                               ))}
 
                               <label className="text-xs font-semibold">
-                                Doubles Rating Source
+                                Doubles Rating Source (on save)
                                 <select
                                   className={`${fieldClass} mt-1`}
                                   value={row.doubles_rating_status}
@@ -1259,7 +1261,7 @@ async function deletePlayer(player: RosterPlayer) {
                   >
                     {importing
                       ? "Importing..."
-                      : `Import ${approvedCount} New Players`}
+                      : `Confirm & Import ${approvedCount} New Players`}
                   </button>
 
                   {error && (
