@@ -72,7 +72,7 @@ test("Poulsbo qualification and renewal cannot alter a matching Lynnwood player"
   await assert.rejects(db.query("select pbk_poulsbo_rating.complete_club_rating_session($1)",[randomUUID()]), /permission denied/);
 });
 
-test("Poulsbo staff land at Club Rating and cannot enter other staff tools", async (t) => {
+test("Poulsbo staff land at the Hub and cannot enter Lynnwood tools", async (t) => {
   const project = "qllhlomelmzucvdevmzp";
   const env = { VERCEL_ENV: "production", PBK_STAFF_ACCESS_PRODUCTION_ENABLED: "true",
     PBK_STAFF_FACILITY_ACCESS_ENABLED: "true", PBK_POULSBO_RATING_ENABLED: "true",
@@ -105,17 +105,20 @@ test("Poulsbo staff land at Club Rating and cannot enter other staff tools", asy
   const hit = (path: string, method = "GET") => proxy(new NextRequest("https://leagues.zz2pickleball.com" + path, {
     method, headers: { cookie: `sb-${project}-auth-token=base64-${session}` },
   }));
-  for (const path of ["/", "/login?next=%2Fadmin", "/admin", "/admin/staff-management", "/admin/events/tournaments"]) {
-    assert.match((await hit(path)).headers.get("location") ?? "", /\/admin\/club-rating$/, path);
+  for (const path of ["/", "/api/staff-management/session"]) {
+    assert.equal((await hit(path)).headers.get("x-middleware-next"), "1", path);
+  }
+  for (const path of ["/login?next=%2Fadmin", "/admin", "/admin/staff-management", "/admin/events/tournaments"]) {
+    assert.match((await hit(path)).headers.get("location") ?? "", /\/$/, path);
   }
   assert.equal((await hit("/api/club-rating/sessions", "POST")).headers.get("x-middleware-next"), "1");
   assert.equal((await hit("/api/club-rating/send-announcements", "POST")).status, 403);
-  for (const path of ["/api/tournaments", "/api/league-events", "/api/players", "/api/staff-management/session"]) {
+  for (const path of ["/api/tournaments", "/api/league-events", "/api/players", "/api/staff-management/access"]) {
     assert.equal((await hit(path)).status, 403, path);
   }
 
   const poulsboLogin = await hit("/login?location=poulsbo");
-  assert.equal(new URL(poulsboLogin.headers.get("location")!).pathname, "/admin/club-rating");
+  assert.equal(new URL(poulsboLogin.headers.get("location")!).pathname, "/");
   assert.match(poulsboLogin.headers.get("set-cookie") ?? "", /pbk-rating-club=poulsbo/);
   assert.equal(new URL((await hit("/login?location=lynnwood")).headers.get("location")!).searchParams.get("location"), "lynnwood");
 
@@ -129,7 +132,12 @@ test("Poulsbo staff land at Club Rating and cannot enter other staff tools", asy
   assert.match(lynnwoodLogin.headers.get("set-cookie") ?? "", /pbk-rating-club=lynnwood/);
 
   workspace.facilities.push("poulsbo");
-  assert.match((await hit("/login?location=poulsbo")).headers.get("location") ?? "", /\/admin\/club-rating$/);
+  assert.match((await hit("/login?location=poulsbo")).headers.get("location") ?? "", /\/$/);
   workspace.permissions.club_rating = "none";
-  assert.equal(new URL((await hit("/login?location=poulsbo")).headers.get("location")!).pathname, "/staff-access-unavailable");
+  assert.equal(new URL((await hit("/login?location=poulsbo")).headers.get("location")!).pathname, "/");
+  workspace.facilities = ["poulsbo"];
+  assert.equal((await hit("/api/club-rating/players")).status, 403);
+  assert.equal((await hit("/")).headers.get("x-middleware-next"), "1");
+  workspace.suspended = true;
+  assert.equal((await hit("/api/staff-management/session")).status, 403);
 });

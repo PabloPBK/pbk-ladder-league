@@ -60,7 +60,7 @@ export function FacilityAssignmentForm({ target, assigned, poulsboRating }: { ta
           </label>
         ))}
       </fieldset>
-      <p className="text-sm text-pbk-muted">{poulsboRating ? "Poulsbo-only staff can open Club Rating when their role grants it. Other staff tools are blocked." : "Poulsbo’s workspace currently supports tournaments."} Staff without a facility assignment cannot open operational tools.</p>
+      <p className="text-sm text-pbk-muted">{poulsboRating ? "Poulsbo staff start in the Operations Hub. Club Rating requires role access." : "Poulsbo’s workspace currently supports tournaments."} Staff without a facility assignment cannot open operational tools.</p>
       <button type="submit" disabled={pending} className="rounded-lg bg-pbk-gold px-4 py-2 font-bold text-pbk-ink disabled:opacity-50">
         {pending ? "Saving…" : "Save Facility Access"}
       </button>

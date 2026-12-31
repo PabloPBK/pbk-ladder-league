@@ -78,3 +78,16 @@ test("the sidebar falls back to the signed-in account and then its login email",
   });
   assert.equal(staffSidebarProfile(login, { first_name: "Lin", last_name: "Wong", job_position: "Coach" }, null, null).name, "Lin Wong");
 });
+
+test("Poulsbo hub filters shared-account shortcuts without changing the employee's role", () => {
+  const account = staff({ facilities: ["lynnwood", "poulsbo"], permissions: { club_rating: "view", leagues: "manage" } as StaffPermissionMap });
+  account.activeFacility = "poulsbo";
+  account.poulsboRating = true;
+  assert.equal(canShowOperationsShortcut(account, "/admin/club-rating"), true);
+  assert.equal(canShowOperationsShortcut(account, "/leagues"), false);
+  assert.equal(canShowOperationsShortcut(account, "/admin/staff-management"), false);
+  account.staffManagement = true;
+  assert.equal(canShowOperationsShortcut(account, "/admin/staff-management"), true);
+  account.activeFacility = "lynnwood";
+  assert.equal(canShowOperationsShortcut(account, "/leagues"), true);
+});

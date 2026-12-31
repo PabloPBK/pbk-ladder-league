@@ -1,6 +1,8 @@
 "use server";
 
 import { createClient } from "@supabase/supabase-js";
+import { isStaffFacility, staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
+import { saveFacilityAssignments } from "./facility-actions";
 import { revalidatePath } from "next/cache";
 import { readStaffAction, staffLifecycleEnabled, staffSandboxEnabled, type StaffActionResult } from "@/lib/data/staff-lifecycle";
 import { OPERATIONS_HUB_ORIGIN } from "@/lib/data/staff-login";
@@ -34,6 +36,20 @@ export async function manageStaffAccount(_previous: StaffActionResult, form: For
     return { error: "Owner access is required." };
   }
   if (!staffLifecycleEnabled()) return { error: "Staff account changes are unavailable." };
+  const location = form.get("initial_facility");
+  if (location && (!staffFacilitiesEnabled() || !isStaffFacility(location))) {
+    return { error: "Select an available facility." };
+  }
+  async function assignNewStaff(id: string, message: string): Promise<StaffActionResult> {
+    if (!isStaffFacility(location)) return { message };
+    const assignment = new FormData();
+    assignment.set("target", id);
+    assignment.set("facility", location);
+    const result = await saveFacilityAssignments(assignment);
+    return "error" in result
+      ? { error: message + " Facility assignment needs review. Find this account under All staff before retrying." }
+      : { message: message + " " + result.message };
+  }
   const input = readStaffAction(form);
   if (!input) return { error: "Choose an action and enter a valid email address." };
 
@@ -60,7 +76,7 @@ export async function manageStaffAccount(_previous: StaffActionResult, form: For
       });
       if (grant.error) return { error: "Invitation sent. Use Grant staff access to finish adding this account." };
       revalidatePath("/admin/staff-management");
-      return { message: "Invitation sent and staff access granted." };
+      return assignNewStaff(id, "Invitation sent and staff access granted.");
     }
 
     if (!account) return { error: "This email does not have an account. Use Invite staff member." };
@@ -81,6 +97,9 @@ export async function manageStaffAccount(_previous: StaffActionResult, form: For
     });
     if (applied.error) throw applied.error;
     revalidatePath("/admin/staff-management");
+    if (input.action === "grant" && !account.staff && applied.data) {
+      return assignNewStaff(account.id, "Staff access granted.");
+    }
     return { message: applied.data ? {
       grant: "Staff access granted.",
       suspend: "Account suspended.",

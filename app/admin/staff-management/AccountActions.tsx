@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState } from "react";
+import { staffFacilities, type StaffFacility } from "@/lib/data/staff-facilities";
 import { manageStaffAccount } from "./actions";
 
 const field = "min-h-11 rounded-lg border border-pbk-line bg-pbk-background px-3 text-white";
 
-export function AccountActions() {
+export function AccountActions({ facilitiesEnabled, facility }: { facilitiesEnabled: boolean; facility?: StaffFacility }) {
   const [state, submit, pending] = useActionState(manageStaffAccount, {});
   return (
     <section aria-labelledby="account-actions" className="rounded-2xl border border-pbk-line bg-pbk-panel p-5">
@@ -25,8 +26,14 @@ export function AccountActions() {
               <option value="reactivate">Reactivate account</option>
             </select>
           </label>
+          {facilitiesEnabled && <label className="grid gap-1 text-sm font-semibold">Initial facility for new staff
+            <select className={field} name="initial_facility" defaultValue={facility ?? ""}>
+              <option value="">Unassigned</option>
+              {staffFacilities.map(({code,label}) => <option key={code} value={code}>{label}</option>)}
+            </select>
+          </label>}
         </fieldset>
-        <p className="text-sm text-pbk-muted">Inviting or granting access adds the existing standard staff permissions. Suspension preserves the account and its records.</p>
+        <p className="text-sm text-pbk-muted">The initial facility applies only to new invitations and new staff grants. Set permissions under Roles &amp; Permissions. Password resets and suspensions affect the entire account.</p>
         <button type="submit" disabled={pending} className="rounded-lg bg-pbk-gold px-4 py-2 font-bold text-pbk-ink disabled:opacity-50">
           {pending ? "Working…" : "Apply action"}
         </button>

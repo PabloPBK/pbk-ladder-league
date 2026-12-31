@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+import { poulsboRatingEnabled, ratingClubCookie, ratingClubForStaff, ratingClubsForStaff } from "@/lib/data/club-rating-workspace";
 import { NextResponse } from "next/server";
 import { staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
 import { staffSidebarProfile } from "@/lib/data/staff-sidebar-profile";
@@ -22,6 +24,9 @@ export async function GET() {
       activeStaffSession: true,
       context,
       facilityAccessEnabled: staffFacilitiesEnabled(),
+      activeFacility: staffFacilitiesEnabled() && context && ratingClubsForStaff(context).length
+        ? ratingClubForStaff(context, (await cookies()).get(ratingClubCookie)?.value) : undefined,
+      poulsboRating: poulsboRatingEnabled(),
       frontDesk,
       profile,
       staffManagement: !frontDesk && user.id === process.env.PBK_STAFF_MANAGEMENT_OWNER_ID,

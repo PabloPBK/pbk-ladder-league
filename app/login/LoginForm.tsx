@@ -71,7 +71,7 @@ export function LoginForm({ location, nextPath }: {
 
           <p className="mt-2 text-sm text-zinc-400">
             {location?.code === "poulsbo"
-              ? "Sign in to Poulsbo Club Rating."
+              ? "Sign in to the Poulsbo Operations Hub."
               : "Sign in to the PBK Northwest Operations Hub."}
           </p>
         </div>

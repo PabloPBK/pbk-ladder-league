@@ -55,7 +55,7 @@ export default async function ClubRatingPage() {
     <AppLayout
       showNavigation={!ratingOnly}
       showStaffInbox={ratingOnly}
-      backLink={ratingOnly ? undefined : { href: "/", label: "Operations Hub" }}
+      backLink={ { href: "/", label: "Operations Hub" }}
       title={club === "poulsbo" ? "Poulsbo Club Rating" : "PBK Club Rating"}
       description="Manage player evaluations, rating sessions, and Club Rating reliability."
     >

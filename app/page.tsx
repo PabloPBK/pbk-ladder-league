@@ -2,6 +2,8 @@
 "use client";
 
 import Link from "next/link";
+import { staffLocationLoginPath } from "@/lib/data/staff-login";
+import { ratingClubsForStaff } from "@/lib/data/club-rating-workspace";
 import { canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/lib/data/operations-navigation";
 import { giftCertificatePath } from "@/lib/data/gift-certificates";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
@@ -103,14 +105,22 @@ const dailyTasks = [
 export default function Home() {
   const session = useOperationsStaffSession();
   const inbox = useStaffUnread();
-  const poulsboOnly = session?.facilityAccessEnabled && !session.context?.owner &&
-    session.context?.facilities?.includes("poulsbo") && !session.context.facilities.includes("lynnwood");
+  const poulsboOnly = session?.activeFacility === "poulsbo";
+  const locations = session?.facilityAccessEnabled && session.context ? ratingClubsForStaff(session.context) : [];
+  const facility = poulsboOnly ? "Poulsbo" : "Lynnwood";
   const visibleDepartments = departments.filter(({ href }) =>
     href === "/admin/training" ? session?.activeStaffSession : href === "/admin/staff-communications" ? inbox?.available : canShowOperationsShortcut(session, href)
   ).map(department => poulsboOnly && department.href === eventWorkspace.href ? {
     ...department, title: "Poulsbo Tournaments", href: "/admin/events/tournaments",
     description: "Find and manage tournaments at Pickleball Kingdom Poulsbo.",
   } : department);
+  if (session?.staffManagement && session.activeFacility) {
+    visibleDepartments.unshift({
+      title: "Staff Management", description: "Manage " + facility + " staff, invitations and access.",
+      href: "/admin/staff-management?facility=" + session.activeFacility,
+      icon: "users", color: "border-yellow-400/70",
+    });
+  }
   const visibleTasks = dailyTasks.filter(({ href }) =>
     (!session?.frontDesk || href === giftCertificatePath) &&
     canShowOperationsShortcut(session, href, "POST")
@@ -129,9 +139,14 @@ export default function Home() {
           </p>
 
           <h2 className="mt-2 text-3xl font-black text-white">
-            Operations Hub
+            {session?.activeFacility ? facility + " Operations Hub" : "Operations Hub"}
           </h2>
 
+          {locations.length > 1 && <nav aria-label="Switch facility" className="mt-4 flex flex-wrap gap-2">
+            {locations.map(code => <a key={code} href={staffLocationLoginPath(code)}
+              aria-current={code === session?.activeFacility ? "page" : undefined}
+              className="rounded-lg border border-pbk-line px-4 py-2 font-bold capitalize text-white aria-[current=page]:bg-pbk-gold aria-[current=page]:text-pbk-ink">{code}</a>)}
+          </nav>}
           <p className="mt-2 text-sm text-zinc-400">
             {visibleDepartments.length ? "Select a department to access your tools."
               : session ? "No departments are available to this account."

@@ -32,7 +32,7 @@ export default async function ClubAccessPage({ params }: ClubAccessProps) {
         choices={[
           {
             title: "Staff Access",
-            description: isPoulsbo ? "Sign in to Club Rating" : "Sign in to the Operations Hub",
+            description: "Sign in to the Operations Hub",
             href: new URL(staffLocationLoginPath(location.code), OPERATIONS_HUB_ORIGIN).href,
             primary: true,
           },
@@ -43,7 +43,7 @@ export default async function ClubAccessPage({ params }: ClubAccessProps) {
           },
         ]}
       />
-      {isPoulsbo && <p className="mt-5 text-center text-sm text-pbk-muted">Other Poulsbo staff tools are under construction.</p>}
+
       <p className="mt-7 text-center">
         <Link href="/welcome" className="rounded text-sm font-semibold text-pbk-blue-light hover:underline">Choose a different location</Link>
       </p>

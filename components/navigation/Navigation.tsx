@@ -61,10 +61,13 @@ export function Navigation({ leaveConfirmation }: { leaveConfirmation?: string }
     setMobileOpen(false);
   }
 
-  const visibleLinks = links.filter(({ href }) =>
+  const hubLinks: NavLink[] = session?.activeFacility === "poulsbo"
+    ? [...links, { href: "/admin/staff-management", label: "Staff Management", icon: "users" }]
+    : links;
+  const visibleLinks = hubLinks.filter(({ href }) =>
     href === communicationsPath ? unread?.available : canShowOperationsShortcut(session, href));
   const profile = session?.profile;
-  const activeLink = links.find(({ href, sections }) =>
+  const activeLink = visibleLinks.find(({ href, sections }) =>
     isActive(pathname, href) || sections?.some(section => isActive(pathname, section)));
 
   function handleNavigation(event: { preventDefault(): void }) {
@@ -76,7 +79,7 @@ export function Navigation({ leaveConfirmation }: { leaveConfirmation?: string }
     return visibleLinks.map(({ href, label, icon }) => {
       const selected = activeLink?.href === href;
       return (
-        <Link key={href} href={href} prefetch={false} onNavigate={handleNavigation}
+        <Link key={href} href={href === "/admin/staff-management" ? href + "?facility=poulsbo" : href} prefetch={false} onNavigate={handleNavigation}
           aria-current={selected ? (pathname === href ? "page" : "location") : undefined}
           className={`mb-1 flex items-center gap-2 rounded-xl px-3 py-3 text-sm font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pbk-gold ${selected ? "bg-pbk-blue text-white" : "text-[#b4c5db] hover:bg-[#19283d] hover:text-white"}`}>
           <NavIcon name={icon} />

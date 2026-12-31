@@ -3,7 +3,7 @@ import { AppLayout } from "@/components/layout/AppLayout";
 import { listStaffDirectory } from "@/lib/server/staff-management";
 import { staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
 import { poulsboRatingEnabled } from "@/lib/data/club-rating-workspace";
-import { staffFacilities, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
+import { isStaffFacility, staffFacilities, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { AccountActions } from "./AccountActions";
 import Link from "next/link";
@@ -15,8 +15,11 @@ import { StaffDirectory } from "./StaffDirectory";
 
 export const dynamic = "force-dynamic";
 
-export default async function StaffManagementPage() {
-  let entries;
+export default async function StaffManagementPage({ searchParams }: {
+  searchParams: Promise<{ facility?: string }>;
+}) {
+  const { facility } = await searchParams;
+  let entries: Awaited<ReturnType<typeof listStaffDirectory>>;
   try {
     entries = await listStaffDirectory();
   } catch (error) {
@@ -60,7 +63,15 @@ export default async function StaffManagementPage() {
           .map(({ label }) => label).join(" · ") || "Unassigned",
     }));
   }
-  const audit = accountActionsEnabled ? await supabaseAdmin.from("staff_account_audit")
+  const scope = facilityAssignments && (isStaffFacility(facility) || facility === "unassigned") ? facility : "all";
+  const roster = (code: string) => entries.filter(entry => {
+    if (code === "all") return true;
+    const assigned = facilityAssignments?.[entry.id] ?? [];
+    if (entry.role === "Owner / Super Admin") return code !== "unassigned";
+    return code === "unassigned" ? !assigned.length : assigned.some(value => value === code);
+  });
+  const scoped = roster(scope);
+  const audit = accountActionsEnabled && scope === "all" ? await supabaseAdmin.from("staff_account_audit")
     .select("id,target_email,action,created_at").order("id", { ascending: false }).limit(20) : null;
   if (audit?.error) throw audit.error;
   const [profileQuery, templateQuery] = accountActionsEnabled ? await Promise.all([
@@ -79,7 +90,18 @@ export default async function StaffManagementPage() {
     <AppLayout title="Staff & Access Management" backLink={{ href: "/", label: "Operations Hub" }}
       description="Review the staff directory and the access already assigned in PBKNW.">
       <div className="mx-auto max-w-7xl space-y-6">
-        {accountActionsEnabled ? <AccountActions /> : (
+        {facilityAssignments && <section className="space-y-3">
+          <nav aria-label="Staff roster" className="flex flex-wrap gap-2">
+            {[{code:"all",label:"All staff"}, ...staffFacilities, {code:"unassigned",label:"Unassigned"}].map(({code,label}) =>
+              <Link key={code} prefetch={false} href={"/admin/staff-management?facility=" + code}
+                aria-current={scope === code ? "page" : undefined}
+                className="rounded-lg border border-pbk-line px-4 py-2 font-bold text-white aria-[current=page]:bg-pbk-gold aria-[current=page]:text-pbk-ink">
+                {label} · {roster(code).length}
+              </Link>)}
+          </nav>
+          <p className="text-sm text-pbk-muted">Use All staff to add an existing employee to another location or review account activity. Roles and suspensions apply across locations.</p>
+        </section>}
+        {accountActionsEnabled ? <AccountActions key={scope} facilitiesEnabled={!!facilityAssignments} facility={isStaffFacility(scope) ? scope : undefined} /> : (
           <p role="status" className="rounded-xl border border-pbk-line bg-pbk-panel p-4 text-sm text-pbk-muted">
             Staff account changes are unavailable.
           </p>
@@ -91,10 +113,10 @@ export default async function StaffManagementPage() {
                 Preview module access checks →
               </Link>
             )}
-            <RoleEditor entries={entries} profiles={profiles} templates={templates} facilityAssignments={facilityAssignments} poulsboRating={poulsboRatingEnabled()} />
+            <RoleEditor key={scope} entries={scoped} profiles={profiles} templates={templates} facilityAssignments={facilityAssignments} poulsboRating={poulsboRatingEnabled()} />
           </>
         )}
-        <StaffDirectory entries={entries} roleLabels={accountActionsEnabled ? roleLabels : undefined}
+        <StaffDirectory key={scope} entries={scoped} roleLabels={accountActionsEnabled ? roleLabels : undefined}
           profiles={profiles} facilityAssignments={facilityAssignments} canEdit={accountActionsEnabled} />
         {audit && (
           <section className="rounded-2xl border border-pbk-line bg-pbk-panel p-5" aria-labelledby="audit">

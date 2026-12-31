@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
 import { isStaffSandboxModuleProbe, isStaffSandboxPath, staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
 import {
-  clubRatingWorkspacePath, isClubRatingWorkspace, isPoulsboRatingStaff, poulsboRatingEnabled,
+  isClubRatingWorkspace, isPoulsboRatingStaff, poulsboRatingEnabled,
   ratingClubCookie, ratingClubCookieOptions,
 } from "@/lib/data/club-rating-workspace";
 import { canUseFacilityWorkspace, isTournamentWorkspace, staffFacilitiesEnabled } from "@/lib/data/staff-facilities";
@@ -145,27 +145,26 @@ export async function proxy(request: NextRequest) {
         if (!context.staff || (enforceFacilities && !context.owner && !context.facilities?.includes(loginLocation))) {
           return deny(403);
         }
-        if (loginLocation === "poulsbo" &&
-            (!enablePoulsboRating || !canUseStaffRoute(context, { modules: ["club_rating"], level: "view" }))) {
-          return deny(403);
-        }
-        const destination = loginLocation === "poulsbo" ? clubRatingWorkspacePath : "/";
+        if (loginLocation === "poulsbo" && !enforceFacilities) return deny(403);
+        const destination = "/";
         const next = NextResponse.redirect(new URL(destination, request.url));
         next.headers.set("Cache-Control", "private, no-store");
         response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
-        if (enablePoulsboRating) next.cookies.set(ratingClubCookie, loginLocation, ratingClubCookieOptions);
+        if (enforceFacilities) next.cookies.set(ratingClubCookie, loginLocation, ratingClubCookieOptions);
         return next;
       }
       const isLanding = hub || pathname === "/login" || pathname === "/staff-access-check";
       const ratingOnly = enablePoulsboRating && isPoulsboRatingStaff(context);
       const ratingPath = isClubRatingWorkspace(pathname);
-      if (ratingOnly && !personalCommunications && !training && (hub || pathname === "/login" || (protectedRoute && !ratingPath && !apiRoute))) {
-        const canOpenRating = canUseStaffRoute(context, { modules: ["club_rating"], level: "view" });
-        const next = NextResponse.redirect(new URL(canOpenRating ? clubRatingWorkspacePath : "/staff-access-unavailable", request.url));
-        response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
-        return next;
+      const sessionRead = pathname === "/api/staff-management/session" && utility;
+      if (ratingOnly && !personalCommunications && !training && !ratingPath && !sessionRead && !hub) {
+        if (pathname === "/login" || (protectedRoute && !apiRoute && request.method === "GET")) {
+          const next = NextResponse.redirect(new URL("/", request.url));
+          response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
+          return next;
+        }
+        return deny(403);
       }
-      if (ratingOnly && !personalCommunications && !training && !ratingPath && pathname !== "/login") return deny(403);
       const isAdministration = pathname === "/admin/programs/administration" || pathname === "/admin/staff-management";
       if (!isLanding && !canUseStaffRoute(context, staffRouteRule(pathname, request.method)) &&
           !(context.staff && (probe || utility || isAdministration || personalCommunications || training))) return deny(403);

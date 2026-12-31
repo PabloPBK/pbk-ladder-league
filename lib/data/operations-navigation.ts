@@ -20,6 +20,8 @@ export type OperationsStaffSession = {
   activeStaffSession: boolean;
   context: StaffAccessContext | null;
   facilityAccessEnabled: boolean;
+  activeFacility?: "lynnwood" | "poulsbo";
+  poulsboRating?: boolean;
   frontDesk?: boolean;
   staffManagement?: boolean;
   profile?: StaffSidebarProfile;
@@ -34,6 +36,11 @@ export function canShowOperationsShortcut(session: OperationsStaffSession | null
   if (href === "/") return true;
   if (session.frontDesk && !isFrontDeskWorkspace(href)) return false;
   if (href === "/admin/staff-management") return session.staffManagement === true;
+  if (session.activeFacility === "poulsbo") {
+    if (!facilityAccessEnabled || !context || (!context.owner && !context.facilities?.includes("poulsbo"))) return false;
+    if (href === "/admin/club-rating") return !!session.poulsboRating && canUseStaffRoute(context, staffRouteRule(href, method));
+    if (href !== eventWorkspace.href || session.poulsboRating) return false;
+  }
   if (href === "/admin/programs/administration") {
     return session.staffManagement === true || canShowOperationsShortcut(session, "/admin/revenue");
   }
