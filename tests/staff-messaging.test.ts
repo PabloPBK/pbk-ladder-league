@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
-import { acknowledgmentRecipients, readBoardEmployeeDraft, readDraft, recipientModeFor, resolveMessageAudience, selectRecipientMode, type AudienceEmployee } from "../lib/data/staff-messaging";
+import { locationGroups, locationSelection, messageLocation, acknowledgmentRecipients, readBoardEmployeeDraft, readDraft, recipientModeFor, resolveMessageAudience, selectRecipientMode, type AudienceEmployee } from "../lib/data/staff-messaging";
 import { ResendSubmissionError, retrieveStaffEmailStatus, submitStaffEmail } from "../lib/server/staff-messaging-resend";
 
 const owner = "00000000-0000-4000-8000-000000000001";
@@ -239,6 +239,26 @@ test("staff communications scopes messages, freezes the preview, and safely trac
         [JSON.stringify(selection)],
       )).rows.map(person => person.id);
       assert.deepEqual(resolveMessageAudience(active, selection).map(person => person.id).sort(), backend, mode);
+    }
+    for (const {label, codes} of locationGroups) {
+      const selection = locationSelection(codes);
+      const form = new FormData();
+      form.set("subject", "New shifts");
+      form.set("body", "Check the schedule");
+      form.set("priority", "normal");
+      form.set("recipient_mode", selection.audience_mode);
+      form.set("employee", employee);
+      for (const code of codes) form.append("facility", code);
+      const saved = readDraft(form);
+      assert.equal(messageLocation(saved), label);
+      assert.equal(saved.audience_all, false);
+      assert.equal(saved.post_to_lynnwood_board, false);
+      assert.deepEqual(saved.audience_employees, []);
+      const backend = (await db.query<{ id: string }>(
+        "select e.id from staff_communications_private.audience(jsonb_populate_record(null::public.communication_messages, $1::jsonb)) e order by e.id",
+        [JSON.stringify(saved)],
+      )).rows.map(person => person.id);
+      assert.deepEqual(resolveMessageAudience(active, selection).map(person => person.id).sort(), backend, label);
     }
     const single = selectRecipientMode("custom", { ...filters, audience_facilities: [], audience_positions: [] });
     await db.query("update public.communication_messages set audience_mode=$1 where id=$2", [single.audience_mode, draft]);
@@ -759,6 +779,9 @@ test("audience starts empty, resets on mode changes, and restores legacy or expl
   const pablo: AudienceEmployee = { id: owner, name: "Pablo Granados", position: "General Manager", facilities: ["lynnwood", "poulsbo"], has_login: true, email_opted_in: true };
   const employee: AudienceEmployee = { id: reader, name: "Ana Employee", position: "Coach", facilities: ["lynnwood"], has_login: true, email_opted_in: false };
   const active = [pablo, employee];
+  assert.deepEqual(resolveMessageAudience(active, locationSelection(["poulsbo"])), [pablo]);
+  assert.deepEqual(resolveMessageAudience(active, locationSelection(["lynnwood"])), active);
+  assert.deepEqual(resolveMessageAudience(active, locationSelection(["lynnwood", "poulsbo"])), active);
   const initial = selectRecipientMode(recipientModeFor());
   assert.deepEqual(resolveMessageAudience(active, initial), []);
   const saved = { ...initial, audience_employees: [pablo.id] };

@@ -136,6 +136,26 @@ export function selectRecipientMode(mode: RecipientMode, filters?: AudienceFilte
   };
 }
 
+export const locationGroups = [
+  { label: "Lynnwood", codes: ["lynnwood"] },
+  { label: "Poulsbo", codes: ["poulsbo"] },
+  { label: "Both locations", codes: ["lynnwood", "poulsbo"] },
+] as const;
+
+export function locationSelection(codes: readonly StaffFacility[]) {
+  return selectRecipientMode("facility", {
+    audience_all: false, audience_facilities: [...codes], audience_employees: [], audience_positions: [],
+  });
+}
+
+export function messageLocation(selection: AudienceSelection) {
+  if (recipientModeFor(selection) !== "facility") return null;
+  const selected = new Set(selection.audience_facilities);
+  return locationGroups.find(group =>
+    group.codes.length === selected.size && group.codes.every(code => selected.has(code))
+  )?.label ?? null;
+}
+
 export function resolveMessageAudience(audience: AudienceEmployee[], filters: AudienceFilters) {
   const matches = new Map<string, AudienceEmployee>();
   const positions = new Set(filters.audience_positions.map(normalizedStaffPosition));

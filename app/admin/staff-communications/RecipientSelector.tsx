@@ -4,7 +4,7 @@ import { useState } from "react";
 import { staffFacilities } from "@/lib/data/staff-facilities";
 import { normalizedStaffPosition } from "@/lib/data/staff-positions";
 import {
-  isRecipientMode, recipientModeFor, recipientModes, resolveMessageAudience, selectRecipientMode,
+  locationGroups, locationSelection, messageLocation, isRecipientMode, recipientModeFor, recipientModes, resolveMessageAudience, selectRecipientMode,
   type AudienceEmployee, type AudienceSelection,
 } from "@/lib/data/staff-messaging";
 import { AcknowledgmentSelector, type AcknowledgmentOptions } from "./AcknowledgmentSelector";
@@ -30,6 +30,23 @@ export function RecipientSelector({ audience, saved, acknowledgment, requireByDe
 
   return <fieldset className="space-y-4 rounded-lg border border-pbk-line p-3 text-sm">
     <legend className="px-1 font-bold">Recipients</legend>
+    <div role="group" aria-label="Choose a location" className="grid gap-2 sm:grid-cols-3">
+      {locationGroups.map(({label,codes}) => {
+        const next = locationSelection(codes);
+        const count = resolveMessageAudience(audience, next).length;
+        const selected = messageLocation(selection) === label;
+        return <button key={label} type="button" aria-pressed={selected} onClick={() => setSelection(next)}
+          className={`rounded-xl border px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-pbk-gold ${selected
+            ? "border-pbk-gold bg-pbk-gold/10 text-pbk-gold" : "border-pbk-line bg-pbk-background hover:border-pbk-gold"}`}>
+          <span className="block font-bold">{label}</span>
+          <span className="text-sm text-pbk-muted">{count} {count === 1 ? "recipient" : "recipients"}</span>
+        </button>;
+      })}
+    </div>
+    <p className="text-pbk-muted">Choose a location to replace the current selection. Locations come from the Employee Directory. Staff listed at both clubs receive one copy.</p>
+    {mode === "facility" && selection.audience_facilities.map(code =>
+      <input key={code} type="hidden" name="facility" value={code} />)}
+    {mode === "facility" && !selection.audience_facilities.length && <p>Choose a location above.</p>}
     <label className="grid max-w-sm gap-1 font-semibold">Recipient selection mode
       <select name="recipient_mode" value={mode} className={`${inputClass} min-h-11`} onChange={event => {
         const next = event.target.value;
@@ -40,7 +57,7 @@ export function RecipientSelector({ audience, saved, acknowledgment, requireByDe
     </label>
     {mode === "custom" && <p className="text-pbk-muted">Employees matching any selected facility, position, or individual are included once.</p>}
     <div className={mode === "custom" ? "grid gap-4 sm:grid-cols-2" : "space-y-4"}>
-      {(mode === "facility" || mode === "custom") && <fieldset>
+      {mode === "custom" && <fieldset>
         <legend className="mb-1 font-semibold">Facilities</legend>
         {staffFacilities.map(({ code, label }) => <label key={code} className="flex min-h-10 items-center gap-2">
           <input name="facility" value={code} type="checkbox" checked={selection.audience_facilities.includes(code)}
@@ -85,7 +102,9 @@ export function RecipientSelector({ audience, saved, acknowledgment, requireByDe
           onClick={() => setSelection(selectRecipientMode(mode === "all" ? "individual" : mode))}>Clear All</button>
       </div>
       {recipients.length > 0 && <ul aria-label="Selected employees" className="max-h-40 list-inside list-disc space-y-1 overflow-y-auto break-words">
-        {recipients.map(employee => <li key={employee.id}>{employee.name}</li>)}
+        {recipients.map(employee => <li key={employee.id}>{employee.name}
+          <span className="text-pbk-muted"> · {staffFacilities.filter(f => employee.facilities.includes(f.code)).map(f => f.label).join(" / ")}
+          {!employee.has_login && " · No connected login"}{!employee.email_opted_in && " · Email off"}</span></li>)}
       </ul>}
     </section>
     {acknowledgment && <AcknowledgmentSelector recipients={recipients} options={acknowledgment}

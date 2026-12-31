@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { boardDisplayDurationLabel, boardUrgencyLevels } from "@/lib/data/staff-message-station";
 import { communicationPriorities } from "@/lib/data/staff-communications";
-import { acknowledgmentMode, acknowledgmentRecipients, newStaffMessageUrl, staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
+import { messageLocation, acknowledgmentMode, acknowledgmentRecipients, newStaffMessageUrl, staffMessageUrl, type AudienceEmployee, type StaffEmailDelivery, type StaffMessage, type StaffMessageRecipient } from "@/lib/data/staff-messaging";
 import { listManagedMessages } from "@/lib/server/staff-messaging";
 import { AcknowledgmentSelector } from "./AcknowledgmentSelector";
 import { MessageBody, MessagePagination, PriorityLabel } from "./InboxWorkspace";
@@ -106,6 +106,7 @@ export function SentMessage({ message, recipients = [] }: { message: StaffMessag
     <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}
       {message.sent_at && message.updated_at !== message.sent_at && <> · Updated {formatTime(message.updated_at)}</>}
     </p>
+    {messageLocation(message) && <p className="font-semibold text-pbk-gold">Sent to {messageLocation(message)}</p>}
     {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
     <ResponseResults message={message} recipients={recipients} />
@@ -189,6 +190,12 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
   const canSend = (hasRecipients || boardOnly) && (!responseRequired || hasRecipients) && !invalidAcknowledgment && (!emailRequested || emailAvailable);
   return <section className={panelClass} aria-label="Message Preview">
     <h2 className="text-xl font-bold">Message Preview</h2>
+    {messageLocation(draft) && <p className="rounded-lg border border-pbk-gold/50 p-3 font-bold text-pbk-gold">
+      {messageLocation(draft)} · {recipients.length} unique {recipients.length === 1 ? "recipient" : "recipients"}
+      {draft.notify_by_email && " · " + emails + " email notifications"}
+    </p>}
+    {messageLocation(draft) === "Poulsbo" && draft.post_to_lynnwood_board &&
+      <p role="alert" className="text-amber-200">This message will also appear on the Lynnwood Employee Board. To keep it in Poulsbo, go back and uncheck board posting.</p>}
     <div className="flex flex-wrap items-center gap-2"><p className="break-words font-semibold">{draft.subject}</p><PriorityLabel priority={draft.priority} /></div>
     <MessageBody body={draft.body} url={draft.url} />
     {responseRequired && <div className="rounded-lg border border-pbk-line p-3">
@@ -207,7 +214,7 @@ export function DraftPreview({ draft, recipients, emailAvailable }: {
     {hasRecipients && <div className="rounded-lg border border-pbk-line p-3">
       <h3 className="font-semibold">{recipients.length} {recipients.length === 1 ? "recipient" : "recipients"}</h3>
       <ul className="mt-2 max-h-64 space-y-1 overflow-auto text-sm text-pbk-muted">
-        {recipients.map(recipient => <li key={recipient.id}>{recipient.name}{acknowledgmentIds.has(recipient.id) && " · Acknowledgment required"}{!recipient.has_login && " · No connected staff login"}</li>)}
+        {recipients.map(recipient => <li key={recipient.id}>{recipient.name}{draft.notify_by_email && !recipient.email_opted_in && " · Email off"}{acknowledgmentIds.has(recipient.id) && " · Acknowledgment required"}{!recipient.has_login && " · No connected staff login"}</li>)}
       </ul>
     </div>}
     {invalidAcknowledgment && <p className="text-sm text-red-300">Edit the draft to choose who must acknowledge from the recipient list.</p>}
@@ -301,6 +308,7 @@ export function SentReport({ message, recipients, emailAvailable }: {
     <p className="text-sm text-pbk-muted">{message.sender_name} · Sent {formatTime(message.sent_at)}
       {message.sent_at && message.updated_at !== message.sent_at && <> · Updated {formatTime(message.updated_at)}</>}
     </p>
+    {messageLocation(message) && <p className="font-semibold text-pbk-gold">Sent to {messageLocation(message)}</p>}
     {message.post_to_lynnwood_board && <p className="text-sm text-pbk-muted">Posted to the Lynnwood Employee Board.</p>}
     <MessageBody body={message.body} url={message.url} />
     <ResponseResults message={message} recipients={recipients} />
