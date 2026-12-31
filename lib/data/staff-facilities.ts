@@ -21,6 +21,16 @@ export function isTournamentWorkspace(path: string) {
     /^\/api\/(?:tournaments|tournament-facilities)(?:\/|$)/.test(path);
 }
 
+export function scheduleFacility(params: URLSearchParams) {
+  const values = params.getAll("facility");
+  if (!values.length) return "lynnwood";
+  return values.length === 1 && isStaffFacility(values[0]) ? values[0] : null;
+}
+
+export function isPoulsboOperations(path: string) {
+  return /^\/admin\/poulsbo-operations(?:\/(?:schedule|announcements))?$/.test(path);
+}
+
 export function canUseFacilityWorkspace(scope: FacilityScope, path: string) {
   if (scope.owner || scope.facilities?.includes("lynnwood")) return true;
   return scope.facilities?.includes("poulsbo") === true && isTournamentWorkspace(path);

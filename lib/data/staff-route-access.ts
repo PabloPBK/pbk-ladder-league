@@ -42,6 +42,9 @@ export function isStaffAccessUtility(path: string, method: string) {
 }
 
 export function staffRouteRule(path: string, method: string): StaffRouteRule | null {
+  if (path === "/admin/poulsbo-operations") return { modules: ["facility"], level: "view" };
+  if (path === "/admin/poulsbo-operations/schedule") return { modules: ["facility"], level: "operate" };
+  if (path === "/admin/poulsbo-operations/announcements") return { modules: ["facility"], level: "manage" };
   const read = isStaffRead(method);
   const ordinary = read ? "view" : "operate";
   const management = read ? "view" : "manage";

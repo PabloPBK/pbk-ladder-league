@@ -4,9 +4,9 @@ import { useActionState, useState } from "react";
 import { memberAnnouncementsMaxLength } from "@/lib/data/member-schedule";
 import { saveMemberAnnouncements } from "./actions";
 
-export function AnnouncementForm({ announcement }: { announcement: string }) {
+export function AnnouncementForm({ announcement, facility }: { announcement: string; facility: "lynnwood" | "poulsbo" }) {
   const [value, setValue] = useState(announcement);
-  const [state, action, pending] = useActionState(saveMemberAnnouncements, { saved: announcement });
+  const [state, action, pending] = useActionState(saveMemberAnnouncements.bind(null, facility), { saved: announcement });
 
   return (
     <form action={action} className="space-y-4 rounded-2xl border border-pbk-line bg-pbk-panel p-5 sm:p-6">

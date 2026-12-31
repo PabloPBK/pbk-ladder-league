@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { staffLocationLoginPath } from "@/lib/data/staff-login";
 import { ratingClubsForStaff } from "@/lib/data/club-rating-workspace";
-import { canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/lib/data/operations-navigation";
+import { locationLink, canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/lib/data/operations-navigation";
 import { giftCertificatePath } from "@/lib/data/gift-certificates";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
 import { NavIcon } from "@/components/navigation/programs";
@@ -108,7 +108,7 @@ export default function Home() {
   const poulsboOnly = session?.activeFacility === "poulsbo";
   const locations = session?.facilityAccessEnabled && session.context ? ratingClubsForStaff(session.context) : [];
   const facility = poulsboOnly ? "Poulsbo" : "Lynnwood";
-  const visibleDepartments = departments.filter(({ href }) =>
+  const visibleDepartments = departments.map(item => locationLink(item, poulsboOnly)).filter(({ href }) =>
     href === "/admin/training" ? session?.activeStaffSession : href === "/admin/staff-communications" ? inbox?.available : canShowOperationsShortcut(session, href)
   ).map(department => poulsboOnly && department.href === eventWorkspace.href ? {
     ...department, title: "Poulsbo Tournaments", href: "/admin/events/tournaments",
@@ -121,7 +121,7 @@ export default function Home() {
       icon: "users", color: "border-yellow-400/70",
     });
   }
-  const visibleTasks = dailyTasks.filter(({ href }) =>
+  const visibleTasks = dailyTasks.map(item => locationLink(item, poulsboOnly)).filter(({ href }) =>
     (!session?.frontDesk || href === giftCertificatePath) &&
     canShowOperationsShortcut(session, href, "POST")
   );

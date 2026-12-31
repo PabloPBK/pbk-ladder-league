@@ -210,6 +210,7 @@ test("direct staff requests enforce facility access even with broad module permi
     VERCEL_ENV: "production",
     PBK_STAFF_ACCESS_PRODUCTION_ENABLED: "true",
     PBK_STAFF_FACILITY_ACCESS_ENABLED: "true",
+    PBK_POULSBO_RATING_ENABLED: "false",
     NEXT_PUBLIC_SUPABASE_URL: `https://${project}.supabase.co`,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-publishable-key",
   };
@@ -250,6 +251,16 @@ test("direct staff requests enforce facility access even with broad module permi
   assert.equal((await hit("/api/league-events", "POST")).status, 403);
   assert.equal((await hit("/api/facility-schedule", "PUT")).status, 403);
 
+  process.env.PBK_POULSBO_RATING_ENABLED = "true";
+  for (const path of ["/admin/poulsbo-operations", "/admin/poulsbo-operations/schedule", "/admin/poulsbo-operations/announcements"]) {
+    assert.equal((await hit(path)).headers.get("x-middleware-next"), "1", path);
+  }
+  const schedule = "/api/facility-schedule?facility=poulsbo";
+  assert.equal((await hit(schedule, "PUT")).headers.get("x-middleware-next"), "1");
+  assert.equal((await hit("/api/facility-schedule?facility=lynnwood", "PUT")).status, 403);
+  facilities = ["lynnwood"];
+  assert.equal((await hit(schedule, "PUT")).status, 403);
+  assert.equal((await hit("/admin/poulsbo-operations")).headers.get("x-middleware-next"), null);
   facilities = ["lynnwood", "poulsbo"];
   assert.equal((await hit("/api/league-events", "POST")).headers.get("x-middleware-next"), "1");
   facilities = [];

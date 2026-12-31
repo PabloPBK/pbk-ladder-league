@@ -91,3 +91,13 @@ test("Poulsbo hub filters shared-account shortcuts without changing the employee
   account.activeFacility = "lynnwood";
   assert.equal(canShowOperationsShortcut(account, "/leagues"), true);
 });
+
+test("Poulsbo operations links honor facility assignment and separate editing from publishing notices", () => {
+  const session = staff({ facilities: ["poulsbo"], permissions: { facility: "operate" } as StaffPermissionMap });
+  session.activeFacility = "poulsbo";
+  const path = "/admin/poulsbo-operations";
+  assert.equal(canShowOperationsShortcut(session, path + "/schedule"), true);
+  assert.equal(canShowOperationsShortcut(session, path + "/announcements"), false);
+  assert.equal(canShowOperationsShortcut(session, "/admin/facility-schedule"), false);
+  assert.equal(canShowOperationsShortcut(staff({ permissions: { facility: "manage" } as StaffPermissionMap }), path), false);
+});

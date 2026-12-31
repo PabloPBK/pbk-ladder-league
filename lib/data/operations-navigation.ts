@@ -1,6 +1,6 @@
 import type { StaffSidebarProfile } from "./staff-sidebar-profile";
 import { canUseStaffRoute, type StaffAccessContext } from "./staff-access-context";
-import { canUseFacilityWorkspace } from "./staff-facilities";
+import { canUseFacilityWorkspace, isPoulsboOperations } from "./staff-facilities";
 import { staffRouteRule } from "./staff-route-access";
 import { isFrontDeskWorkspace } from "./operations-role";
 
@@ -29,6 +29,16 @@ export type OperationsStaffSession = {
   legacyFacilityAdmin?: boolean;
 };
 
+export function locationLink<T extends { href: string }>(item: T, poulsbo: boolean): T {
+  if (!poulsbo) return item;
+  const paths: Record<string, string> = {
+    "/admin/programs/facility": "/admin/poulsbo-operations",
+    "/admin/facility-schedule": "/admin/poulsbo-operations/schedule",
+    "/admin/facility-schedule/announcements": "/admin/poulsbo-operations/announcements",
+  };
+  return paths[item.href] ? { ...item, href: paths[item.href] } : item;
+}
+
 export function canShowOperationsShortcut(session: OperationsStaffSession | null, href: string, method = "GET"): boolean {
   if (!session?.activeStaffSession) return false;
   const { context, facilityAccessEnabled } = session;
@@ -36,6 +46,10 @@ export function canShowOperationsShortcut(session: OperationsStaffSession | null
   if (href === "/") return true;
   if (session.frontDesk && !isFrontDeskWorkspace(href)) return false;
   if (href === "/admin/staff-management") return session.staffManagement === true;
+  if (isPoulsboOperations(href)) {
+    return !!(facilityAccessEnabled && context && (context.owner || context.facilities?.includes("poulsbo")) &&
+      canUseStaffRoute(context, staffRouteRule(href, method)));
+  }
   if (session.activeFacility === "poulsbo") {
     if (!facilityAccessEnabled || !context || (!context.owner && !context.facilities?.includes("poulsbo"))) return false;
     if (href === "/admin/club-rating") return !!session.poulsboRating && canUseStaffRoute(context, staffRouteRule(href, method));

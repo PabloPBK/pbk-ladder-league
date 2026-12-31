@@ -38,7 +38,7 @@ export default async function ClubAccessPage({ params }: ClubAccessProps) {
           },
           {
             title: "Member or Guest Access",
-            description: isPoulsbo ? "Under construction" : "Schedules, standings, and upcoming events",
+            description: isPoulsbo ? "Today’s schedule and club announcements" : "Schedules, standings, and upcoming events",
             href: isPoulsbo ? "/welcome/poulsbo/guest" : "/welcome/guest",
           },
         ]}

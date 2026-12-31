@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { lynnwoodClock } from "@/lib/data/member-schedule";
-import { FACILITY_ID, getTVDatabase, readFacilitySchedule, type ScheduleData, type ScheduleRow } from "@/lib/server/facility-schedule";
-import { requireStaffRoute } from "@/lib/server/require-auth";
+import { writeFacilitySchedule, getTVDatabase, readFacilitySchedule, type ScheduleData, type ScheduleRow } from "@/lib/server/facility-schedule";
+import { scheduleFacility, staffFacilitiesEnabled, type StaffFacility } from "@/lib/data/staff-facilities";
+import { requireStaffUser } from "@/lib/server/require-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,9 +34,9 @@ function handleError(error: unknown) {
 
 // Advance the daily schedule on the first request after midnight.
 // An optimistic updated_at condition avoids overwriting a concurrent staff save.
-async function getCurrentSchedule(db: ReturnType<typeof getTVDatabase>) {
+async function getCurrentSchedule(db: ReturnType<typeof getTVDatabase>, facility: StaffFacility) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    const row = await readFacilitySchedule(db);
+    const row = await readFacilitySchedule(db, facility);
     if (!row) return null;
 
     const today = lynnwoodClock().date;
@@ -51,18 +52,7 @@ async function getCurrentSchedule(db: ReturnType<typeof getTVDatabase>) {
 
     if (savedDate === today) return row;
 
-    const { data: updated, error: updateError } = await db
-      .from("facility_schedule")
-      .update({
-        schedule_data: nextSchedule,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("facility_id", FACILITY_ID)
-      .eq("updated_at", row.updated_at)
-      .select("facility_id, schedule_data, updated_at")
-      .maybeSingle();
-
-    if (updateError) throw updateError;
+    const updated = await writeFacilitySchedule(db, row, nextSchedule);
     if (updated) return updated as ScheduleRow;
   }
 
@@ -70,10 +60,14 @@ async function getCurrentSchedule(db: ReturnType<typeof getTVDatabase>) {
 }
 
 // Public read-only access for TV displays.
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const facility = scheduleFacility(request.nextUrl.searchParams);
+    if (!facility || (facility === "poulsbo" && !staffFacilitiesEnabled())) {
+      return NextResponse.json({ error: "Invalid location" }, { status: 400 });
+    }
     const db = getTVDatabase();
-    const data = await getCurrentSchedule(db);
+    const data = await getCurrentSchedule(db, facility);
 
     if (!data) {
       return NextResponse.json(
@@ -93,12 +87,18 @@ export async function GET() {
 // Staff-only schedule editing.
 export async function PUT(request: NextRequest) {
   try {
-    await requireStaffRoute("/api/facility-schedule", "PUT");
+    const facility = scheduleFacility(request.nextUrl.searchParams);
+    if (!facility || (facility === "poulsbo" && !staffFacilitiesEnabled())) {
+      return NextResponse.json({ error: "Invalid location" }, { status: 400 });
+    }
+    await requireStaffUser({ modules: ["facility"], level: "operate" }, facility);
 
     const body = await request.json().catch(() => null);
     const scheduleData = body?.schedule_data;
 
     if (
+      (body?.facility_id !== undefined && body.facility_id !== facility) ||
+      (facility === "poulsbo" && body?.facility_id !== facility) ||
       !scheduleData ||
       typeof scheduleData !== "object" ||
       Array.isArray(scheduleData) ||
@@ -114,7 +114,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const db = getTVDatabase();
-    const current = await getCurrentSchedule(db);
+    const current = await getCurrentSchedule(db, facility);
 
     if (!current) {
       return NextResponse.json(
@@ -145,18 +145,7 @@ export async function PUT(request: NextRequest) {
       schedule_date: today,
     };
 
-    const { data, error } = await db
-      .from("facility_schedule")
-      .update({
-        schedule_data: nextSchedule,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("facility_id", FACILITY_ID)
-      .eq("updated_at", current.updated_at)
-      .select("facility_id, schedule_data, updated_at")
-      .maybeSingle();
-
-    if (error) throw error;
+    const data = await writeFacilitySchedule(db, current, nextSchedule);
 
     if (!data) {
       return NextResponse.json(

@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { communicationsPath } from "@/lib/data/staff-communications";
 import { staffUnreadPath } from "@/lib/data/staff-messaging";
 import { isCircuitTvPath } from "@/lib/data/tv-assignment";
+import { isPoulsboOperations, scheduleFacility } from "@/lib/data/staff-facilities";
 import { NextResponse, type NextRequest } from "next/server";
 import { isFrontDesk, isFrontDeskApi, isFrontDeskWorkspace } from "@/lib/data/operations-role";
 import { isStaffSandboxModuleProbe, isStaffSandboxPath, staffLifecycleEnabled, staffSandboxEnabled } from "@/lib/data/staff-lifecycle";
@@ -157,7 +158,11 @@ export async function proxy(request: NextRequest) {
       const ratingOnly = enablePoulsboRating && isPoulsboRatingStaff(context);
       const ratingPath = isClubRatingWorkspace(pathname);
       const sessionRead = pathname === "/api/staff-management/session" && utility;
-      if (ratingOnly && !personalCommunications && !training && !ratingPath && !sessionRead && !hub) {
+      const poulsboOperations = isPoulsboOperations(pathname) ||
+        (pathname === "/api/facility-schedule" && scheduleFacility(request.nextUrl.searchParams) === "poulsbo");
+      if (poulsboOperations && (!enforceFacilities || !context.staff ||
+          (!context.owner && !context.facilities?.includes("poulsbo")))) return deny(403);
+      if (ratingOnly && !poulsboOperations && !personalCommunications && !training && !ratingPath && !sessionRead && !hub) {
         if (pathname === "/login" || (protectedRoute && !apiRoute && request.method === "GET")) {
           const next = NextResponse.redirect(new URL("/", request.url));
           response.cookies.getAll().forEach((cookie) => next.cookies.set(cookie));
@@ -170,7 +175,7 @@ export async function proxy(request: NextRequest) {
           !(context.staff && (probe || utility || isAdministration || personalCommunications || training))) return deny(403);
       if (enforceFacilities && !isLanding && !probe && !isAdministration && !personalCommunications && !training &&
           pathname !== "/api/staff-management/session" && pathname !== "/api/staff-management/access" &&
-          !(ratingOnly && ratingPath) && !canUseFacilityWorkspace(context, pathname)) return deny(403);
+          !poulsboOperations && !(ratingOnly && ratingPath) && !canUseFacilityWorkspace(context, pathname)) return deny(403);
     }
   }
 

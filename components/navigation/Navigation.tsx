@@ -8,7 +8,7 @@ import { StaffSidebarProfile } from "@/components/navigation/StaffSidebarProfile
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { useOperationsStaffSession } from "@/components/auth/useOperationsStaffSession";
 import { useStaffUnread } from "@/components/auth/useStaffUnread";
-import { canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/lib/data/operations-navigation";
+import { locationLink, canShowOperationsShortcut, circuitWorkspace, eventWorkspace } from "@/lib/data/operations-navigation";
 import { rosterWorkspace } from "@/lib/data/league-directory";
 import { communicationsPath } from "@/lib/data/staff-communications";
 
@@ -64,7 +64,7 @@ export function Navigation({ leaveConfirmation }: { leaveConfirmation?: string }
   const hubLinks: NavLink[] = session?.activeFacility === "poulsbo"
     ? [...links, { href: "/admin/staff-management", label: "Staff Management", icon: "users" }]
     : links;
-  const visibleLinks = hubLinks.filter(({ href }) =>
+  const visibleLinks = hubLinks.map(item => locationLink(item, session?.activeFacility === "poulsbo")).filter(({ href }) =>
     href === communicationsPath ? unread?.available : canShowOperationsShortcut(session, href));
   const profile = session?.profile;
   const activeLink = visibleLinks.find(({ href, sections }) =>
