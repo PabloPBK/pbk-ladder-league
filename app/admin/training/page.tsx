@@ -1,12 +1,19 @@
 "use client";
 import { useEffect, useState } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
+import {
+  audiences,
+  eligible,
+  inLocation,
+  type Audience,
+  type Employee,
+} from "@/lib/data/training-audience";
 type Video = { id: string; title: string };
 type State = {
   uid: string;
   manager: boolean;
   videos: Video[];
-  people: { id: string; name: string; active: boolean }[];
+  people: Employee[];
   rows: {
     user_id: string;
     video_id: string;
@@ -86,10 +93,6 @@ export default function Training() {
   const current =
     state?.videos.find((v) => v.id === selected) || state?.videos[0];
   const assigned = state?.rows.filter((r) => r.video_id === current?.id) || [];
-  const available =
-    state?.people.filter(
-      (p) => p.active && !assigned.some((r) => r.user_id === p.id),
-    ) || [];
   return (
     <AppLayout
       title="Training Center"
@@ -292,6 +295,7 @@ export default function Training() {
               <section className={panel}>
                 <h2 className="text-xl font-bold">Assignments & completion</h2>
                 <select
+                  disabled={busy}
                   aria-label="Training video"
                   className={field}
                   value={current.id}
@@ -310,76 +314,189 @@ export default function Training() {
                 >
                   ▶ Preview video
                 </button>
-                <form
+                <TrainingRoster
                   key={current.id}
-                  className="space-y-4"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const users = new FormData(e.currentTarget).getAll(
-                      "employee",
-                    );
-                    if (!users.length) {
-                      say("Select employees first.");
-                      return;
-                    }
-                    void run(async () => {
-                      await request({
+                  people={state.people}
+                  assigned={assigned}
+                  busy={busy}
+                  assign={(audience, users, reset) =>
+                    run(async () => {
+                      const { added } = await request({
                         action: "assign",
                         id: current.id,
                         users,
+                        audience,
                       });
-                      return "Assigned to " + users.length + " employees.";
-                    });
-                  }}
-                >
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {available.map((p) => (
-                      <label key={p.id}>
-                        <input
-                          type="checkbox"
-                          name="employee"
-                          value={p.id}
-                          className="mr-2 accent-yellow-400"
-                        />
-                        {p.name}
-                      </label>
-                    ))}
-                  </div>
-                  {available.length > 0 && (
-                    <button className={button} disabled={busy}>
-                      Assign selected
-                    </button>
-                  )}
-                </form>
-                <h3 className="font-bold">
-                  {assigned.filter((r) => r.completed_at).length} of{" "}
-                  {assigned.length} completed
-                </h3>
-                {assigned.map((r) => (
-                  <div
-                    key={r.user_id}
-                    className="flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3"
-                  >
-                    <span>
-                      {state.people.find((p) => p.id === r.user_id)?.name ||
-                        "Former employee " + r.user_id.slice(0, 8)}
-                    </span>
-                    <span
-                      className={
-                        r.completed_at ? "text-emerald-300" : "text-yellow-300"
-                      }
-                    >
-                      {r.completed_at
-                        ? "Completed " + date(r.completed_at)
-                        : "Pending · assigned " + date(r.assigned_at)}
-                    </span>
-                  </div>
-                ))}
+                      reset();
+                      return added
+                        ? "Assigned “" +
+                            current.title +
+                            "” to " +
+                            added +
+                            (added === 1 ? " employee." : " employees.")
+                        : "Everyone selected already has this video.";
+                    })
+                  }
+                />
               </section>
             )}
           </>
         )}
       </div>
     </AppLayout>
+  );
+}
+
+function TrainingRoster({
+  people,
+  assigned,
+  busy,
+  assign,
+}: {
+  people: Employee[];
+  assigned: State["rows"];
+  busy: boolean;
+  assign: (
+    audience: Audience,
+    users: string[],
+    reset: () => void,
+  ) => Promise<void>;
+}) {
+  const [audience, choose] = useState<Audience>("individual");
+  const [selected, check] = useState<string[]>([]);
+  const roster = (group: Audience) =>
+    eligible(
+      people,
+      group,
+      assigned.map((row) => row.user_id),
+    );
+  const available = roster(audience);
+  const recipients = available
+    .filter((p) => selected.includes(p.id))
+    .map((p) => p.id);
+  const scoped = assigned.filter((row) => {
+    const person = people.find((p) => p.id === row.user_id);
+    return (
+      audience === "individual" || (person && inLocation(person, audience))
+    );
+  });
+  const completed = scoped.filter((row) => row.completed_at).length;
+  return (
+    <>
+      <fieldset disabled={busy} className="space-y-4">
+        <legend className="font-bold">Assign by location or individual</legend>
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          {(Object.keys(audiences) as Audience[]).map((group) => (
+            <button
+              key={group}
+              type="button"
+              aria-pressed={group === audience}
+              onClick={() => {
+                choose(group);
+                check(
+                  group === "individual" ? [] : roster(group).map((p) => p.id),
+                );
+              }}
+              className="rounded-xl border border-white/20 p-3 text-left font-bold aria-pressed:border-yellow-400 aria-pressed:bg-yellow-400/10 aria-pressed:text-yellow-300"
+            >
+              {audiences[group]}
+              <span className="block text-sm font-normal">
+                {roster(group).length} available
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="text-sm text-slate-300">
+          Location groups include active employees assigned to those clubs
+          today. Shared logins and existing assignments are skipped. New hires
+          can be added later.
+        </p>
+        {available.length > 0 ? (
+          <>
+            <div className="flex justify-between gap-2">
+              <strong aria-live="polite">{recipients.length} selected</strong>
+              <button
+                className="text-yellow-300"
+                onClick={() =>
+                  check(
+                    recipients.length === available.length
+                      ? []
+                      : available.map((p) => p.id),
+                  )
+                }
+              >
+                {recipients.length === available.length
+                  ? "Clear selection"
+                  : "Select all"}
+              </button>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {available.map((person) => (
+                <label
+                  key={person.id}
+                  className="flex items-center gap-3 rounded-lg border border-white/10 p-3"
+                >
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-yellow-400"
+                    checked={selected.includes(person.id)}
+                    onChange={(e) =>
+                      check(
+                        e.target.checked
+                          ? [...selected, person.id]
+                          : selected.filter((id) => id !== person.id),
+                      )
+                    }
+                  />
+                  <span className="min-w-0 break-words">
+                    {person.name}
+                    <small className="block text-slate-300">
+                      {person.shared ? "Shared login · " : ""}
+                      {person.facilities
+                        .map((code) => audiences[code])
+                        .join(" · ") || "No location assigned"}
+                    </small>
+                  </span>
+                </label>
+              ))}
+            </div>
+            <button
+              disabled={!recipients.length || busy}
+              className={button}
+              onClick={() => void assign(audience, recipients, () => check([]))}
+            >
+              Assign to {recipients.length}{" "}
+              {recipients.length === 1 ? "employee" : "employees"}
+            </button>
+          </>
+        ) : (
+          <p>No new recipients in this group.</p>
+        )}
+      </fieldset>
+      <h3 className="border-t border-white/20 pt-4 font-bold">
+        {audience === "individual" ? "All assignments" : audiences[audience]} ·{" "}
+        {completed} of {scoped.length} completed
+      </h3>
+      {scoped.map((row) => (
+        <div
+          key={row.user_id}
+          className="flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3"
+        >
+          <span>
+            {people.find((p) => p.id === row.user_id)?.name ||
+              "Former employee " + row.user_id.slice(0, 8)}
+          </span>
+          <span
+            className={
+              row.completed_at ? "text-emerald-300" : "text-yellow-300"
+            }
+          >
+            {row.completed_at
+              ? "Completed " + date(row.completed_at)
+              : "Pending · assigned " + date(row.assigned_at)}
+          </span>
+        </div>
+      ))}
+    </>
   );
 }

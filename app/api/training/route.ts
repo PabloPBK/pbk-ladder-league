@@ -1,3 +1,9 @@
+import {
+  eligible,
+  isAudience,
+  type Employee,
+} from "@/lib/data/training-audience";
+import { isStaffFacility } from "@/lib/data/staff-facilities";
 import { requireStaffUser, staffApiDenial } from "@/lib/server/require-auth";
 import { listStaffDirectory } from "@/lib/server/staff-management";
 import { isFrontDesk } from "@/lib/data/operations-role";
@@ -11,11 +17,27 @@ const reply = (value: unknown, status = 200) =>
     headers: { "Cache-Control": "private, no-store" },
   });
 const fail = (error: string, status = 400) => reply({ error }, status);
-async function directory() {
-  return (await listStaffDirectory()).map(({ id, name, email, status }) => ({
+async function directory(): Promise<Employee[]> {
+  const [entries, locations, staff] = await Promise.all([
+    listStaffDirectory(),
+    db.from("staff_facility_assignments").select("user_id,facility_code"),
+    db.from("staff_users").select("user_id,shared_workstation"),
+  ]);
+  if (locations.error || staff.error) throw Error("Staff roster unavailable");
+  const individual = new Set(
+    staff.data
+      .filter((row) => row.shared_workstation === false)
+      .map((row) => row.user_id),
+  );
+  return entries.map(({ id, name, email, status }) => ({
     id,
     name: name || email || id,
     active: status === "Active",
+    shared: !individual.has(id),
+    facilities: locations.data
+      .filter((row) => row.user_id === id)
+      .map((row) => row.facility_code)
+      .filter(isStaffFacility),
   }));
 }
 async function handle(req: Request) {
@@ -69,7 +91,13 @@ async function handle(req: Request) {
     req.headers.get("sec-fetch-site") === "cross-site"
   )
     return fail("Invalid request", 403);
-  const { action, id, title, users } = await req.json();
+  const {
+    action,
+    id,
+    title,
+    users,
+    audience = "individual",
+  } = await req.json();
   if (action === "upload" && manager) {
     const id = crypto.randomUUID();
     const { data, error } = await bucket.createSignedUploadUrl(id + ".mp4");
@@ -115,17 +143,24 @@ async function handle(req: Request) {
     return reply({ ok: true });
   }
   if (action === "assign" && Array.isArray(users) && users.length) {
-    const active = new Set(
-      (await directory()).filter((p) => p.active).map((p) => p.id),
+    if (!isAudience(audience)) return fail("Choose a valid training group.");
+    const targets = new Set(
+      eligible(await directory(), audience).map((p) => p.id),
     );
-    if (!users.every((x) => active.has(x)))
-      return fail("Select active employees only.");
-    const { error } = await tasks().upsert(
-      users.map((user_id) => ({ user_id, video_id: id, assigned_by: uid })),
-      { ignoreDuplicates: true, onConflict: "video_id,user_id" },
-    );
+    const ids = [...new Set(users)];
+    if (!ids.every((id) => typeof id === "string" && targets.has(id)))
+      return fail(
+        "The staff roster changed. Refresh and review the recipients.",
+        409,
+      );
+    const { data, error } = await tasks()
+      .upsert(
+        ids.map((user_id) => ({ user_id, video_id: id, assigned_by: uid })),
+        { ignoreDuplicates: true, onConflict: "video_id,user_id" },
+      )
+      .select("user_id");
     if (error) throw error;
-    return reply({ ok: true });
+    return reply({ ok: true, added: data.length });
   }
   return fail("Invalid action.");
 }
