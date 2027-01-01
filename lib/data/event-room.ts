@@ -1,0 +1,71 @@
+export type RoomTeam = { id: string; name: string; rating: number | null };
+export type RoomMatch = { court: number; a: string; b: string; scoreA: number | null; scoreB: number | null };
+export type RoomRound = { number: number; matches: RoomMatch[] };
+export type RoomState = { teams: RoomTeam[]; rounds: RoomRound[]; planned: number; finalized: boolean };
+export type RoomAction =
+  | { type: "start"; planned: number }
+  | { type: "round"; matches: { court: number; a: string; b: string }[] }
+  | { type: "score"; round: number; court: number; scoreA: number | null; scoreB: number | null }
+  | { type: "finalize" };
+
+export function roundComplete(round: RoomRound) {
+  return round.matches.length > 0 && round.matches.every(m => m.scoreA !== null && m.scoreB !== null);
+}
+export function isReadyToFinish(room: RoomState) {
+  return room.rounds.length === room.planned && room.rounds.every(roundComplete);
+}
+export function roomStandings(room: RoomState) {
+  const rows = room.teams.map(t => ({ ...t, played: 0, wins: 0, losses: 0, pointsFor: 0, pointsAgainst: 0 }));
+  const byId = new Map(rows.map(t => [t.id, t]));
+  for (const round of room.rounds) for (const match of round.matches) {
+    if (match.scoreA === null || match.scoreB === null) continue;
+    const a = byId.get(match.a), b = byId.get(match.b);
+    if (!a || !b) continue;
+    a.played++; b.played++;
+    a.pointsFor += match.scoreA; b.pointsFor += match.scoreB;
+    a.pointsAgainst += match.scoreB; b.pointsAgainst += match.scoreA;
+    if (match.scoreA > match.scoreB) { a.wins++; b.losses++; }
+    else { b.wins++; a.losses++; }
+  }
+  // Wins only. Equal wins share a rank until an event-specific tiebreaker is confirmed.
+  rows.sort((a,b) => b.wins - a.wins || a.name.localeCompare(b.name));
+  return rows.map((row,i) => ({ ...row, rank: rows.findIndex(t => t.wins === row.wins) + 1, differential: row.pointsFor - row.pointsAgainst, order: i + 1 }));
+}
+export function startRoom(teams: RoomTeam[], planned: number): RoomState {
+  if (!Number.isInteger(planned) || planned < 1 || planned > 12) throw new Error("Choose 1–12 rounds.");
+  if (teams.length < 2 || teams.length > 24 || teams.length % 2) throw new Error("Create an even number of teams, from 2 to 24.");
+  if (teams.some(t => t.rating === null || !Number.isFinite(t.rating) || t.rating <= 0)) throw new Error("Complete both players’ doubles DUPR ratings before starting.");
+  if (new Set(teams.map(t => t.id)).size !== teams.length) throw new Error("Duplicate teams.");
+  const ranked = [...teams].sort((a,b) => b.rating! - a.rating! || a.id.localeCompare(b.id));
+  const matches: RoomMatch[] = [];
+  for (let i=0;i<ranked.length;i+=2) matches.push({court: i/2+1,a:ranked[i].id,b:ranked[i+1].id,scoreA:null,scoreB:null});
+  return {teams: ranked, rounds:[{number:1,matches}],planned,finalized:false};
+}
+function validScore(n: unknown): n is number {
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 99;
+}
+export function applyRoomAction(room: RoomState, action: RoomAction): RoomState {
+  if (room.finalized) throw new Error("The final results are locked.");
+  if (action.type === "round") {
+    if (!roundComplete(room.rounds[room.rounds.length-1]) || room.rounds.length >= room.planned) throw new Error("Complete the current round before opening the next one.");
+    if (!Array.isArray(action.matches) || action.matches.length !== room.teams.length/2) throw new Error("Assign every team exactly once.");
+    const ids = new Set(room.teams.map(t=>t.id)), used = new Set<string>(), courts = new Set<number>();
+    for (const m of action.matches) {
+      if (!m || !Number.isInteger(m.court) || m.court < 1 || m.court > 12 || courts.has(m.court) ||
+          !ids.has(m.a) || !ids.has(m.b) || m.a === m.b || used.has(m.a) || used.has(m.b)) throw new Error("Each court and team must be used exactly once.");
+      courts.add(m.court); used.add(m.a); used.add(m.b);
+    }
+    const matches = action.matches.map(m => ({court:m.court,a:m.a,b:m.b,scoreA:null,scoreB:null})).sort((a,b)=>a.court-b.court);
+    return {...room,rounds:[...room.rounds,{number:room.rounds.length+1,matches}]};
+  }
+  if (action.type === "score") {
+    if (!Number.isInteger(action.round) || !Number.isInteger(action.court) || !room.rounds.some(r=>r.number===action.round && r.matches.some(m=>m.court===action.court))) throw new Error("Match not found.");
+    if (!validScore(action.scoreA) || !validScore(action.scoreB) || action.scoreA===action.scoreB) throw new Error("Enter two different whole-number scores (0–99).");
+    return {...room,rounds:room.rounds.map(r=>r.number!==action.round?r:{...r,matches:r.matches.map(m=>m.court!==action.court?m:{...m,scoreA:action.scoreA,scoreB:action.scoreB})})};
+  }
+  if (action.type === "finalize") {
+    if (!isReadyToFinish(room)) throw new Error("All planned games must be scored first.");
+    return {...room,finalized:true};
+  }
+  throw new Error("Unknown event room action.");
+}
