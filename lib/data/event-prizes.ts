@@ -22,14 +22,14 @@ export function calculatePrizes(budget: PrizeBudget) {
   const medals=Math.round(budget.cashCents/10);
   const cashRemaining=budget.cashCents-royalties-medals;
   const cashPool=Math.round(cashRemaining*4/10);
-  const creditPool=budget.creditCents;
-  const cash=allocate(cashPool,budget.split), credits=allocate(creditPool,budget.split);
+  const cash=allocate(cashPool,budget.split);
   return {
     grossValue:budget.cashCents+budget.creditCents,
-    royalties,medals,cashRemaining,cashPool,creditPool,
-    totalPrizeValue:cashPool+creditPool,
+    royalties,medals,cashRemaining,cashPool,creditRevenue:budget.creditCents,
+    totalPrizeValue:cashPool,
     retainedCash:cashRemaining-cashPool,
-    podium:cash.map((c,i)=>({place:i+1,cashCents:c,creditCents:credits[i],totalCents:c+credits[i],percent:budget.split[i]})),
+    remainingReportedValue:cashRemaining-cashPool+budget.creditCents,
+    podium:cash.map((c,i)=>({place:i+1,cashCents:c,percent:budget.split[i]})),
   };
 }
 export function parseMoney(value:string): number | null {
@@ -38,3 +38,4 @@ export function parseMoney(value:string): number | null {
   const cents=Number(whole)*100+Number(fraction.padEnd(2,"0"));
   return Number.isSafeInteger(cents)&&cents<=100_000_000?cents:null;
 }
+
