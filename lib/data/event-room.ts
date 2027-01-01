@@ -69,3 +69,18 @@ export function applyRoomAction(room: RoomState, action: RoomAction): RoomState 
   }
   throw new Error("Unknown event room action.");
 }
+
+// The display follows the current published round, never an operator's historical selection.
+export const roomDisplaySlides = ["teams","standings","podium","courts"] as const;
+export type RoomDisplaySlide = typeof roomDisplaySlides[number];
+export const roomDisplayDurationMs = 20_000;
+export function nextRoomDisplaySlide(slide: RoomDisplaySlide): RoomDisplaySlide {
+  return roomDisplaySlides[(roomDisplaySlides.indexOf(slide)+1)%roomDisplaySlides.length];
+}
+export function roomTeamCourts(room: RoomState) {
+  const current=room.rounds[room.rounds.length-1];
+  const courts=new Map<string,number>();
+  for(const match of current?.matches??[]) { courts.set(match.a,match.court); courts.set(match.b,match.court); }
+  return [...room.teams].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))
+    .map(team=>({...team,court:courts.get(team.id)??null}));
+}
