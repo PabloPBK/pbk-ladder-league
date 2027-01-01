@@ -227,7 +227,7 @@ export default function TVScreenSettingsPage() {
                 >
                   <option value="single">Single Display</option>
                   <option value="slideshow">Slideshow</option>
-                  {builtInTvAssignments.map(({ mode, label }) => <option key={mode} value={mode}>{label}</option>)}
+                  {builtInTvAssignments.filter(({mode})=>mode!=="moneyball_live" || screen.display_mode==="moneyball_live").map(({ mode, label }) => <option key={mode} value={mode}>{label}</option>)}
                 </select>
               </div>
 
