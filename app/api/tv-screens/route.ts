@@ -64,7 +64,7 @@ export async function GET() {
 
     const db = getTVDatabase();
 
-    const [screensResult, presentationsResult] =
+    const [screensResult, presentationsResult, eventsResult] =
       await Promise.all([
         db
           .from("tv_screens")
@@ -77,6 +77,7 @@ export async function GET() {
           .from("tv_presentations")
           .select("id, name, is_active")
           .order("name", { ascending: true }),
+        db.from("roster_events").select("id, name, event_date").eq("event_type", "partnered").order("event_date", {ascending:false, nullsFirst:false}).order("created_at", {ascending:false}),
       ]);
 
     if (screensResult.error) {
@@ -90,6 +91,8 @@ export async function GET() {
     return NextResponse.json({
       screens: screensResult.data ?? [],
       presentations: presentationsResult.data ?? [],
+      moneyBallEvents: eventsResult.data ?? [],
+      moneyBallEventsUnavailable: !!eventsResult.error,
     });
   } catch (error) {
     return handleError(error);
@@ -121,6 +124,14 @@ export async function PATCH(request: NextRequest) {
 
     const db = getTVDatabase();
 
+    const eventId = body?.moneyball_event_id;
+    if (specialMode === "moneyball_live") {
+      if (!isUUID(eventId)) return NextResponse.json({error:"Select a Money Ball event."},{status:400});
+      const {data,error} = await db.from("roster_events").select("id").eq("id",eventId).eq("event_type","partnered").maybeSingle();
+      if (error) throw error;
+      if (!data) return NextResponse.json({error:"Event not found."},{status:404});
+    }
+
     // Verify the presentation exists before assigning it.
     if (presentationId !== null) {
       const { data: presentation, error: lookupError } =
@@ -146,11 +157,12 @@ export async function PATCH(request: NextRequest) {
       .from("tv_screens")
       .update({
         presentation_id: presentationId,
+        ...(specialMode === "moneyball_live" ? {assigned_content: eventId} : {}),
         display_mode: specialMode ?? (body?.display_mode === "slideshow" ? "slideshow" : undefined),
         updated_at: new Date().toISOString(),
       })
       .eq("id", screenId)
-      .select("id, name, presentation_id, display_mode")
+      .select("id, name, presentation_id, display_mode, assigned_content")
       .maybeSingle();
 
     if (updateError) throw updateError;
