@@ -2,6 +2,7 @@
 import { NextResponse } from "next/server";
 import { requireStaffRoute } from "@/lib/server/require-auth";
 import { getTVDatabase } from "@/lib/server/tv-database";
+import { getRoom, changeRoom } from "./room-api";
 
 export const dynamic = "force-dynamic";
 
@@ -90,9 +91,11 @@ function validateEventDate(
 }
 
 // GET: Retrieve all events
-export async function GET() {
+export async function GET(request: Request) {
   try {
     await requireStaffRoute("/api/roster-events", "GET");
+    const room = new URL(request.url).searchParams.get("room");
+    if (room !== null) return await getRoom(room);
 
     const db = getTVDatabase();
 
@@ -193,6 +196,7 @@ export async function PATCH(request: Request) {
     await requireStaffRoute("/api/roster-events", "PATCH");
 
     const body = await request.json().catch(() => null);
+    if (body && typeof body === "object" && "room_action" in body) return await changeRoom(body.id, body.revision, body.room_action);
 
     if (
       !body ||
@@ -256,3 +260,4 @@ export async function PATCH(request: Request) {
     return handleError(error);
   }
 }
+
