@@ -148,11 +148,11 @@ export default function EventRoom({eventId,eventName,eventDate,screen=false}: {e
       const {buildScoreSheetsPdf}=await import("@/lib/data/event-score-sheets");
       const bytes=await buildScoreSheetsPdf({eventName,eventDate,room,roundNumber:round.number,courts});
       const url=URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer],{type:"application/pdf"}));
-      if(preview&&!preview.closed){preview.location.replace(url);setPrintNotice("Score sheets opened in a new tab. Use the PDF viewer's Print button.");}
+      if(preview&&!preview.closed){preview.location.replace(url);setPrintNotice("Score sheets opened in a new tab. Print on Letter (8.5 × 11 in) at Actual Size / 100%, then fold in half.");}
       else {
         const a=document.createElement("a");a.href=url;a.download=`Money_Ball_Round_${round.number}${courts?.length===1?"_Court_"+courts[0]:""}_Score_Sheets.pdf`;
         document.body.appendChild(a);a.click();a.remove();
-        setPrintNotice("Score sheets downloaded. Open the PDF to print.");
+        setPrintNotice("Score sheets downloaded. Open the PDF and print on Letter (8.5 × 11 in) at Actual Size / 100%.");
       }
       window.setTimeout(()=>URL.revokeObjectURL(url),300_000);
     }catch(e){if(preview&&!preview.closed)preview.close();setError(e instanceof Error?e.message:"Unable to create score sheets.");}finally{setPrinting(false);}
@@ -193,7 +193,7 @@ export default function EventRoom({eventId,eventName,eventDate,screen=false}: {e
     {snapshot&&!room&&view!=="overview"&&view!=="prizes"&&<div className={panel}><p>Start the event from Overview to activate this tool.</p><button className={primary+" mt-3"} onClick={()=>setView("overview")}>Back to Overview</button></div>}
     {room&&(view==="courts"||view==="scores")&&chosen&&<>
       <div className={panel+" flex flex-wrap items-center justify-between gap-3"}><h2 className="text-xl font-bold">Round {chosen.number} / {room.planned}</h2><div className="flex items-center gap-2 print:hidden"><label>Round <select className={field} value={chosen.number} onChange={e=>setRoundNumber(Number(e.target.value))}>{room.rounds.map(r=><option key={r.number} value={r.number}>{r.number}</option>)}</select></label><button className={btn} disabled={printing} onClick={()=>void printSheets(chosen)}>{printing?"Preparing…":"Print all round sheets"}</button></div></div>
-      {!room.finalized&&current?.number===chosen.number&&pending.length>0&&<div className="rounded-xl border border-yellow-500 bg-yellow-950/30 p-4 flex flex-wrap justify-between items-center gap-3"><div><h3 className="font-bold text-yellow-400">Round {chosen.number} score sheets ready</h3><p className="text-sm text-zinc-300">{pending.length} court{pending.length===1?"":"s"} awaiting scores. Print the assigned matchup sheets before play.</p></div><button className={primary} disabled={printing} onClick={()=>void printSheets(chosen,pending.map(m=>m.court))}>{printing?"Preparing…":`Print ${pending.length} pending sheet${pending.length===1?"":"s"}`}</button></div>}
+      {!room.finalized&&current?.number===chosen.number&&pending.length>0&&<div className="rounded-xl border border-yellow-500 bg-yellow-950/30 p-4 flex flex-wrap justify-between items-center gap-3"><div><h3 className="font-bold text-yellow-400">Round {chosen.number} score sheets ready</h3><p className="text-sm text-zinc-300">{pending.length} court{pending.length===1?"":"s"} awaiting scores. Print the assigned matchup sheets before play. Letter size · fold in half.</p></div><button className={primary} disabled={printing} onClick={()=>void printSheets(chosen,pending.map(m=>m.court))}>{printing?"Preparing…":`Print ${pending.length} pending sheet${pending.length===1?"":"s"}`}</button></div>}
       {view==="courts"||room.finalized?<CourtCards matches={chosen.matches} names={names} printing={printing} printSheet={court=>void printSheets(chosen,[court])}/>:<div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{chosen.matches.map(m=><ScoreCard key={chosen.number+":"+m.court+":"+m.scoreA+":"+m.scoreB} match={m} round={chosen.number} names={names} busy={busy} save={save} printing={printing} printSheet={()=>void printSheets(chosen,[m.court])}/>)}</div>}
       {!room.finalized&&current&&current.number===chosen.number&&roundComplete(current)&&room.rounds.length<room.planned&&<NextRound key={current.number} room={room} busy={busy} save={save}/>}
     </>}
