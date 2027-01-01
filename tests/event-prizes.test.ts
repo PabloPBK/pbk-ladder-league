@@ -43,3 +43,20 @@ test("credits alone produce zero cash prizes",()=>{
  assert.equal(c.grossValue,50000);
 });
 
+
+test("manual payouts override the recommended pool and derive exact shares",()=>{
+ const c=calculatePrizes({cashCents:100000,creditCents:10000,split:[50,30,20],payoutCents:[20000,10000,5000]});
+ assert.equal(c.recommendedCashPool,32000);
+ assert.equal(c.cashPool,35000);
+ assert.equal(c.prizeVariance,3000);
+ assert.equal(c.percentOfRemainingCash,43.75);
+ assert.equal(c.retainedCash,45000);
+ assert.deepEqual(c.podium.map(p=>p.cashCents),[20000,10000,5000]);
+ assert.deepEqual(c.podium.map(p=>p.percent),[57.14,28.57,14.29]);
+ const thirds=calculatePrizes({cashCents:100,creditCents:0,split:[50,30,20],payoutCents:[1,1,1]});
+ assert.deepEqual(thirds.podium.map(p=>p.percent),[33.34,33.33,33.33]);
+ const zero=calculatePrizes({cashCents:10000,creditCents:0,split:[50,30,20],payoutCents:[0,0,0]});
+ assert.deepEqual(zero.podium.map(p=>p.percent),[0,0,0]);
+ assert.equal(validPrizeBudget({cashCents:100,creditCents:0,split:[50,30,20],payoutCents:[1,-1,1]}),false);
+});
+
