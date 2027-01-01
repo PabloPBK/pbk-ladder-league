@@ -17,6 +17,8 @@ type TVScreen = {
   short_code: string | null;
 };
 
+type MoneyBallEvent = {id:string; name:string; event_date:string|null};
+
 type Presentation = {
   id: string;
   name: string;
@@ -33,6 +35,9 @@ export default function TVScreensPage() {
     Record<string, string>
   >({});
 
+  const [moneyBallEvents, setMoneyBallEvents] = useState<MoneyBallEvent[]>([]);
+  const [moneyBallEventsUnavailable, setMoneyBallEventsUnavailable] = useState(false);
+  const [moneyBallSelections,setMoneyBallSelections] = useState<Record<string,string>>({});
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [launchingId, setLaunchingId] = useState<string | null>(
@@ -87,6 +92,9 @@ export default function TVScreensPage() {
       }));
       setPresentations(loadedPresentations);
       setAssignments(initialAssignments);
+      setMoneyBallEvents(result.moneyBallEvents ?? []);
+      setMoneyBallEventsUnavailable(Boolean(result.moneyBallEventsUnavailable));
+      setMoneyBallSelections(Object.fromEntries(loadedScreens.map(s=>[s.id,s.display_mode==="moneyball_live" && typeof s.assigned_content==="string" ? s.assigned_content : ""])));
       setMessages({});
     } catch (err) {
       setError(
@@ -128,6 +136,7 @@ export default function TVScreensPage() {
           screen_id: screenId,
           presentation_id: selectedId,
           display_mode: specialMode ?? "slideshow",
+          moneyball_event_id: specialMode === "moneyball_live" ? moneyBallSelections[screenId] : undefined,
         }),
       });
 
@@ -146,6 +155,7 @@ export default function TVScreensPage() {
                 ...screen,
                 presentation_id: selectedId,
                 display_mode: specialMode ?? "slideshow",
+                assigned_content: result.screen.assigned_content,
               }
             : screen
         )
@@ -360,7 +370,9 @@ export default function TVScreensPage() {
                 const selectedId =
                   assignments[screen.id] ?? "";
 
-                const hasChanges = selectedId !== savedTvAssignment(screen);
+                const isMoneyBall = selectedId === tvAssignmentValue("moneyball_live");
+                const selectedEvent = moneyBallSelections[screen.id] ?? "";
+                const hasChanges = selectedId !== savedTvAssignment(screen) || (isMoneyBall && selectedEvent !== screen.assigned_content);
 
                 const currentPresentation =
                   presentations.find(
@@ -476,6 +488,15 @@ export default function TVScreensPage() {
                         )}
                       </select>
 
+                      {isMoneyBall && <div className="mt-3">
+                        <label htmlFor={`moneyball-${screen.id}`} className="block text-sm font-bold text-white">Money Ball Event</label>
+                        <select id={`moneyball-${screen.id}`} value={selectedEvent} onChange={e=>setMoneyBallSelections(old=>({...old,[screen.id]:e.target.value}))} disabled={savingId!==null} className="mt-2 w-full rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-3 text-sm text-white">
+                          <option value="">Choose an event</option>
+                          {selectedEvent && !moneyBallEvents.some(e=>e.id===selectedEvent) && <option value={selectedEvent}>Previously assigned event (unavailable)</option>}
+                          {moneyBallEvents.map(e=><option key={e.id} value={e.id}>{e.name}{e.event_date ? " · "+e.event_date : ""}</option>)}
+                        </select>
+                        {moneyBallEventsUnavailable && <p className="mt-2 text-xs text-red-400">Unable to load events. Reload this page.</p>}
+                      </div>}
                       <button
                         type="button"
                         onClick={() =>
@@ -483,7 +504,7 @@ export default function TVScreensPage() {
                         }
                         disabled={
                           savingId !== null ||
-                          !hasChanges
+                          !hasChanges || (isMoneyBall && !moneyBallEvents.some(e=>e.id===selectedEvent))
                         }
                         className="mt-3 w-full rounded-lg bg-pbk-gold px-4 py-3 text-sm font-bold text-pbk-ink hover:bg-pbk-gold-hover disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -512,6 +533,7 @@ export default function TVScreensPage() {
                           {builtInTvAssignments.find(({ mode }) => mode === screen.display_mode)?.label
                             ?? currentPresentation?.name
                             ?? (screen.presentation_id ? "Unknown presentation" : "None")}
+                          {screen.display_mode === "moneyball_live" && (" · " + (moneyBallEvents.find(e=>e.id===screen.assigned_content)?.name ?? "Event unavailable"))}
                         </span>
                       </p>
                     </div>
