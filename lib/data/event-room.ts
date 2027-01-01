@@ -93,3 +93,12 @@ export function roomTeamCourts(room: RoomState) {
   return [...room.teams].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))
     .map(team=>({...team,court:courts.get(team.id)??null}));
 }
+
+export function moneyBallRules(room:RoomState) {
+  return [
+    {title:"Anyone can win",items:["Every team has a chance to win, regardless of starting court or skill level.","Play at your own level. Every game is a competition.",usesDifferential(room)?"Standings: wins and losses first; point differential breaks ties.":"Historical standings: wins only; tied teams share a place."]},
+    {title:"Before & during play",items:["Roll the die. The winning team chooses to serve, receive, or select its starting side.","Games to 11 points, win by 2.","Switch ends at 6 points."]},
+    {title:"Report your score",items:["After every game, complete the paper score sheet.","The winning team brings the completed sheet to the director's desk."]},
+    {title:"Move to your next court",items:["Winners move up. Losers move down.","Court 1 is the top court; Court 12 is the bottom court. Follow the court numbers in order."]},
+  ];
+}
