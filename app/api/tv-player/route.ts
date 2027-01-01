@@ -1,3 +1,5 @@
+import { publicMoneyBallData } from "@/lib/data/moneyball-tv";
+import type { RoomState } from "@/lib/data/event-room";
 import { NextRequest, NextResponse } from "next/server";
 import { builtInTvMode, circuitTvAssignment, legacyCircuitTvSessionId } from "@/lib/data/tv-assignment";
 import { getTVDatabase } from "@/lib/server/tv-database";
@@ -354,7 +356,7 @@ export async function GET(
       const result = await db
         .from("tv_screens")
         .select(
-          "id, name, is_active, presentation_id, display_mode, slide_duration, updated_at"
+          "id, name, is_active, presentation_id, display_mode, slide_duration, updated_at, assigned_content"
         )
         .eq("short_code", shortCode)
         .eq("is_active", true)
@@ -384,7 +386,7 @@ export async function GET(
       const result = await db
         .from("tv_screens")
         .select(
-          "id, name, is_active, presentation_id, display_mode, slide_duration, updated_at"
+          "id, name, is_active, presentation_id, display_mode, slide_duration, updated_at, assigned_content"
         )
         .eq("id", screenId)
         .eq("display_token", displayToken)
@@ -423,6 +425,19 @@ export async function GET(
     };
 
     if (leagueSession) return jsonResponse({ screen: screenSettings, leagueSession, presentation: null, slides: [] });
+
+    if (screen.display_mode === "moneyball_live") {
+      const eventId=screen.assigned_content;
+      if (!isUUID(eventId)) return jsonResponse({screen:screenSettings,presentation:null,slides:[],moneyBallRoom:null});
+      const [event,room,prizes]=await Promise.all([
+        db.from("roster_events").select("id,name").eq("id",eventId).eq("event_type","partnered").maybeSingle(),
+        db.from("roster_event_rooms").select("state").eq("event_id",eventId).maybeSingle(),
+        db.from("roster_event_prizes").select("budget").eq("event_id",eventId).maybeSingle(),
+      ]);
+      if(event.error||room.error||prizes.error) throw event.error||room.error||prizes.error;
+      const moneyBallRoom=event.data ? publicMoneyBallData(eventId,event.data.name,(room.data?.state??null) as RoomState|null,prizes.data?.budget) : null;
+      return jsonResponse({screen:screenSettings,presentation:null,slides:[],moneyBallRoom});
+    }
 
     const display = circuitTvAssignment(screen.display_mode);
     if (display) {
