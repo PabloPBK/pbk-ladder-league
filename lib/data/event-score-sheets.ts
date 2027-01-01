@@ -1,4 +1,4 @@
-import {PDFDocument, StandardFonts, rgb, type PDFFont} from "pdf-lib";
+import {PDFDocument, StandardFonts, PrintScaling, rgb, type PDFFont} from "pdf-lib";
 import {moneyBallRules, type RoomState} from "./event-room";
 
 export type ScoreSheetRequest = {eventName:string;eventDate?:string|null;room:RoomState;roundNumber:number;courts?:number[]};
@@ -36,8 +36,10 @@ export async function buildScoreSheetsPdf({eventName,eventDate,room,roundNumber,
   const x=36,right=576,w=540;
   pdf.setTitle("Money Ball Score Sheets - "+compatible(eventName,normal));
   pdf.setAuthor("Pickleball Kingdom");
+  pdf.catalog.getOrCreateViewerPreferences().setPrintScaling(PrintScaling.None);
   for(const match of [...selected].sort((a,b)=>a.court-b.court)){
-    const page=pdf.addPage([612,792]);
+    const page=pdf.addPage([612,792]); // US Letter, 8.5 x 11 inches
+    const fold=396; // Exactly halfway: each folded half is 8.5 x 5.5 inches.
     const text=(s:string,px:number,y:number,size=12,font=normal,color=black)=>page.drawText(compatible(s,font),{x:px,y,size,font,color});
     const line=(y:number)=>page.drawLine({start:{x,y},end:{x:right,y},color:gray,thickness:.9});
     const border=(px:number,y:number,width:number,height:number)=>page.drawRectangle({x:px,y,width,height,borderWidth:1,borderColor:black});
@@ -45,37 +47,42 @@ export async function buildScoreSheetsPdf({eventName,eventDate,room,roundNumber,
       const f=fit(s,bold,start,width,height);
       f.lines.forEach((v,i)=>text(v,px,top-f.size-i*(f.size+3),f.size,bold));
     };
-    text("PICKLEBALL KINGDOM  /  MONEY BALL",x,754,10,bold,gray);
-    named(eventName||"Money Ball",x,740,w,65,24);
-    text("COURT "+match.court,x,648,32,bold);
-    text("Round "+round.number+" of "+room.planned,390,651,16,bold);
-    if(eventDate)text(eventDate,390,631,11,normal,gray);
-    line(616);
+    text("PICKLEBALL KINGDOM  /  MONEY BALL",x,760,10,bold,gray);
+    named(eventName||"Money Ball",x,745,w,49,24);
+    text("COURT "+match.court,x,674,30,bold);
+    text("Round "+round.number+" of "+room.planned,390,678,16,bold);
+    if(eventDate)text(eventDate,390,661,11,normal,gray);
+    line(651);
     const recorded=match.scoreA!==null&&match.scoreB!==null;
-    text(recorded?"RECORDED SCORE  /  REPRINT":"GAME SCORE  /  WRITE FINAL SCORE",x,596,12,bold);
-    text("TEAM",x+15,575,10,bold,gray);text("SCORE",right-91,575,10,bold,gray);
+    text(recorded?"RECORDED SCORE  /  REPRINT":"GAME SCORE  /  WRITE FINAL SCORE",x,635,11,bold);
+    text("TEAM",x+15,622,9,bold,gray);text("SCORE",right-91,622,9,bold,gray);
     const rows=[[match.a,match.scoreA],[match.b,match.scoreB]] as const;
     rows.forEach(([id,score],i)=>{
       const name=names.get(id);if(!name)throw new Error("Assigned team not found.");
-      const y=488-i*91;
-      border(x,y,w,78);
-      text("TEAM "+(i+1),x+15,y+61,10,bold,gray);
-      named(name,x+15,y+49,w-132,45,20);
-      border(right-103,y+10,90,58);
-      if(recorded&&score!==null){const value=String(score);text(value,right-58-bold.widthOfTextAtSize(value,30)/2,y+26,30,bold);}
+      const y=549-i*76;
+      border(x,y,w,65);
+      text("TEAM "+(i+1),x+15,y+51,9,bold,gray);
+      named(name,x+15,y+41,w-132,36,19);
+      border(right-103,y+6,90,53);
+      if(recorded&&score!==null){const value=String(score);text(value,right-58-bold.widthOfTextAtSize(value,30)/2,y+21,30,bold);}
     });
-    text("Winning team (circle one):   TEAM 1     /     TEAM 2",x,374,13,bold);
-    text("Winner: bring the completed sheet to the director's desk.",x,348,12,bold);
-    line(332);
-    text("MONEY BALL RULES",x,310,17,bold);
-    let y=288;
+    text("Winning team (circle one):   TEAM 1     /     TEAM 2",x,451,13,bold);
+    text("Winner: bring the completed sheet to the director's desk.",x,429,12,bold);
+    // Leave the fold clear of all matchup, score and rules content.
+    for(const [left,end] of [[x,264],[348,right]]){
+      page.drawLine({start:{x:left,y:fold},end:{x:end,y:fold},color:gray,thickness:.8,dashArray:[5,4]});
+    }
+    const foldLabel="FOLD HERE";
+    text(foldLabel,306-bold.widthOfTextAtSize(foldLabel,10)/2,fold-3,10,bold,gray);
+    text("MONEY BALL RULES",x,365,21,bold);
+    let y=341;
     for(const group of moneyBallRules(room)){
-      text(group.title.toUpperCase(),x,y,10,bold,gray);y-=16;
+      text(group.title.toUpperCase(),x,y,11,bold,gray);y-=17;
       for(const item of group.items){
-        const lines=wrap(item,normal,11,w-16);
-        lines.forEach((v,i)=>{text(i===0?"- "+v:v,x+(i===0?0:11),y,11);y-=14;});
+        const lines=wrap(item,normal,12,w-18);
+        lines.forEach((v,i)=>{text(i===0?"- "+v:v,x+(i===0?0:12),y,12);y-=15;});
       }
-      y-=5;
+      y-=7;
     }
     if(y<36)throw new Error("Rules do not fit on a single score sheet.");
   }
