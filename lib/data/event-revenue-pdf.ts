@@ -1,5 +1,5 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
-import { calculatePrizes, type PrizeBudget } from "./event-prizes";
+import { calculatePrizes, prizePercent, type PrizeBudget } from "./event-prizes";
 import type { RoomState } from "./event-room";
 
 export type RevenueReport = { eventName:string; eventDate?:string|null; budget:PrizeBudget; room?:RoomState|null };
@@ -53,14 +53,16 @@ export async function buildRevenuePdf({eventName,eventDate,budget,room}:RevenueR
     ["Royalties (10% of cash)",-c.royalties,false],
     ["Medals (10% of cash)",-c.medals,false],
     ["Cash remaining after deductions",c.cashRemaining,true],
-    ["Cash prizes (40% of remaining cash)",-c.cashPool,false],
+    ["Recommended cash prizes (40% of remaining cash)",c.recommendedCashPool,false],
+    ["Entered cash prizes",-c.cashPool,false],
     ["Cash retained after allocations",c.retainedCash,true],
   ];
-  rows.forEach(([label,amount,em],i)=>{const y=509-i*24;if(em)rect(x-3,y-7,width+6,22,light);text(label,x+5,y,10,em?bold:normal);rightText(money(amount),y,10,em?bold:normal,ink,right-5);if(!em)hline(y-7);});
+  rows.forEach(([label,amount,em],i)=>{const y=509-i*22;if(em)rect(x-3,y-7,width+6,22,light);text(label,x+5,y,10,em?bold:normal);rightText(money(amount),y,10,em?bold:normal,ink,right-5);if(!em)hline(y-7);});
   text("Cash prize breakdown",x,347,15,bold);
+  rightText(c.percentOfRemainingCash===null?"No remaining cash":prizePercent(c.percentOfRemainingCash)+"% of remaining cash",347,9,normal,muted);
   text("PLACE",x,324,9,bold,muted);text("SHARE",x+295,324,9,bold,muted);rightText("CASH PER TEAM",324,9,bold,muted);
   hline(317);
-  c.podium.forEach((p,i)=>{const y=301-i*24;text(["1st Place","2nd Place","3rd Place"][i],x,y,11,bold);text(p.percent+"%",x+295,y,11,normal);rightText(money(p.cashCents),y,11,bold);hline(y-7);});
+  c.podium.forEach((p,i)=>{const y=301-i*24;text(["1st Place","2nd Place","3rd Place"][i],x,y,11,bold);text(prizePercent(p.percent)+"%",x+295,y,11,normal);rightText(money(p.cashCents),y,11,bold);hline(y-7);});
   rect(x-3,222,width+6,24,ink);text("Total cash prize pool",x+5,230,11,bold,white);rightText(money(c.cashPool),230,11,bold,white,right-5);
   text("Remaining reported value",x,197,13,bold);
   text("Cash retained + credits received",x,179,10,normal,muted);rightText(money(c.remainingReportedValue),179,12,bold);
@@ -78,3 +80,4 @@ export async function buildRevenuePdf({eventName,eventDate,budget,room}:RevenueR
   text("Generated: "+generated,x,40,9,normal,muted);rightText("1 / 1",40,9,normal,muted);
   return doc.save();
 }
+
