@@ -758,7 +758,7 @@ async function deletePlayer(player: RosterPlayer) {
     (row) => row.selected && !row.duplicate
   ).length;
 
-  if (showScreen && selectedEvent) return <EventRoom key={selectedEvent.id} eventId={selectedEvent.id} eventName={selectedEvent.name} screen />;
+  if (showScreen && selectedEvent) return <EventRoom key={selectedEvent.id} eventId={selectedEvent.id} eventName={selectedEvent.name} eventDate={selectedEvent.event_date} screen />;
   return (
     <AppLayout
       title={requestedEvent && selectedEvent ? selectedEvent.name : "Partnered League Management"}
@@ -958,7 +958,7 @@ async function deletePlayer(player: RosterPlayer) {
 
         {selectedEvent && (
           <>
-            {showRoom && <EventRoom key={selectedEvent.id} eventId={selectedEvent.id} eventName={selectedEvent.name} />}
+            {showRoom && <EventRoom key={selectedEvent.id} eventId={selectedEvent.id} eventName={selectedEvent.name} eventDate={selectedEvent.event_date} />}
             {showRoster && (
             <>
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
@@ -1389,4 +1389,5 @@ async function deletePlayer(player: RosterPlayer) {
     </AppLayout>
   );
 }
+
 
