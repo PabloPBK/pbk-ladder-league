@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyRoomAction, isReadyToFinish, roomStandings, startRoom, roomDisplaySlides, nextRoomDisplaySlide, roomDisplayDurationMs, roomTeamCourts } from "../lib/data/event-room";
+import { applyRoomAction, isReadyToFinish, roomStandings, startRoom, roomDisplaySlides, nextRoomDisplaySlide, roomDisplayDurationMs, roomRulesDurationMs, roomTeamCourts } from "../lib/data/event-room";
 
 const teams = [
   {id:"a",name:"A",rating:6.4},
@@ -15,13 +15,13 @@ test("Round 1 seeds by combined DUPR and requires complete teams",()=>{
   assert.throws(()=>startRoom(teams.slice(1),7));
   assert.throws(()=>startRoom(teams.map(t=>({...t,rating:null})),7));
 });
-test("scores are correctable and wins rank teams; equal wins share rank",()=>{
+test("scores are correctable and differential breaks equal win/loss records",()=>{
   let room=startRoom(teams,2);
   assert.throws(()=>applyRoomAction(room,{type:"score",round:1,court:1,scoreA:11,scoreB:11}));
   assert.throws(()=>applyRoomAction(room,{type:"round",matches:[]}));
   room=applyRoomAction(room,{type:"score",round:1,court:1,scoreA:11,scoreB:4});
   room=applyRoomAction(room,{type:"score",round:1,court:2,scoreA:11,scoreB:9});
-  assert.deepEqual(roomStandings(room).filter(t=>t.wins===1).map(t=>t.rank),[1,1]);
+  assert.deepEqual(roomStandings(room).filter(t=>t.wins===1).map(t=>t.rank),[1,2]);
   room=applyRoomAction(room,{type:"score",round:1,court:1,scoreA:5,scoreB:11});
   assert.equal(roomStandings(room).find(t=>t.id==="d")?.wins,0);
   assert.throws(()=>applyRoomAction(room,{type:"round",matches:[{court:1,a:"a",b:"b"},{court:2,a:"a",b:"d"}]}));
@@ -36,10 +36,11 @@ test("scores are correctable and wins rank teams; equal wins share rank",()=>{
   assert.throws(()=>applyRoomAction(room,{type:"score",round:2,court:2,scoreA:9,scoreB:11}));
 });
 
-test("TV rotation follows the four requested slides and wraps",()=>{
-  assert.deepEqual(roomDisplaySlides,["teams","standings","podium","courts"]);
+test("TV rotation follows the five requested slides and wraps",()=>{
+  assert.deepEqual(roomDisplaySlides,["teams","standings","podium","courts","rules"]);
   assert.equal(roomDisplayDurationMs,20000);
-  assert.deepEqual(roomDisplaySlides.map(nextRoomDisplaySlide),["standings","podium","courts","teams"]);
+  assert.equal(roomRulesDurationMs,30000);
+  assert.deepEqual(roomDisplaySlides.map(nextRoomDisplaySlide),["standings","podium","courts","rules","teams"]);
 });
 test("TV team lookup always uses the latest round",()=>{
   let room=startRoom(teams,2);
@@ -48,4 +49,20 @@ test("TV team lookup always uses the latest round",()=>{
   room=applyRoomAction(room,{type:"score",round:1,court:2,scoreA:11,scoreB:4});
   room=applyRoomAction(room,{type:"round",matches:[{court:1,a:"a",b:"b"},{court:2,a:"c",b:"d"}]});
   assert.deepEqual(roomTeamCourts(room).map(t=>[t.name,t.court]),[["A",1],["B",1],["C",2],["D",2]]);
+});
+
+test("rank by wins, then losses, then differential; exact ties stay tied",()=>{
+  let room=startRoom(teams,2);
+  room=applyRoomAction(room,{type:"score",round:1,court:1,scoreA:11,scoreB:5});
+  room=applyRoomAction(room,{type:"score",round:1,court:2,scoreA:11,scoreB:5});
+  assert.deepEqual(roomStandings(room).map(r=>[r.id,r.rank]),[["c",1],["d",1],["a",3],["b",3]]);
+  room=applyRoomAction(room,{type:"round",matches:[{court:1,a:"b",b:"c"},{court:2,a:"a",b:"d"}]});
+  room=applyRoomAction(room,{type:"score",round:2,court:1,scoreA:11,scoreB:9});
+  assert.ok(roomStandings(room).find(r=>r.id==="d")!.rank < roomStandings(room).find(r=>r.id==="c")!.rank);
+  room=applyRoomAction(room,{type:"score",round:2,court:2,scoreA:11,scoreB:3});
+  const finalized=applyRoomAction(room,{type:"finalize"});
+  assert.equal(finalized.rankingRule,"wins-losses-differential");
+  assert.deepEqual(roomStandings(finalized),roomStandings(room));
+  const legacy={...finalized,rankingRule:undefined};
+  assert.ok(roomStandings(legacy).every(r=>r.rank===1));
 });
