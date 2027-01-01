@@ -7,6 +7,8 @@ import {
   useState,
 } from "react";
 import { useParams, useSearchParams } from "next/navigation";
+import MoneyBallLiveDisplay from "@/components/tv/MoneyBallLiveDisplay";
+import type { MoneyBallTvData } from "@/lib/data/moneyball-tv";
 import RoundOneCourtDisplay from "@/components/tv/RoundOneCourtDisplay";
 import { circuitTvAssignment, type builtInTvMode } from "@/lib/data/tv-assignment";
 import { isLiveRosterSlideType, roundOneSlideType, type RoundOneCourtSlide } from "@/lib/data/tv-roster-slides";
@@ -47,6 +49,7 @@ type Slide = {
 
 type PlayerData = {
   leagueSession?: { eventId: string; mode: "courts" | "standings" };
+  moneyBallRoom?: MoneyBallTvData | null;
   embeddedDisplay?: { path: string; label: string };
   screen: {
     id: string;
@@ -553,11 +556,15 @@ const isPublicDisplay = Boolean(publicShortCode);
       if (!current || hasLiveRoster) void loadPlayer();
     }, 120000);
 
+    const moneyBallRefresh = window.setInterval(() => {
+      if(playerRef.current?.screen.display_mode === "moneyball_live" && !playerRef.current.leagueSession) void loadPlayer();
+    }, 15000);
+
     // Check a single timestamp instead of reloading slides and media.
     const revisionCheck = window.setInterval(async () => {
       if (cancelled || inFlight) return;
       const current = playerRef.current;
-      if (!current) return;
+      if (!current || (current.screen.display_mode==="moneyball_live" && !current.leagueSession)) return;
       try {
         const query = publicShortCode
           ? new URLSearchParams({short_code: publicShortCode})
@@ -580,6 +587,7 @@ const isPublicDisplay = Boolean(publicShortCode);
       window.clearInterval(interval);
       window.clearInterval(dailyRefresh);
       window.clearInterval(revisionCheck);
+      window.clearInterval(moneyBallRefresh);
     };
 }, [screenId, token, publicShortCode, isPublicDisplay]);
   // Advance images and roster pages using saved durations.
@@ -648,6 +656,8 @@ const isPublicDisplay = Boolean(publicShortCode);
           title={player.leagueSession.mode === "courts" ? "Court Assignments" : "Session Live Standings"}
           className="h-full w-full border-0"
         />
+      ) : player && displayMode === "moneyball_live" ? (
+        <MoneyBallLiveDisplay key={player.moneyBallRoom?.eventId ?? "waiting"} data={player.moneyBallRoom ?? null} stale={Boolean(error)} />
       ) : player && circuitDisplay ? (
         <iframe
           key={player.screen.revision}
