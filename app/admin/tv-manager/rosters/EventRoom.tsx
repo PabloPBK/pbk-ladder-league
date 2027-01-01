@@ -51,8 +51,8 @@ function TVTeams({room}: {room:RoomState}) {
   const columns=displayColumns(roomTeamCourts(room));
   return <div className={"grid gap-4 "+(columns.length>1?"md:grid-cols-2":"max-w-5xl mx-auto")}>
     {columns.map((rows,i)=><div key={i} className="rounded-xl border border-zinc-700 overflow-hidden"><table className="w-full text-left text-base lg:text-xl">
-      <thead className="bg-zinc-800 text-zinc-300"><tr><th scope="col" className="px-4 py-2">Team</th><th scope="col" className="px-4 py-2 text-right">Court</th></tr></thead>
-      <tbody>{rows.map(team=><tr key={team.id} className="odd:bg-zinc-900 even:bg-zinc-950 border-t border-zinc-800"><td className="px-4 py-1.5 font-semibold">{team.name}</td><td className="px-4 py-1.5 font-black text-yellow-400 text-right tabular-nums">{team.court??"—"}</td></tr>)}</tbody>
+      <thead className="bg-zinc-800 text-zinc-300"><tr><th scope="col" className="px-4 py-2">Team</th><th scope="col" className="px-3 py-2 text-right whitespace-nowrap">Combined DUPR</th><th scope="col" className="px-4 py-2 text-right">Court</th></tr></thead>
+      <tbody>{rows.map(team=><tr key={team.id} className="odd:bg-zinc-900 even:bg-zinc-950 border-t border-zinc-800"><td className="px-4 py-1.5 font-semibold">{team.name}</td><td className="px-3 py-1.5 text-right tabular-nums">{team.rating===null?"NR":team.rating.toFixed(3)}</td><td className="px-4 py-1.5 font-black text-yellow-400 text-right tabular-nums">{team.court??"—"}</td></tr>)}</tbody>
     </table></div>)}
   </div>;
 }
