@@ -42,13 +42,13 @@ test("TV rotation follows the five requested slides and wraps",()=>{
   assert.equal(roomRulesDurationMs,30000);
   assert.deepEqual(roomDisplaySlides.map(nextRoomDisplaySlide),["standings","podium","courts","rules","teams"]);
 });
-test("TV team lookup always uses the latest round",()=>{
+test("TV teams remain in descending combined DUPR order while courts update",()=>{
   let room=startRoom(teams,2);
-  assert.deepEqual(roomTeamCourts(room).map(t=>[t.name,t.court]),[["A",2],["B",1],["C",2],["D",1]]);
+  assert.deepEqual(roomTeamCourts(room).map(t=>[t.name,t.court]),[["D",1],["B",1],["C",2],["A",2]]);
   room=applyRoomAction(room,{type:"score",round:1,court:1,scoreA:11,scoreB:4});
   room=applyRoomAction(room,{type:"score",round:1,court:2,scoreA:11,scoreB:4});
   room=applyRoomAction(room,{type:"round",matches:[{court:1,a:"a",b:"b"},{court:2,a:"c",b:"d"}]});
-  assert.deepEqual(roomTeamCourts(room).map(t=>[t.name,t.court]),[["A",1],["B",1],["C",2],["D",2]]);
+  assert.deepEqual(roomTeamCourts(room).map(t=>[t.name,t.court]),[["D",2],["B",1],["C",2],["A",1]]);
 });
 
 test("rank by wins, then losses, then differential; exact ties stay tied",()=>{
@@ -65,4 +65,10 @@ test("rank by wins, then losses, then differential; exact ties stay tied",()=>{
   assert.deepEqual(roomStandings(finalized),roomStandings(room));
   const legacy={...finalized,rankingRule:undefined};
   assert.ok(roomStandings(legacy).every(r=>r.rank===1));
+});
+
+test("TV team order uses the original seed tiebreak and puts unrated teams last",()=>{
+  const room=startRoom(teams.map(t=>({...t,rating:7})),2);
+  const display=roomTeamCourts({...room,teams:[...room.teams].reverse().map(t=>t.id==="b"?{...t,rating:null}:t)});
+  assert.deepEqual(display.map(t=>t.id),["a","c","d","b"]);
 });
