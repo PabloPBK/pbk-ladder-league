@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { applyRoomAction, isReadyToFinish, roomStandings, startRoom } from "../lib/data/event-room";
+import { applyRoomAction, isReadyToFinish, roomStandings, startRoom, roomDisplaySlides, nextRoomDisplaySlide, roomDisplayDurationMs, roomTeamCourts } from "../lib/data/event-room";
 
 const teams = [
   {id:"a",name:"A",rating:6.4},
@@ -34,4 +34,18 @@ test("scores are correctable and wins rank teams; equal wins share rank",()=>{
   room=applyRoomAction(room,{type:"finalize"});
   assert.equal(room.finalized,true);
   assert.throws(()=>applyRoomAction(room,{type:"score",round:2,court:2,scoreA:9,scoreB:11}));
+});
+
+test("TV rotation follows the four requested slides and wraps",()=>{
+  assert.deepEqual(roomDisplaySlides,["teams","standings","podium","courts"]);
+  assert.equal(roomDisplayDurationMs,20000);
+  assert.deepEqual(roomDisplaySlides.map(nextRoomDisplaySlide),["standings","podium","courts","teams"]);
+});
+test("TV team lookup always uses the latest round",()=>{
+  let room=startRoom(teams,2);
+  assert.deepEqual(roomTeamCourts(room).map(t=>[t.name,t.court]),[["A",2],["B",1],["C",2],["D",1]]);
+  room=applyRoomAction(room,{type:"score",round:1,court:1,scoreA:11,scoreB:4});
+  room=applyRoomAction(room,{type:"score",round:1,court:2,scoreA:11,scoreB:4});
+  room=applyRoomAction(room,{type:"round",matches:[{court:1,a:"a",b:"b"},{court:2,a:"c",b:"d"}]});
+  assert.deepEqual(roomTeamCourts(room).map(t=>[t.name,t.court]),[["A",1],["B",1],["C",2],["D",2]]);
 });
