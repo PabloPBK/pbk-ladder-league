@@ -21,11 +21,11 @@ export async function getPrizes(id:string) {
   return reply({budget:data?.budget??null,revision:data?.revision??0});
 }
 export async function changePrizes(id:unknown,revision:unknown,budget:unknown) {
-  if(typeof id!=="string"||!uuid.test(id)||typeof revision!=="number"||!Number.isInteger(revision)||revision<0||!validPrizeBudget(budget))return reply({error:"Invalid amounts or prize split. Percentages must total 100%."},400);
+  if(typeof id!=="string"||!uuid.test(id)||typeof revision!=="number"||!Number.isInteger(revision)||revision<0||!validPrizeBudget(budget))return reply({error:"Invalid revenue or prize amounts."},400);
   const db=getTVDatabase();
   if(!await eventExists(db,id))return reply({error:"Partnered event not found."},404);
   // Whitelist fields; no computed balances are accepted from the browser.
-  const clean={cashCents:budget.cashCents,creditCents:budget.creditCents,split:budget.split};
+  const clean={cashCents:budget.cashCents,creditCents:budget.creditCents,split:budget.split,...(budget.payoutCents!==undefined?{payoutCents:budget.payoutCents}:{})};
   if(revision===0){
     const inserted=await db.from("roster_event_prizes").insert({event_id:id,budget:clean,revision:1}).select(fields).single();
     if(inserted.error?.code==="23505")return reply({error:"Another operator saved the prize budget. Refresh before trying again."},409);
@@ -37,3 +37,4 @@ export async function changePrizes(id:unknown,revision:unknown,budget:unknown) {
   if(!updated.data)return reply({error:"Another operator updated the prize budget. Refresh before trying again."},409);
   return reply(updated.data);
 }
+
