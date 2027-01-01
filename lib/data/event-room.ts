@@ -1,7 +1,7 @@
 export type RoomTeam = { id: string; name: string; rating: number | null };
 export type RoomMatch = { court: number; a: string; b: string; scoreA: number | null; scoreB: number | null };
 export type RoomRound = { number: number; matches: RoomMatch[] };
-export type RoomState = { teams: RoomTeam[]; rounds: RoomRound[]; planned: number; finalized: boolean };
+export type RoomState = { teams: RoomTeam[]; rounds: RoomRound[]; planned: number; finalized: boolean; rankingRule?: "wins-losses-differential" };
 export type RoomAction =
   | { type: "start"; planned: number }
   | { type: "round"; matches: { court: number; a: string; b: string }[] }
@@ -13,6 +13,10 @@ export function roundComplete(round: RoomRound) {
 }
 export function isReadyToFinish(room: RoomState) {
   return room.rounds.length === room.planned && room.rounds.every(roundComplete);
+}
+// Preserve the results of events already finalized under the previous wins-only rule.
+export function usesDifferential(room: RoomState) {
+  return !room.finalized || room.rankingRule === "wins-losses-differential";
 }
 export function roomStandings(room: RoomState) {
   const rows = room.teams.map(t => ({ ...t, played: 0, wins: 0, losses: 0, pointsFor: 0, pointsAgainst: 0 }));
@@ -27,9 +31,13 @@ export function roomStandings(room: RoomState) {
     if (match.scoreA > match.scoreB) { a.wins++; b.losses++; }
     else { b.wins++; a.losses++; }
   }
-  // Wins only. Equal wins share a rank until an event-specific tiebreaker is confirmed.
-  rows.sort((a,b) => b.wins - a.wins || a.name.localeCompare(b.name));
-  return rows.map((row,i) => ({ ...row, rank: rows.findIndex(t => t.wins === row.wins) + 1, differential: row.pointsFor - row.pointsAgainst, order: i + 1 }));
+  const ranked=rows.map(row=>({...row,differential:row.pointsFor-row.pointsAgainst}));
+  const differential=usesDifferential(room);
+  type Row=typeof ranked[number];
+  const compare=(a:Row,b:Row)=>b.wins-a.wins || (differential ? a.losses-b.losses || b.differential-a.differential : 0);
+  ranked.sort((a,b)=>compare(a,b)||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
+  // Display alphabetical order for an exact tie, but never award a different rank.
+  return ranked.map((row,i)=>({...row,rank:ranked.findIndex(t=>compare(t,row)===0)+1,order:i+1}));
 }
 export function startRoom(teams: RoomTeam[], planned: number): RoomState {
   if (!Number.isInteger(planned) || planned < 1 || planned > 12) throw new Error("Choose 1–12 rounds.");
@@ -39,7 +47,7 @@ export function startRoom(teams: RoomTeam[], planned: number): RoomState {
   const ranked = [...teams].sort((a,b) => b.rating! - a.rating! || a.id.localeCompare(b.id));
   const matches: RoomMatch[] = [];
   for (let i=0;i<ranked.length;i+=2) matches.push({court: i/2+1,a:ranked[i].id,b:ranked[i+1].id,scoreA:null,scoreB:null});
-  return {teams: ranked, rounds:[{number:1,matches}],planned,finalized:false};
+  return {teams: ranked, rounds:[{number:1,matches}],planned,finalized:false,rankingRule:"wins-losses-differential"};
 }
 function validScore(n: unknown): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 99;
@@ -65,15 +73,16 @@ export function applyRoomAction(room: RoomState, action: RoomAction): RoomState 
   }
   if (action.type === "finalize") {
     if (!isReadyToFinish(room)) throw new Error("All planned games must be scored first.");
-    return {...room,finalized:true};
+    return {...room,finalized:true,rankingRule:"wins-losses-differential"};
   }
   throw new Error("Unknown event room action.");
 }
 
 // The display follows the current published round, never an operator's historical selection.
-export const roomDisplaySlides = ["teams","standings","podium","courts"] as const;
+export const roomDisplaySlides = ["teams","standings","podium","courts","rules"] as const;
 export type RoomDisplaySlide = typeof roomDisplaySlides[number];
 export const roomDisplayDurationMs = 20_000;
+export const roomRulesDurationMs = 30_000;
 export function nextRoomDisplaySlide(slide: RoomDisplaySlide): RoomDisplaySlide {
   return roomDisplaySlides[(roomDisplaySlides.indexOf(slide)+1)%roomDisplaySlides.length];
 }
