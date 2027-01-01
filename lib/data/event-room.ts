@@ -90,7 +90,8 @@ export function roomTeamCourts(room: RoomState) {
   const current=room.rounds[room.rounds.length-1];
   const courts=new Map<string,number>();
   for(const match of current?.matches??[]) { courts.set(match.a,match.court); courts.set(match.b,match.court); }
-  return [...room.teams].sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))
+  // Keep the original combined DUPR seed order even when teams change courts.
+  return [...room.teams].sort((a,b)=>(b.rating??-Infinity)-(a.rating??-Infinity)||a.id.localeCompare(b.id))
     .map(team=>({...team,court:courts.get(team.id)??null}));
 }
 
