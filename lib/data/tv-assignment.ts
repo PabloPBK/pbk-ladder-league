@@ -42,6 +42,7 @@ export const builtInTvAssignments = [
   { mode: "daily_schedule", label: "Daily Operations Schedule" },
   { mode: "dupr_season", label: "DUPR Season Standings" },
   { mode: "dupr_daily", label: "Daily DUPR Standings" },
+  { mode: "moneyball_live", label: "Live Money Ball – Event Room" },
   ...Object.values(circuitTvAssignments),
 ] as const;
 
