@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import PrizePanel from "./PrizePanel";
 import { useCallback, useEffect, useState } from "react";
 import { isReadyToFinish, roomStandings, roundComplete, type RoomAction, type RoomMatch, type RoomState, type RoomTeam } from "@/lib/data/event-room";
 
 type Snapshot = { room: RoomState | null; revision: number; teams?: RoomTeam[]; freeAgents?: number };
-type View = "overview" | "courts" | "scores" | "standings" | "final";
+type View = "overview" | "courts" | "scores" | "standings" | "prizes" | "final";
 const panel = "rounded-2xl border border-zinc-800 bg-zinc-900 p-5";
 const btn = "rounded-lg border border-zinc-700 px-4 py-2 font-semibold text-sm hover:bg-zinc-800 disabled:opacity-40";
 const primary = "rounded-lg bg-yellow-400 px-4 py-2 font-bold text-black hover:bg-yellow-300 disabled:opacity-40";
@@ -56,7 +57,7 @@ export default function EventRoom({eventId,eventName,screen=false}: {eventId:str
   const [view,setView]=useState<View>("overview");
   const [planned,setPlanned]=useState(7);
   const [roundNumber,setRoundNumber]=useState(0);
-  const [screenType,setScreenType]=useState<"courts"|"standings">("courts");
+  const [screenType,setScreenType]=useState<"courts"|"standings"|"podium">("courts");
   const href="/admin/tv-manager/rosters?event="+encodeURIComponent(eventId);
   const load=useCallback(async(signal?:AbortSignal)=>{
     try {
@@ -88,14 +89,14 @@ export default function EventRoom({eventId,eventName,screen=false}: {eventId:str
   const total=room?.rounds.reduce((a,r)=>a+r.matches.filter(m=>m.scoreA!==null&&m.scoreB!==null).length,0)??0;
   const ready=!!room&&isReadyToFinish(room);
   if(screen) return <main className="min-h-screen bg-black text-white p-6 md:p-10 space-y-6">
-    <header className="flex flex-wrap gap-4 items-center justify-between print:hidden"><h1 className="text-3xl md:text-5xl font-black text-yellow-400">{eventName}</h1><div className="flex gap-2"><button className={btn} onClick={()=>setScreenType("courts")}>Courts</button><button className={btn} onClick={()=>setScreenType("standings")}>Standings</button><button className={btn} onClick={()=>window.print()}>Print</button></div></header>
+    <header className="flex flex-wrap gap-4 items-center justify-between print:hidden"><h1 className="text-3xl md:text-5xl font-black text-yellow-400">{eventName}</h1><div className="flex gap-2"><button className={btn} onClick={()=>setScreenType("courts")}>Courts</button><button className={btn} onClick={()=>setScreenType("standings")}>Standings</button><button className={btn} onClick={()=>setScreenType("podium")}>Prize Podium</button><button className={btn} onClick={()=>window.print()}>Print</button></div></header>
     <h1 className="hidden print:block text-2xl font-bold">{eventName}</h1>
     {error&&<p role="alert" className="text-red-400">{error}</p>}
-    {!snapshot?<p>Loading event…</p>:!room?<p>Waiting for the event to start.</p>:room.finalized||screenType==="standings"?<section><h2 className="text-2xl font-bold mb-4">{room.finalized?"Final Results":"Live Standings"}</h2><Rankings room={room}/></section>:current&&<section><h2 className="text-2xl font-bold mb-4">Round {current.number} / {room.planned} · Court Assignments</h2><CourtCards matches={current.matches} names={names}/></section>}
+    {screenType==="podium"?<PrizePanel eventId={eventId} room={room??null} live />:!snapshot?<p>Loading event…</p>:!room?<p>Waiting for the event to start.</p>:room.finalized||screenType==="standings"?<section><h2 className="text-2xl font-bold mb-4">{room.finalized?"Final Results":"Live Standings"}</h2><Rankings room={room}/></section>:current&&<section><h2 className="text-2xl font-bold mb-4">Round {current.number} / {room.planned} · Court Assignments</h2><CourtCards matches={current.matches} names={names}/></section>}
     <p className="text-zinc-400 text-sm print:hidden">Refreshes every 5 seconds · Staff sign-in required</p>
     <style jsx global>{`@media print { main, main * { background: white !important; color: black !important; } }`}</style>
   </main>;
-  const views: {id:View;label:string}[]=[{id:"overview",label:"Overview"},{id:"courts",label:"Court Assignments"},{id:"scores",label:"Enter Scores"},{id:"standings",label:"Live Standings"},{id:"final",label:"Final Results"}];
+  const views: {id:View;label:string}[]=[{id:"overview",label:"Overview"},{id:"courts",label:"Court Assignments"},{id:"scores",label:"Enter Scores"},{id:"standings",label:"Live Standings"},{id:"prizes",label:"Prizes & Podium"},{id:"final",label:"Final Results"}];
   return <div className="space-y-5">
     <div className={panel+" flex flex-wrap items-center justify-between gap-4 print:hidden"}><div><h2 className="text-2xl font-black text-yellow-400">Event Room</h2><p className="text-sm text-zinc-400">Partnered Money Ladder · Fixed partners · {room?.planned??planned} rounds · Not reported to DUPR</p></div><div className="flex flex-wrap gap-2"><Link className={btn} href={href+"&tab=screen"} target="_blank" rel="noopener noreferrer">Open TV Display ↗</Link><button className={btn} onClick={()=>void load()} disabled={busy}>Refresh</button></div></div>
     {error&&<div className="rounded-xl border border-red-800 bg-red-950 p-3 text-red-200" role="alert">{error}</div>}
@@ -111,14 +112,17 @@ export default function EventRoom({eventId,eventName,screen=false}: {eventId:str
       </div>
       {!room?<div className={panel+" space-y-3"}><h3 className="text-lg font-bold">Start the Money Ball</h3><p className="text-sm text-zinc-400">Starting snapshots the fixed teams, and generates Round 1 by combined doubles DUPR. Later rounds are assigned manually.</p><label className="block text-sm">Number of games per team <input className={field+" ml-2 w-20"} type="number" min={1} max={12} value={planned} onChange={e=>setPlanned(Number(e.target.value))}/></label><button className={primary} disabled={busy||teams.length<2||teams.length>24||teams.length%2!==0||!!snapshot.freeAgents||teams.some(t=>t.rating===null)||!Number.isInteger(planned)||planned<1||planned>12} onClick={()=>{if(window.confirm("Start event with these fixed teams?"))void save({type:"start",planned});}}>Start Event &amp; Assign Round 1</button><p className="text-sm text-zinc-400">Requires 2–24 rated teams, an even number, and no unpaired registrations.</p></div>:<div className={panel}><h3 className="font-bold">{room.finalized?"Completed": "Event in progress"}</h3><p className="text-sm text-zinc-400">The competition uses the fixed team snapshot taken at start. Roster changes do not change saved match history.</p><button className={primary+" mt-3"} onClick={()=>setView(room.finalized?"final":"scores")}>{room.finalized?"View final results":"Open score entry"}</button></div>}
     </>}
-    {snapshot&&!room&&view!=="overview"&&<div className={panel}><p>Start the event from Overview to activate this tool.</p><button className={primary+" mt-3"} onClick={()=>setView("overview")}>Back to Overview</button></div>}
+    {snapshot&&view==="prizes"&&<PrizePanel eventId={eventId} room={room??null} editable />}
+    {snapshot&&!room&&view!=="overview"&&view!=="prizes"&&<div className={panel}><p>Start the event from Overview to activate this tool.</p><button className={primary+" mt-3"} onClick={()=>setView("overview")}>Back to Overview</button></div>}
     {room&&(view==="courts"||view==="scores")&&chosen&&<>
       <div className={panel+" flex flex-wrap items-center justify-between gap-3"}><h2 className="text-xl font-bold">Round {chosen.number} / {room.planned}</h2><div className="flex items-center gap-2 print:hidden"><label>Round <select className={field} value={chosen.number} onChange={e=>setRoundNumber(Number(e.target.value))}>{room.rounds.map(r=><option key={r.number} value={r.number}>{r.number}</option>)}</select></label><button className={btn} onClick={()=>window.print()}>Print Sheets</button></div></div>
       {view==="courts"||room.finalized?<CourtCards matches={chosen.matches} names={names}/>:<div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{chosen.matches.map(m=><ScoreCard key={chosen.number+":"+m.court+":"+m.scoreA+":"+m.scoreB} match={m} round={chosen.number} names={names} busy={busy} save={save}/>)}</div>}
       {!room.finalized&&current&&current.number===chosen.number&&roundComplete(current)&&room.rounds.length<room.planned&&<NextRound key={current.number} room={room} busy={busy} save={save}/>}
     </>}
     {room&&view==="standings"&&<section className={panel}><div className="flex justify-between items-center gap-2 mb-4"><h2 className="text-xl font-bold">Live Standings</h2><button className={btn+" print:hidden"} onClick={()=>window.print()}>Print</button></div><Rankings room={room}/></section>}
+    {room&&view==="final"&&<PrizePanel eventId={eventId} room={room} />}
     {room&&view==="final"&&<section className={panel+" space-y-4"}><h2 className="text-xl font-bold">{room.finalized?"Final Results":"Provisional Results"}</h2><Rankings room={room}/>{!room.finalized&&<><p className="text-sm text-zinc-400">{ready?"All games are recorded. Review standings before locking results. Tied places remain tied.":"Complete all planned rounds to finalize results."}</p><button className={primary+" print:hidden"} disabled={!ready||busy} onClick={()=>{if(window.confirm("Finalize and lock all event scores? Tied places remain tied."))void save({type:"finalize"});}}>Finalize Results</button></>}<button className={btn+" print:hidden"} onClick={()=>window.print()}>Print Results</button></section>}
     <style jsx global>{`@media print { nav, aside, button, header { display: none !important; } main { background: white !important; color: black !important; } main * { color: black !important; background: white !important; } }`}</style>
   </div>;
 }
+
