@@ -3,7 +3,7 @@
 import Link from "next/link";
 import PrizePanel from "./PrizePanel";
 import { useCallback, useEffect, useState } from "react";
-import { isReadyToFinish, roomStandings, roundComplete, type RoomAction, type RoomMatch, type RoomState, type RoomTeam } from "@/lib/data/event-room";
+import { isReadyToFinish, roomStandings, roundComplete, roomDisplaySlides, nextRoomDisplaySlide, roomDisplayDurationMs, roomTeamCourts, type RoomDisplaySlide, type RoomAction, type RoomMatch, type RoomState, type RoomTeam } from "@/lib/data/event-room";
 
 type Snapshot = { room: RoomState | null; revision: number; teams?: RoomTeam[]; freeAgents?: number };
 type View = "overview" | "courts" | "scores" | "standings" | "prizes" | "final";
@@ -37,6 +37,37 @@ function CourtCards({matches,names}: {matches:RoomMatch[];names:Map<string,strin
     <div className="flex justify-between gap-2 font-semibold"><span>{names.get(m.b)}</span><span>{m.scoreB??"—"}</span></div>
   </div>)}</div>;
 }
+const displayLabels: Record<RoomDisplaySlide,string> = {teams:"Teams & Courts",standings:"Live Standings",podium:"Prizes & Podium",courts:"Current Court Assignments"};
+function displayColumns<T>(items:T[]) {
+  const half=Math.ceil(items.length/2);
+  return items.length>12?[items.slice(0,half),items.slice(half)]:[items];
+}
+function TVTeams({room}: {room:RoomState}) {
+  const columns=displayColumns(roomTeamCourts(room));
+  return <div className={"grid gap-4 "+(columns.length>1?"md:grid-cols-2":"max-w-5xl mx-auto")}>
+    {columns.map((rows,i)=><div key={i} className="rounded-xl border border-zinc-700 overflow-hidden"><table className="w-full text-left text-base lg:text-xl">
+      <thead className="bg-zinc-800 text-zinc-300"><tr><th scope="col" className="px-4 py-2">Team</th><th scope="col" className="px-4 py-2 text-right">Court</th></tr></thead>
+      <tbody>{rows.map(team=><tr key={team.id} className="odd:bg-zinc-900 even:bg-zinc-950 border-t border-zinc-800"><td className="px-4 py-1.5 font-semibold">{team.name}</td><td className="px-4 py-1.5 font-black text-yellow-400 text-right tabular-nums">{team.court??"—"}</td></tr>)}</tbody>
+    </table></div>)}
+  </div>;
+}
+function TVStandings({room}: {room:RoomState}) {
+  const columns=displayColumns(roomStandings(room));
+  return <><div className={"grid gap-4 "+(columns.length>1?"md:grid-cols-2":"max-w-5xl mx-auto")}>
+    {columns.map((rows,i)=><div key={i} className="rounded-xl border border-zinc-700 overflow-hidden"><table className="w-full text-left text-base lg:text-lg">
+      <thead className="bg-zinc-800 text-zinc-300"><tr>{["Rank","Team","W","L","±"].map(label=><th key={label} scope="col" className="px-2 py-2">{label}</th>)}</tr></thead>
+      <tbody>{rows.map(row=><tr key={row.id} className="odd:bg-zinc-900 even:bg-zinc-950 border-t border-zinc-800"><td className="px-2 py-1.5 font-black text-yellow-400">{row.rank}</td><td className="px-2 py-1.5 font-semibold">{row.name}</td><td className="px-2 py-1.5 font-bold text-green-400">{row.wins}</td><td className="px-2 py-1.5">{row.losses}</td><td className="px-2 py-1.5 tabular-nums">{row.differential>0?"+":""}{row.differential}</td></tr>)}</tbody>
+    </table></div>)}
+  </div><p className="mt-3 text-sm text-zinc-400">Ranked by wins; tied teams share a place.</p></>;
+}
+function TVCurrentCourts({matches,names}: {matches:RoomMatch[];names:Map<string,string>}) {
+  return <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">{matches.map(m=><article key={m.court} className="rounded-xl border border-zinc-700 bg-zinc-900 p-3">
+    <div className="flex items-center justify-between gap-2 mb-2"><h3 className="text-xl font-black text-yellow-400">Court {m.court}</h3><span className="text-xs text-zinc-400">{m.scoreA!==null&&m.scoreB!==null?"Completed":"Awaiting score"}</span></div>
+    <div className="flex justify-between items-center gap-2 text-lg font-semibold"><span>{names.get(m.a)}</span><span className="text-xl tabular-nums">{m.scoreA??"—"}</span></div>
+    <div className="border-t border-zinc-700 my-2"/>
+    <div className="flex justify-between items-center gap-2 text-lg font-semibold"><span>{names.get(m.b)}</span><span className="text-xl tabular-nums">{m.scoreB??"—"}</span></div>
+  </article>)}</div>;
+}
 function NextRound({room,busy,save}: {room:RoomState;busy:boolean;save:(a:RoomAction)=>Promise<void>}) {
   const [matches,setMatches]=useState(()=>Array.from({length:room.teams.length/2},(_,i)=>({court:i+1,a:"",b:""})));
   const chosen=matches.flatMap(m=>[m.a,m.b]);
@@ -57,7 +88,8 @@ export default function EventRoom({eventId,eventName,eventDate,screen=false}: {e
   const [view,setView]=useState<View>("overview");
   const [planned,setPlanned]=useState(7);
   const [roundNumber,setRoundNumber]=useState(0);
-  const [screenType,setScreenType]=useState<"courts"|"standings"|"podium">("courts");
+  const [screenType,setScreenType]=useState<RoomDisplaySlide>("teams");
+  const [rotating,setRotating]=useState(true);
   const href="/admin/tv-manager/rosters?event="+encodeURIComponent(eventId);
   const load=useCallback(async(signal?:AbortSignal)=>{
     try {
@@ -82,18 +114,30 @@ export default function EventRoom({eventId,eventName,eventDate,screen=false}: {e
     }catch(e){setError(e instanceof Error?e.message:"Unable to save.");}finally{setBusy(false);}
   }
   const room=snapshot?.room;
+  const started=!!room;
+  useEffect(()=>{
+    if(!screen||!started||!rotating)return;
+    const timer=window.setTimeout(()=>setScreenType(nextRoomDisplaySlide(screenType)),roomDisplayDurationMs);
+    return()=>window.clearTimeout(timer);
+  },[screen,started,rotating,screenType]);
   const teams=room?.teams??snapshot?.teams??[];
   const names=new Map(teams.map(t=>[t.id,t.name]));
   const current=room?.rounds[room.rounds.length-1];
   const chosen=room?.rounds.find(r=>r.number===roundNumber)??current;
   const total=room?.rounds.reduce((a,r)=>a+r.matches.filter(m=>m.scoreA!==null&&m.scoreB!==null).length,0)??0;
   const ready=!!room&&isReadyToFinish(room);
-  if(screen) return <main className="min-h-screen bg-black text-white p-6 md:p-10 space-y-6">
-    <header className="flex flex-wrap gap-4 items-center justify-between print:hidden"><h1 className="text-3xl md:text-5xl font-black text-yellow-400">{eventName}</h1><div className="flex gap-2"><button className={btn} onClick={()=>setScreenType("courts")}>Courts</button><button className={btn} onClick={()=>setScreenType("standings")}>Standings</button><button className={btn} onClick={()=>setScreenType("podium")}>Prize Podium</button><button className={btn} onClick={()=>window.print()}>Print</button></div></header>
-    <h1 className="hidden print:block text-2xl font-bold">{eventName}</h1>
-    {error&&<p role="alert" className="text-red-400">{error}</p>}
-    {screenType==="podium"?<PrizePanel eventId={eventId} eventName={eventName} eventDate={eventDate} room={room??null} live />:!snapshot?<p>Loading event…</p>:!room?<p>Waiting for the event to start.</p>:room.finalized||screenType==="standings"?<section><h2 className="text-2xl font-bold mb-4">{room.finalized?"Final Results":"Live Standings"}</h2><Rankings room={room}/></section>:current&&<section><h2 className="text-2xl font-bold mb-4">Round {current.number} / {room.planned} · Court Assignments</h2><CourtCards matches={current.matches} names={names}/></section>}
-    <p className="text-zinc-400 text-sm print:hidden">Refreshes every 5 seconds · Staff sign-in required</p>
+  if(screen) return <main className="min-h-screen bg-black text-white px-4 py-4 lg:px-8 space-y-4">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3"><div><h1 className="text-2xl lg:text-4xl font-black text-yellow-400">{eventName}</h1>{room&&current&&<p className="text-zinc-300 text-sm lg:text-base">{room.finalized?"Event completed":`Round ${current.number} of ${room.planned}`} · {teams.length} teams</p>}</div>
+      <div className="flex flex-wrap gap-1.5 print:hidden items-center"><button className={rotating?primary:btn} aria-pressed={rotating} onClick={()=>setRotating(v=>!v)}>{rotating?"Pause rotation":"Resume rotation"}</button>{roomDisplaySlides.map(slide=><button key={slide} className={screenType===slide?primary:btn} aria-pressed={screenType===slide} onClick={()=>{setScreenType(slide);setRotating(false);}}>{displayLabels[slide]}</button>)}<button className={btn} onClick={()=>{setRotating(false);window.print();}}>Print</button></div>
+    </header>
+    {error&&<p role="alert" className="text-red-400">Live update unavailable: {error}</p>}
+    {!snapshot?<p>Loading event…</p>:!room?<div className="text-center py-24"><h2 className="text-4xl font-bold">Waiting for the event to start</h2><p className="text-zinc-400 mt-3 text-xl">The slideshow will begin automatically.</p></div>:<>
+      <section hidden={screenType!=="teams"}><h2 className="text-2xl lg:text-3xl font-black mb-3">Teams &amp; Courts</h2><TVTeams room={room}/></section>
+      <section hidden={screenType!=="standings"}><h2 className="text-2xl lg:text-3xl font-black mb-3">{room.finalized?"Final Standings":"Live Standings"}</h2><TVStandings room={room}/></section>
+      <section hidden={screenType!=="podium"}><PrizePanel eventId={eventId} eventName={eventName} eventDate={eventDate} room={room} live /></section>
+      <section hidden={screenType!=="courts"}><h2 className="text-2xl lg:text-3xl font-black mb-3">{room.finalized?"Final Round Court Results":"Current Court Assignments"}{current?` · Round ${current.number}`:""}</h2>{current&&<TVCurrentCourts matches={current.matches} names={names}/>}</section>
+    </>}
+    <footer className="flex flex-wrap justify-between items-center gap-2 text-zinc-400 text-sm print:hidden"><span>{rotating?"Auto-rotate every 20 seconds":"Rotation paused"} · Live updates every 5 seconds</span><span>{roomDisplaySlides.indexOf(screenType)+1} / {roomDisplaySlides.length}</span></footer>
     <style jsx global>{`@media print { main, main * { background: white !important; color: black !important; } }`}</style>
   </main>;
   const views: {id:View;label:string}[]=[{id:"overview",label:"Overview"},{id:"courts",label:"Court Assignments"},{id:"scores",label:"Enter Scores"},{id:"standings",label:"Live Standings"},{id:"prizes",label:"Prizes & Podium"},{id:"final",label:"Final Results"}];
@@ -108,9 +152,9 @@ export default function EventRoom({eventId,eventName,eventDate,screen=false}: {e
         <Link className={panel+" hover:border-yellow-400"} href={href+"&tab=roster"}><h3 className="font-bold text-lg">Registrations</h3><p className="text-sm text-zinc-400 mt-1">Import CSV and confirm ratings.</p></Link>
         <Link className={panel+" hover:border-yellow-400"} href={href+"&tab=teams"}><h3 className="font-bold text-lg">Teams</h3><p className="text-sm text-zinc-400 mt-1">Pair players and review free agents.</p></Link>
         {views.filter(v=>v.id!=="overview").map(v=><button key={v.id} className={panel+" text-left hover:border-yellow-400"} onClick={()=>setView(v.id)}><h3 className="font-bold text-lg">{v.label}</h3></button>)}
-        <Link className={panel+" hover:border-yellow-400"} href={href+"&tab=screen"} target="_blank" rel="noopener noreferrer"><h3 className="font-bold text-lg">TV Displays &amp; Print Sheets</h3><p className="text-sm text-zinc-400 mt-1">Read-only live courts and standings.</p></Link>
+        <Link className={panel+" hover:border-yellow-400"} href={href+"&tab=screen"} target="_blank" rel="noopener noreferrer"><h3 className="font-bold text-lg">TV Displays &amp; Print Sheets</h3><p className="text-sm text-zinc-400 mt-1">Automatic rotating TV display with teams, standings, cash prizes, and current courts.</p></Link>
       </div>
-      {!room?<div className={panel+" space-y-3"}><h3 className="text-lg font-bold">Start the Money Ball</h3><p className="text-sm text-zinc-400">Starting snapshots the fixed teams, and generates Round 1 by combined doubles DUPR. Later rounds are assigned manually.</p><label className="block text-sm">Number of games per team <input className={field+" ml-2 w-20"} type="number" min={1} max={12} value={planned} onChange={e=>setPlanned(Number(e.target.value))}/></label><button className={primary} disabled={busy||teams.length<2||teams.length>24||teams.length%2!==0||!!snapshot.freeAgents||teams.some(t=>t.rating===null)||!Number.isInteger(planned)||planned<1||planned>12} onClick={()=>{if(window.confirm("Start event with these fixed teams?"))void save({type:"start",planned});}}>Start Event &amp; Assign Round 1</button><p className="text-sm text-zinc-400">Requires 2–24 rated teams, an even number, and no unpaired registrations.</p></div>:<div className={panel}><h3 className="font-bold">{room.finalized?"Completed": "Event in progress"}</h3><p className="text-sm text-zinc-400">The competition uses the fixed team snapshot taken at start. Roster changes do not change saved match history.</p><button className={primary+" mt-3"} onClick={()=>setView(room.finalized?"final":"scores")}>{room.finalized?"View final results":"Open score entry"}</button></div>}
+      {!room?<div className={panel+" space-y-3"}><h3 className="text-lg font-bold">Start the Money Ball</h3><p className="text-sm text-zinc-400">Starting snapshots the fixed teams, and generates Round 1 by combined doubles DUPR. Later rounds are assigned manually.</p><label className="block text-sm">Number of games per team <input className={field+" ml-2 w-20"} type="number" min={1} max={12} value={planned} onChange={e=>setPlanned(Number(e.target.value))}/></label><button className={primary} disabled={busy||teams.length<2||teams.length>24||teams.length%2!==0||!!snapshot.freeAgents||teams.some(t=>t.rating===null)||!Number.isInteger(planned)||planned<1||planned>12} onClick={()=>{if(window.confirm("Start event with these fixed teams and open the rotating TV display?")){window.open(href+"&tab=screen","_blank","noopener,noreferrer");void save({type:"start",planned});}}}>Start Event &amp; Assign Round 1</button><p className="text-sm text-zinc-400">Requires 2–24 rated teams, an even number, and no unpaired registrations.</p></div>:<div className={panel}><h3 className="font-bold">{room.finalized?"Completed": "Event in progress"}</h3><p className="text-sm text-zinc-400">The competition uses the fixed team snapshot taken at start. Roster changes do not change saved match history.</p><button className={primary+" mt-3"} onClick={()=>setView(room.finalized?"final":"scores")}>{room.finalized?"View final results":"Open score entry"}</button></div>}
     </>}
     {snapshot&&view==="prizes"&&<PrizePanel eventId={eventId} eventName={eventName} eventDate={eventDate} room={room??null} editable />}
     {snapshot&&!room&&view!=="overview"&&view!=="prizes"&&<div className={panel}><p>Start the event from Overview to activate this tool.</p><button className={primary+" mt-3"} onClick={()=>setView("overview")}>Back to Overview</button></div>}
