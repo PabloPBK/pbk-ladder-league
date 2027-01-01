@@ -111,6 +111,12 @@ export async function PATCH(
       }
     );
 
+    if (display_mode === "moneyball_live") {
+      const {data:existing,error:lookupError}=await tvSupabase.from("tv_screens").select("display_mode, assigned_content").eq("id",id).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing?.display_mode!=="moneyball_live" || !existing.assigned_content) return NextResponse.json({error:"Assign the live Money Ball and event from TV Screens."},{status:400});
+    }
+
     // Update settings without changing the display token.
     const { data, error } = await tvSupabase
       .from("tv_screens")
