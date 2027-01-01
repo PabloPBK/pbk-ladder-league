@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AppLayout } from "@/components/layout/AppLayout";
 import TeamManager from "./TeamManager";
+import EventRoom from "./EventRoom";
 
 type RatingMethod = "dupr_doubles" | "dupr_singles" | "club_rating";
 type RatingStatus = "needs_review" | "confirmed_dupr" | "club_rating" | "manual";
@@ -164,7 +165,8 @@ export default function LiveRostersPage() {
 
 function LiveRosters() {
   const searchParams = useSearchParams();
-  const showCourts = searchParams.get("tab") === "courts";
+  const tab = searchParams.get("tab");
+  const showCourts = tab === "courts";
   const requestedEvent = searchParams.get("event");
   const [events, setEvents] = useState<RosterEvent[]>([]);
   const [players, setPlayers] = useState<RosterPlayer[]>([]);
@@ -197,6 +199,10 @@ function LiveRosters() {
 
   const selectedEvent = requestedEvent ? events.find((event) => event.id === requestedEvent) : events[0];
   const selectedEventId = selectedEvent?.id ?? "";
+  const showScreen = tab === "screen" && selectedEvent?.event_type === "partnered";
+  const showRoom = (tab === "room" || (!tab && !!requestedEvent)) && selectedEvent?.event_type === "partnered";
+  const showTeams = tab === "teams" && selectedEvent?.event_type === "partnered";
+  const showRoster = !showCourts && !showRoom && !showTeams && !showScreen;
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [editingEvent, setEditingEvent] = useState(false);
   const [editName, setEditName] = useState("");
@@ -752,16 +758,19 @@ async function deletePlayer(player: RosterPlayer) {
     (row) => row.selected && !row.duplicate
   ).length;
 
+  if (showScreen && selectedEvent) return <EventRoom key={selectedEvent.id} eventId={selectedEvent.id} eventName={selectedEvent.name} screen />;
   return (
     <AppLayout
       title={requestedEvent && selectedEvent ? selectedEvent.name : "Partnered League Management"}
       headerAside={requestedEvent && <Link href="/leagues" className="text-sm text-blue-300 underline">All leagues</Link>}
-      description="Manage event rosters, ratings, CSV registrations, and Round 1 court assignments."
+      description="Manage event rosters, teams, and the live Money Ball Event Room."
     >
       <div className="mx-auto max-w-6xl space-y-6">
         <nav aria-label="Partnered League Management views" className="flex flex-wrap gap-2 border-b border-zinc-800">
           {[
-            { label: "Roster", tab: undefined, active: !showCourts },
+            ...(selectedEvent?.event_type === "partnered" ? [{ label: "Event Room", tab: "room", active: showRoom }] : []),
+            { label: "Roster", tab: "roster", active: showRoster },
+            ...(selectedEvent?.event_type === "partnered" ? [{ label: "Teams", tab: "teams", active: showTeams }] : []),
             { label: "Round 1 Court Assignments", tab: "courts", active: showCourts },
           ].map(({ label, tab, active }) => (
             <Link
@@ -790,7 +799,7 @@ async function deletePlayer(player: RosterPlayer) {
           </p>
         )}
 
-        {!showCourts && !requestedEvent && (
+        {showRoster && !requestedEvent && (
         <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
           <h2 className="text-xl font-bold">Create New Event</h2>
 
@@ -949,7 +958,8 @@ async function deletePlayer(player: RosterPlayer) {
 
         {selectedEvent && (
           <>
-            {!showCourts && (
+            {showRoom && <EventRoom key={selectedEvent.id} eventId={selectedEvent.id} eventName={selectedEvent.name} />}
+            {showRoster && (
             <>
             <section className="rounded-2xl border border-zinc-800 bg-zinc-900 p-6">
               <div className="flex items-center justify-between gap-3">
@@ -1357,7 +1367,7 @@ async function deletePlayer(player: RosterPlayer) {
             </section>
             </>
             )}
-            <TeamManager
+            {!showRoom && <TeamManager
               key={selectedEvent.id}
               eventId={selectedEvent.id}
               eventName={selectedEvent.name}
@@ -1365,7 +1375,7 @@ async function deletePlayer(player: RosterPlayer) {
               ratingMethod={selectedEvent.rating_method ?? "dupr_doubles"}
               playersVersion={playersVersion}
               view={showCourts ? "courts" : "roster"}
-            />
+            />}
           </>
         )}
 
@@ -1379,3 +1389,4 @@ async function deletePlayer(player: RosterPlayer) {
     </AppLayout>
   );
 }
+
