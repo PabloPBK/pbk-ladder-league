@@ -21,3 +21,12 @@ test("TV feed excludes ownership finances and extra team data",()=>{
 test("unstarted events can be assigned without inventing standings or prizes",()=>{
   assert.deepEqual(publicMoneyBallData("event","Money Ball",null,null),{eventId:"event",eventName:"Money Ball",room:null,podium:[]});
 });
+
+import {moneyBallAssignment,moneyBallContent} from "../lib/data/tv-assignment";
+test("standings-only applies to one TV assignment and preserves the original event",()=>{
+  const id="00000000-0000-4000-8000-000000000001";
+  assert.deepEqual(moneyBallAssignment(id),{eventId:id,standingsOnly:false});
+  assert.deepEqual(moneyBallAssignment(moneyBallContent(id,true)),{eventId:id,standingsOnly:true});
+  assert.equal(moneyBallContent(id,false),id);
+  assert.equal(moneyBallContent("",true),"");
+});

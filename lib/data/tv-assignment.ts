@@ -61,3 +61,14 @@ export function savedTvAssignment(screen: {
   const assignment = builtInTvAssignments.find(({ mode }) => mode === screen.display_mode);
   return assignment ? tvAssignmentValue(assignment.mode) : screen.presentation_id ?? "";
 }
+
+// Existing live assignments store a bare event ID and rotate through all views.
+export function moneyBallAssignment(value: unknown) {
+  const content = typeof value === "string" ? value : "";
+  const standingsOnly = content.startsWith("standings:");
+  return { eventId: standingsOnly ? content.slice("standings:".length) : content, standingsOnly };
+}
+
+export function moneyBallContent(eventId: string, standingsOnly: boolean) {
+  return standingsOnly && eventId ? "standings:" + eventId : eventId;
+}

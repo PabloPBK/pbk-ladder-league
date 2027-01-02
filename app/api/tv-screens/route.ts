@@ -1,3 +1,4 @@
+import { moneyBallContent } from "@/lib/data/tv-assignment";
 import { NextRequest, NextResponse } from "next/server";
 import { builtInTvMode } from "@/lib/data/tv-assignment";
 import { createClient } from "@supabase/supabase-js";
@@ -157,7 +158,7 @@ export async function PATCH(request: NextRequest) {
       .from("tv_screens")
       .update({
         presentation_id: presentationId,
-        ...(specialMode === "moneyball_live" ? {assigned_content: eventId} : {}),
+        ...(specialMode === "moneyball_live" ? {assigned_content: moneyBallContent(eventId, body.standings_only === true)} : {}),
         display_mode: specialMode ?? (body?.display_mode === "slideshow" ? "slideshow" : undefined),
         updated_at: new Date().toISOString(),
       })

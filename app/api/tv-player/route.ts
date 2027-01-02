@@ -1,3 +1,4 @@
+import { moneyBallAssignment } from "@/lib/data/tv-assignment";
 import { publicMoneyBallData } from "@/lib/data/moneyball-tv";
 import type { RoomState } from "@/lib/data/event-room";
 import { NextRequest, NextResponse } from "next/server";
@@ -427,7 +428,7 @@ export async function GET(
     if (leagueSession) return jsonResponse({ screen: screenSettings, leagueSession, presentation: null, slides: [] });
 
     if (screen.display_mode === "moneyball_live") {
-      const eventId=screen.assigned_content;
+      const {eventId,standingsOnly}=moneyBallAssignment(screen.assigned_content);
       if (!isUUID(eventId)) return jsonResponse({screen:screenSettings,presentation:null,slides:[],moneyBallRoom:null});
       const [event,room,prizes]=await Promise.all([
         db.from("roster_events").select("id,name").eq("id",eventId).eq("event_type","partnered").maybeSingle(),
@@ -436,7 +437,7 @@ export async function GET(
       ]);
       if(event.error||room.error||prizes.error) throw event.error||room.error||prizes.error;
       const moneyBallRoom=event.data ? publicMoneyBallData(eventId,event.data.name,(room.data?.state??null) as RoomState|null,prizes.data?.budget) : null;
-      return jsonResponse({screen:screenSettings,presentation:null,slides:[],moneyBallRoom});
+      return jsonResponse({screen:screenSettings,presentation:null,slides:[],moneyBallRoom:moneyBallRoom ? {...moneyBallRoom,standingsOnly} : null});
     }
 
     const display = circuitTvAssignment(screen.display_mode);

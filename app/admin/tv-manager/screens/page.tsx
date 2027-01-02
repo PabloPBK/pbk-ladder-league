@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
-import { builtInTvAssignments, circuitTvAssignments, isTvCircuit, savedTvAssignment, tvAssignmentValue, type TvCircuit } from "@/lib/data/tv-assignment";
+import { moneyBallAssignment, moneyBallContent, builtInTvAssignments, circuitTvAssignments, isTvCircuit, savedTvAssignment, tvAssignmentValue, type TvCircuit } from "@/lib/data/tv-assignment";
 
 type TVScreen = {
   id: string;
@@ -136,7 +136,8 @@ export default function TVScreensPage() {
           screen_id: screenId,
           presentation_id: selectedId,
           display_mode: specialMode ?? "slideshow",
-          moneyball_event_id: specialMode === "moneyball_live" ? moneyBallSelections[screenId] : undefined,
+          moneyball_event_id: specialMode === "moneyball_live" ? moneyBallAssignment(moneyBallSelections[screenId]).eventId : undefined,
+          standings_only: moneyBallAssignment(moneyBallSelections[screenId]).standingsOnly,
         }),
       });
 
@@ -371,8 +372,9 @@ export default function TVScreensPage() {
                   assignments[screen.id] ?? "";
 
                 const isMoneyBall = selectedId === tvAssignmentValue("moneyball_live");
-                const selectedEvent = moneyBallSelections[screen.id] ?? "";
-                const hasChanges = selectedId !== savedTvAssignment(screen) || (isMoneyBall && selectedEvent !== screen.assigned_content);
+                const content = moneyBallSelections[screen.id] ?? "";
+                const { eventId: selectedEvent, standingsOnly } = moneyBallAssignment(content);
+                const hasChanges = selectedId !== savedTvAssignment(screen) || (isMoneyBall && content !== screen.assigned_content);
 
                 const currentPresentation =
                   presentations.find(
@@ -495,6 +497,11 @@ export default function TVScreensPage() {
                           {selectedEvent && !moneyBallEvents.some(e=>e.id===selectedEvent) && <option value={selectedEvent}>Previously assigned event (unavailable)</option>}
                           {moneyBallEvents.map(e=><option key={e.id} value={e.id}>{e.name}{e.event_date ? " · "+e.event_date : ""}</option>)}
                         </select>
+                        {selectedEvent && <label className="mt-3 flex items-center gap-2 text-sm font-semibold text-white">
+                          <input type="checkbox" className="size-5 accent-yellow-400" checked={standingsOnly} disabled={savingId!==null}
+                            onChange={e=>{const value=moneyBallContent(selectedEvent,e.currentTarget.checked);setMoneyBallSelections(old=>({...old,[screen.id]:value}));}} />
+                          Standings only
+                        </label>}
                         {moneyBallEventsUnavailable && <p className="mt-2 text-xs text-red-400">Unable to load events. Reload this page.</p>}
                       </div>}
                       <button

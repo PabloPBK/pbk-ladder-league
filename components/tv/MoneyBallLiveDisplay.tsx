@@ -111,7 +111,7 @@ export function MoneyBallFrame({data,slide,stale=false,scale=1}:{data:MoneyBallT
         {slide==="rules"&&<Rules room={room}/>}
         {slide==="podium"&&<Podium data={data} room={room}/>}
       </main>
-      <footer className="mb-footer">{roomDisplaySlides.map(s=><span key={s} aria-label={labels[s]} className="mb-dot" style={{background:s===slide?"#fae21d":undefined}}/>)}</footer>
+      <footer className="mb-footer">{!data.standingsOnly && roomDisplaySlides.map(s=><span key={s} aria-label={labels[s]} className="mb-dot" style={{background:s===slide?"#fae21d":undefined}}/>)}</footer>
     </>}
   </div></>;
 }
@@ -119,7 +119,7 @@ export default function MoneyBallLiveDisplay({data,stale=false}:{data:MoneyBallT
   const [slide,setSlide]=useState<RoomDisplaySlide>("teams");
   const [scale,setScale]=useState(0);
   const viewport=useRef<HTMLDivElement>(null);
-  const started=Boolean(data?.room);
+  const started=Boolean(data?.room && !data.standingsOnly);
   useEffect(()=>{
     const element=viewport.current;
     if(!element)return;
@@ -135,5 +135,5 @@ export default function MoneyBallLiveDisplay({data,stale=false}:{data:MoneyBallT
     const timer=window.setTimeout(()=>setSlide(nextRoomDisplaySlide(slide)),slide==="rules"?roomRulesDurationMs:roomDisplayDurationMs);
     return()=>window.clearTimeout(timer);
   },[slide,started]);
-  return <div ref={viewport} className="mb-screen" style={{width:"100%",height:"100%",position:"relative",overflow:"hidden",background:"#0d1524"}}><MoneyBallFrame data={data} slide={slide} stale={stale} scale={scale}/></div>;
+  return <div ref={viewport} className="mb-screen" style={{width:"100%",height:"100%",position:"relative",overflow:"hidden",background:"#0d1524"}}><MoneyBallFrame data={data} slide={data?.standingsOnly ? "standings" : slide} stale={stale} scale={scale}/></div>;
 }
